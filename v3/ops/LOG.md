@@ -915,3 +915,4 @@
 - 2026-11-28 22:51 P4-10 merged untested (A-30). install/uninstall return Result<(),String>. Nothing newly ready.
 - 2026-11-28 23:00 A-31 (owner): Sonnet by default; Opus only for interfaces and security-critical. P4-36, P4-40 -> sonnet.
 - 2026-11-28 23:10 Owner: stop everything. All 4 workers stopped (planner, P4-35, P4-14, P4-37); worktrees kept; no successor. Build paused.
+- 2026-11-29 00:14 Owner: resume after the c1 reset at 01:19. CEO #28 launched in Orca with Start-Sleep until ~01:24 (c1). The owner asked for this resume: STATE's PAUSED line is lifted.

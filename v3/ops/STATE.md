@@ -1,6 +1,6 @@
 # STATE
 
-PAUSED 2026-11-28 23:10 by the owner ("stop everything"). No workers running, no successor launched. To resume: launch a CEO with the CEO.md section 12 command. Rules in force: A-30 fast mode, A-31 Sonnet by default.
+RESUME SCHEDULED: the owner asked (2026-11-29 00:14) to resume the build after the c1 usage reset at 01:19. CEO #28 starts ~01:24 on c1. Before that the build was paused by the owner at 23:10. Rules in force: A-30 fast mode, A-31 Sonnet by default.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 STOPPED, worktrees and branches kept (uncommitted work left in place): P5 planner C:/dev/Alexia-wt/plan-P5 (0 commits, 1 uncommitted file), P4-35 (2 commits), P4-14 (1 commit + 1 file; approved to touch cli.rs/main.rs, see LOG), P4-37 (0 commits + 1 file). Resume each in its own worktree with a fresh worker (do not count a try); re-run the P5 planner.
 P0-P3 done (P3 45/45 merged 11-28). P4: 37 of 46 merged. Ready: P4-35, P4-14, P4-37 (stopped mid-work). Owner tasks P4-43/44 wait for the Mac.
