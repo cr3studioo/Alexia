@@ -1028,3 +1028,4 @@
 - 2026-11-29 16:40 P6-11 vm: fmt, clippy, invariants ok; the bins test build was killed by Claude Code for low memory (Comet browser ~2 GB now open). Not restarted -> A-36.
 - 2026-11-29 16:55 P6-18 merged (paths ok, no secrets, plist mic text; Swift not compiled, ios CI job). LATER (P6-18 concern): Phone::disconnect queues a closed event, so the next connect may show Cannot reach your PC (older, outside calls).
 - 2026-11-29 17:00 P6-19 dispatched (sonnet, c1) ctx_1eecc901f01e. c1 reset: 5h 1%, week 90%.
+- 2026-11-29 17:20 P6-19 merged after CEO fixes: voice notes recorded as WAV 16 kHz mono (the voice plugin's Whisper reads no m4a; spec said record WAV then), cap 4 min (~7.7 MB < 8 MB Say limit); one invalid UTF-8 byte in ChatView.swift fixed. All iOS Swift files UTF-8. Swift unbuilt (ios CI).
