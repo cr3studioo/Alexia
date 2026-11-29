@@ -2,8 +2,8 @@
 
 RUNNING: CEO #28 (c1), resumed 2026-11-29 01:30 at the owner's request. Rules in force: A-30 fast mode, A-31 Sonnet by default.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Live workers: P5-02 ctx_83f48062c9f9, P5-03 ctx_6591d6cb89d3, P4-39 ctx_16fa9530d91e, P5-05 ctx_77be8343dc08 (A-26: 4 max). Next: P4-38 then P4-40 (all share hub main.rs), P5-04.
-P0-P3 done (P3 45/45). P4: 41 of 46 merged (P4-35, P4-14, P4-36, P4-37 on 11-29). P5: 1 of 22 (P5-01). Owner tasks P4-43/44 wait for the Mac.
+Live workers: P5-06 ctx_b2479868498e, P5-03 ctx_6591d6cb89d3, P4-39 ctx_16fa9530d91e, P5-05 ctx_77be8343dc08 (A-26: 4 max). Next: P4-38 then P4-40 (all share hub main.rs), P5-09, P5-04.
+P0-P3 done (P3 45/45). P4: 41 of 46 merged (P4-35, P4-14, P4-36, P4-37 on 11-29). P5: 2 of 22 (P5-01, P5-02). Owner tasks P4-43/44 wait for the Mac.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 - START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.

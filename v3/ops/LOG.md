@@ -929,3 +929,6 @@
 - 2026-11-29 02:22 P5-03 dispatched (sonnet under A-31; 2 opus live), c1 45%, ctx_6591d6cb89d3.
 - 2026-11-29 02:50 P5-01 merged (docs only). P4-37 merged untested (A-30). LATER: call_capability_on cannot reach mesh servers (add_server manifests carry no provides); face.rs calls notify.show directly. P4-38, P4-39, P4-40, P5-05 ready.
 - 2026-11-29 02:52 P4-38/39/40 share alexia-hub/src/main.rs: run one at a time. Dispatched P4-39 (opus, ctx_16fa9530d91e) and P5-05 (sonnet, ctx_77be8343dc08), c1.
+- 2026-11-29 03:30 P4-39 asked: spec list too narrow. CEO approved bus.rs (Killed/Resumed per INTERFACES §4), devices.rs (1 line), more main.rs lines; Killable brain wrapper in kill.rs, agent.rs and scheduler untouched.
+- 2026-11-29 03:45 P5-02 merged untested (A-30). LATER: limb_link_still_works uses a third node (link only from a peer whose row says hub). P5-06, P5-09 ready.
+- 2026-11-29 03:47 P5-06 dispatched (opus, c1 55%, ctx_b2479868498e).
