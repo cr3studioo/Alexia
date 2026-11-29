@@ -10,6 +10,7 @@ mod fallback;
 mod latency;
 mod media;
 mod phone;
+mod phone_feed;
 mod proactive;
 mod watchdog;
 
@@ -525,6 +526,10 @@ async fn serve(
         );
         channels.add(phone.clone());
         m.set_phones(phone.clone());
+        // P5-08: Run, Status and Sense for the phone.
+        let feed = phone_feed::PhoneFeed::new(phone.clone(), store.clone(), host.clone());
+        phone.set_feed(feed.clone());
+        feed.spawn(&bus, root.clone());
         if let Err(e) = m.node.accept_phones(move |d, l| phone.attach(d, l)).await {
             tracing::warn!("phones can't reach the hub: {e}");
         }

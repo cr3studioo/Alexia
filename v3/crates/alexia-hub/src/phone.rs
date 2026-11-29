@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use alexia_core::{Budget, Bus, Event};
@@ -30,6 +30,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::devices::{Phones, Presence, PHONE};
+use crate::phone_feed::PhoneFeed;
 
 /// A link whose first line is not Hello within this is closed.
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
@@ -58,6 +59,8 @@ pub struct PhoneChannel {
     asks: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     took: Mutex<HashMap<String, Ms>>,
     seq: AtomicU64,
+    /// P5-08: set once by `main` (the channel exists before the host is wired).
+    feed: OnceLock<Arc<PhoneFeed>>,
 }
 
 #[derive(Clone)]
@@ -91,6 +94,7 @@ impl PhoneChannel {
             asks: Mutex::default(),
             took: Mutex::default(),
             seq: AtomicU64::new(0),
+            feed: OnceLock::new(),
         })
     }
 
@@ -109,6 +113,11 @@ impl PhoneChannel {
                 links.remove(&id);
             }
         });
+    }
+
+    /// P5-08: the feed that fills a phone's Run, Status and Sense lines. Set once.
+    pub fn set_feed(&self, feed: Arc<PhoneFeed>) {
+        let _ = self.feed.set(feed);
     }
 
     /// For P5-08: send one line to a connected phone (false if none).
@@ -171,7 +180,9 @@ impl PhoneChannel {
         if let Err(e) = self.hello(live, after, notices_since).await {
             tracing::warn!(device, "the phone's catch-up was not read: {e}");
         }
-        // P5-08: after_hello(device, &live)
+        if let Some(feed) = self.feed.get() {
+            feed.after_hello(device);
+        }
         loop {
             let line = tokio::select! {
                 () = live.closed.cancelled() => return,
@@ -292,10 +303,12 @@ impl PhoneChannel {
                     });
                 }
             }
-            PhoneUp::Sense { items, .. } => {
-                // P5-08: sense(device, id, cap, items)
-                // No Took: the phone keeps the batch and sends it again later.
-                tracing::debug!(device, items = items.len(), "a sense batch, not taken yet");
+            PhoneUp::Sense { id, cap, items } => {
+                // Spawned: a slow plugin never blocks the line reader. No Took until it is kept.
+                if let Some(feed) = self.feed.get().cloned() {
+                    let device = device.to_owned();
+                    tokio::spawn(async move { feed.sense(&device, &id, &cap, items).await });
+                }
             }
         }
     }
