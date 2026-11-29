@@ -154,7 +154,7 @@ Every feature also rests on the plumbing: P6-01 (the capability and its wire), P
   capability `voice.render`, so whatever the `voice` plugin is set to speaks: Piper, Qwen, a
   cloned voice, fish.audio with expression). `mood` on `say` is passed through to `voice.render`
   and ignored by local voices. Tuning (VO-07): `speed` 0.5–2.0 (engine setting, and the model's
-  `tune_voice` tool), volume and quiet volume in kv `_core`/`voice` (the hub's).
+  `tune_voice` tool), volume and quiet volume in kv `_core`/`voice_settings` (the hub's).
 - **D-P6-10: quiet hours** (VO-12) are the scheduler's (`_core`/`proactive`.quiet, P3). Inside
   them: replies play at `quietVolume` (default 0.35) instead of `volume` (default 1.0), no chime,
   and nothing unprompted is spoken unless Urgent. Outside them unprompted speech is still off by

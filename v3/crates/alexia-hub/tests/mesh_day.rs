@@ -1274,7 +1274,8 @@ async fn limb_kill_stops_a_long_call_and_holds_jobs_until_resume() {
     })
     .await;
 
-    // A job comes due while stopped: no model is asked.
+    // A job comes due while stopped: the scheduler is paused (G-02, D-P4-10), so it does not
+    // fire and no model is asked; it is kept for after `/resume`.
     let scheduler = Scheduler::new(hub.store.clone(), hub.bus.clone(), hub.killable.clone());
     {
         let (scheduler, cancel) = (scheduler.clone(), hub.cancel.child_token());
@@ -1292,15 +1293,19 @@ async fn limb_kill_stops_a_long_call_and_holds_jobs_until_resume() {
             telegram(CHAT),
         )
         .unwrap();
-    event(&mut events, |e| matches!(e, Event::Fired { .. })).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let mut fired = false;
+    while let Ok(e) = events.try_recv() {
+        fired |= matches!(&*e, Event::Fired { .. });
+    }
+    assert!(!fired, "a scheduled job fired while stopped");
     assert_eq!(
         hub.script.heard("tell me the news"),
         0,
         "a scheduled job ran while stopped"
     );
 
-    // /resume, from the owner's chat: the next job runs.
+    // /resume, from the owner's chat: the job that came due fires once, and the next one runs.
     assert_eq!(kill::resume(&hub.parts, &telegram(CHAT)).await, Ok(true));
     assert!(!commands::is_killed(&hub.store));
     scheduler
@@ -1315,13 +1320,14 @@ async fn limb_kill_stops_a_long_call_and_holds_jobs_until_resume() {
         .unwrap();
     let script = &hub.script;
     eventually("the job after /resume", || async move {
-        script.heard("tell me the news again") == 1
+        script.heard("tell me the news again") == 1 && script.heard("tell me the news") == 1
     })
     .await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(
         hub.script.heard("tell me the news"),
-        0,
-        "the lost job came back"
+        1,
+        "the job held while stopped ran more than once"
     );
     day.done(Some(hub)).await;
 }
