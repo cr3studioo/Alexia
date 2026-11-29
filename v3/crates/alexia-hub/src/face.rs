@@ -72,7 +72,12 @@ impl DeviceChannel {
     ///
     /// The tool is called by name, not through `call_capability_on`: a device's server has a
     /// manifest `add_server` wrote, with no `provides`, so only its tools say what they offer.
-    async fn show(&self, chat: &ChatRef, text: &str, buttons: &[(String, String)]) -> Result<MsgRef> {
+    async fn show(
+        &self,
+        chat: &ChatRef,
+        text: &str,
+        buttons: &[(String, String)],
+    ) -> Result<MsgRef> {
         let device = PluginId(chat.chat.clone());
         // Not running is offline: listing its tools would dial it.
         let running = self
@@ -100,7 +105,10 @@ impl DeviceChannel {
             id.clone(),
         );
         tokio::spawn(async move {
-            match host.call_tool(&device, &tool, args, CallCtx::default()).await {
+            match host
+                .call_tool(&device, &tool, args, CallCtx::default())
+                .await
+            {
                 Ok(r) => {
                     if let Some((text, data)) = answer(&r) {
                         let inbound = Inbound {
@@ -213,7 +221,12 @@ impl Channel for DeviceChannel {
         self.show(chat, &out.text, &[]).await
     }
 
-    async fn notify(&self, chat: &ChatRef, text: &str, buttons: &[(String, String)]) -> Result<MsgRef> {
+    async fn notify(
+        &self,
+        chat: &ChatRef,
+        text: &str,
+        buttons: &[(String, String)],
+    ) -> Result<MsgRef> {
         self.show(chat, text, buttons).await
     }
 

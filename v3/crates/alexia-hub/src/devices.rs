@@ -168,8 +168,12 @@ impl Presence {
                 at: *at,
             })
             .collect();
-        seen.sort_by(|a, b| (a.device.0 != HUB, &a.device.0).cmp(&(b.device.0 != HUB, &b.device.0)));
-        let said = lock(&self.said).clone().map(|(channel, chat, at)| Said { channel, chat, at });
+        seen.sort_by(|a, b| {
+            (a.device.0 != HUB, &a.device.0).cmp(&(b.device.0 != HUB, &b.device.0))
+        });
+        let said = lock(&self.said)
+            .clone()
+            .map(|(channel, chat, at)| Said { channel, chat, at });
         presence::here(&seen, said.as_ref(), now, presence::WINDOW_MS)
     }
 }
@@ -286,7 +290,12 @@ impl Mesh {
     /// `enabled` and the device servers.
     pub fn enabled(&self, enabled: &[PluginId]) -> Vec<PluginId> {
         let mut all = enabled.to_vec();
-        all.extend(self.servers.iter().filter(|s| !enabled.contains(s)).cloned());
+        all.extend(
+            self.servers
+                .iter()
+                .filter(|s| !enabled.contains(s))
+                .cloned(),
+        );
         all
     }
 
@@ -391,7 +400,9 @@ fn on_op(presence: &Presence, bus: &Bus, face: &DeviceChannel, op: HubOp) {
             data,
         } => face.face(&from.0, text, reply_to, data),
         // ponytail: logged only; P4-39 makes it stop everything.
-        HubOp::Kill { from } => tracing::warn!(device = %from.0, "a device asked to stop everything"),
+        HubOp::Kill { from } => {
+            tracing::warn!(device = %from.0, "a device asked to stop everything")
+        }
     }
 }
 
@@ -510,9 +521,14 @@ impl Loop {
             .map(|p| p.id.0)
             .collect();
         for row in self.store.devices().unwrap_or_default() {
-            if !running.contains(&row.id) {
-                // An answer comes back as an `Online` event; a failure is just "not yet".
-                let _ = self.node.connect(&DeviceId(row.id)).await;
+            if running.contains(&row.id) {
+                continue;
+            }
+            let device = DeviceId(row.id);
+            // A failure is just "not yet". Reached is handled as `Online` here, since connect
+            // announces only a change, and it may have changed before `attach` was listening.
+            if let Ok(reach @ (Reach::Direct | Reach::Relayed)) = self.node.connect(&device).await {
+                self.event(MeshEvent::Online { device, reach }).await;
             }
         }
     }
@@ -539,10 +555,7 @@ impl Loop {
         };
         match now {
             Some((reach, plugins)) => {
-                all.insert(
-                    device.into(),
-                    json!({ "reach": reach, "plugins": plugins }),
-                );
+                all.insert(device.into(), json!({ "reach": reach, "plugins": plugins }));
             }
             None => {
                 all.remove(device);
