@@ -1,0 +1,61 @@
+name: Alexia
+options:
+  bundleIdPrefix: dev.alexia
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  SWIFT_VERSION: "5.10"
+  CODE_SIGNING_ALLOWED: "NO"
+  CODE_SIGN_IDENTITY: ""
+packages:
+  AlexiaKit:
+    path: AlexiaKit
+targets:
+  Alexia:
+    type: application
+    platform: iOS
+    sources: [Alexia, Shared]
+    dependencies:
+      - package: AlexiaKit
+      - target: AlexiaWidgets
+        embed: true
+      - target: AlexiaShare
+        embed: true
+      - framework: ../../v3/target/AlexiaCore.xcframework
+        embed: false
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.alexia.phone
+      INFOPLIST_FILE: Alexia/Info.plist
+      CODE_SIGN_ENTITLEMENTS: Alexia/Alexia.entitlements
+      SWIFT_INCLUDE_PATHS: $(SRCROOT)/../../v3/crates/alexia-phone/include
+  AlexiaWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [AlexiaWidgets, Shared]
+    dependencies:
+      - package: AlexiaKit
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.alexia.phone.widgets
+      INFOPLIST_FILE: AlexiaWidgets/Info.plist
+      CODE_SIGN_ENTITLEMENTS: AlexiaWidgets/AlexiaWidgets.entitlements
+  AlexiaShare:
+    type: app-extension
+    platform: iOS
+    sources: [AlexiaShare, Shared]
+    dependencies:
+      - package: AlexiaKit
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.alexia.phone.share
+      INFOPLIST_FILE: AlexiaShare/Info.plist
+      CODE_SIGN_ENTITLEMENTS: AlexiaShare/AlexiaShare.entitlements
+schemes:
+  Alexia:
+    build:
+      targets:
+        Alexia: all
+        AlexiaWidgets: all
+        AlexiaShare: all
+    run:
+      config: Debug
+    archive:
+      config: Release
