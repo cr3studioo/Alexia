@@ -1027,3 +1027,4 @@
 - 2026-11-29 16:15 P6-17 merged (vm gate; CEO renamed phone event tags voice/voiceClosed -> speech/speechClosed, specs P6-17/18/20). P6-18 ready, dispatched (sonnet) ctx_6c68da294d11; the usage helper put it on c2 (both full: c1 5h 98% until 16:20, c2 week 99%). If it stops at c2's limit it returns to todo with no try and goes on c1 after 16:20. CEO building P6-11 (hub) alone.
 - 2026-11-29 16:40 P6-11 vm: fmt, clippy, invariants ok; the bins test build was killed by Claude Code for low memory (Comet browser ~2 GB now open). Not restarted -> A-36.
 - 2026-11-29 16:55 P6-18 merged (paths ok, no secrets, plist mic text; Swift not compiled, ios CI job). LATER (P6-18 concern): Phone::disconnect queues a closed event, so the next connect may show Cannot reach your PC (older, outside calls).
+- 2026-11-29 17:00 P6-19 dispatched (sonnet, c1) ctx_1eecc901f01e. c1 reset: 5h 1%, week 90%.
