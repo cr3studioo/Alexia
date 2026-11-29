@@ -546,7 +546,10 @@ async fn resume_only_from_owner() {
                 CancellationToken::new(),
             )
             .await;
-        assert!(matches!(said, Err(BrainError::Unavailable(_))), "{chat}: {said:?}");
+        assert!(
+            matches!(said, Err(BrainError::Unavailable(_))),
+            "{chat}: {said:?}"
+        );
     }
     assert_eq!(slow.started.load(Ordering::SeqCst), 0);
     assert!(kill::is_owner(&store, &telegram("1")));

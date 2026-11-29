@@ -323,8 +323,7 @@ impl Brain for Killable {
         cancel: CancellationToken,
     ) -> Result<Reply, BrainError> {
         let store = &self.parts.store;
-        let owner_command =
-            lane(&turn.content) == Lane::Command && is_owner(store, &turn.origin);
+        let owner_command = lane(&turn.content) == Lane::Command && is_owner(store, &turn.origin);
         if owner_command {
             return self.inner.reply(turn, draft, cancel).await;
         }

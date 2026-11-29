@@ -1296,8 +1296,16 @@ async fn a_one_shot_refused_by_the_switch_is_kept_and_fires_after_resume() {
     let cancel = CancellationToken::new();
     let run = tokio::spawn(sched.clone().run(cancel.clone()));
     tokio::time::sleep(Duration::from_secs(3600)).await;
-    assert_eq!(brain.refused.load(Ordering::SeqCst), 1, "refused once, then paused");
-    assert_eq!(sched.jobs().unwrap().len(), 1, "the refused one-shot is kept");
+    assert_eq!(
+        brain.refused.load(Ordering::SeqCst),
+        1,
+        "refused once, then paused"
+    );
+    assert_eq!(
+        sched.jobs().unwrap().len(),
+        1,
+        "the refused one-shot is kept"
+    );
     alexia_core::commands::clear_killed(&store).unwrap();
     bus.publish(Event::Resumed { at: now_ms() });
     wait_turns(&brain.inner, 1).await;
