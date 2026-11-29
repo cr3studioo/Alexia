@@ -107,7 +107,7 @@
     }
   ],
   "storage": {
-    "namespace": "live_voice",
+    "namespace": "live-voice",
     "tables": [
       "prints"
     ],
