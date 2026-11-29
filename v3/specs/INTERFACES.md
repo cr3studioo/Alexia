@@ -2235,6 +2235,106 @@ and waits for the `answer`, `None` on cancel, link close or no link.
 `SENSE_CAPS`, the Run/Status/Took rules) is recorded by a later INTERFACES pass; until then
 P5-08's *Interfaces* section is the contract.
 
+(P6, P6-11..P6-14, D-P6-1, D-P6-3..D-P6-5, D-P6-12..D-P6-14) **Speech.** CLI (plain sentences;
+the word is `speech`, never the quoted word `"voice"`, a v2 plugin id):
+
+```
+alexia-hub speech on|off            kv `_core`/`voice_settings`.`listening`; the running hub opens or
+                                    closes the PC's microphone within 5 s
+alexia-hub speech status            one sentence from kv `_core`/`voice_status` (the running hub's
+                                    snapshot, every 5 s; older than 15 s = "The hub isn't running")
+alexia-hub speech devices           this PC's microphones and speakers (`alexia_voice::device::devices`)
+alexia-hub speech call on|off       `.inCall` (D-P6-13): her voice and the PC mic into the virtual
+                                    cable; read within 2 s
+alexia-hub speech captions on|off   `.captions` (D-P6-14): caption the sound this PC plays; read within 2 s
+```
+
+```rust
+// listen.rs (P6-11, VO-01, VO-15): the hub's ears. It understands nothing it hears.
+pub const STATUS_NS: &str = "_core";
+pub const STATUS_KEY: &str = "voice_status";   // `{open, sources, gpu, mic, at}`, written every 5 s
+#[derive(Clone, Debug)]
+pub enum ListenEvent {
+    Engine(EngineDown),                        // every engine line, in order
+    Played { src: String, id: String },        // a device (or the PC) finished playing `id`
+    Call { src: String, on: bool },            // a phone's Call screen (`VoiceUp::Call`)
+    Opened,                                    // the engine session came
+    Closed,                                    // the engine session went
+}
+pub struct Listen { /* store, caps, the session, the PC mic and speaker, links by device, gpu */ }
+impl Listen {
+    pub fn new(store: Arc<Store>, caps: Arc<dyn alexia_core::chat::Caps>, app_version: String) -> Arc<Listen>;
+    /// Until `cancel`: every 5 s, if `VoiceSettings.listening` and no session is open, calls
+    /// `voice.session` (§3.8), `parse_session`s its text and `Session::connect`s; opens source
+    /// `hub` (the PC's mic, `Mode::Converse`). A lost session waits 5 s, doubling to 5 min.
+    pub async fn run(self: Arc<Self>, cancel: CancellationToken);
+    /// From `Node::accept_voice`: the first line must be `hello` within 10 s; the device's
+    /// `audio` goes to the engine as source <device id>. A newer link from a device replaces the old.
+    pub fn attach(self: &Arc<Self>, device: DeviceId, link: Link);
+    pub fn events(&self) -> broadcast::Receiver<ListenEvent>;   // 256 held
+    pub fn send(&self, up: EngineUp) -> bool;  // false: no session open, or its queue is full
+    /// On the PC speaker (src `hub`, `hub:call`) or down `src`'s link in VOICE_PCM_MAX lines.
+    /// False when `src` has no speaker (no link, or `hello.speaker` false).
+    pub fn play(&self, src: &str, id: &str, samples: &[i16], rate: u32, volume: f32) -> bool;
+    pub fn stop(&self, src: &str, id: Option<&str>);
+    pub fn state(&self, src: &str, listening: bool, speaking: bool);   // VoiceDown::State to a link
+    pub fn set_gpu(&self, allowed: bool);      // D-P6-12: `gpu {allowed}` now and on every reopen
+    pub fn status(&self) -> serde_json::Value; // `{open, sources, gpu, mic}`
+}
+
+// speech.rs (P6-12, D-P6-5): speech as a face of the gateway.
+pub const SPEECH: &str = "speech";             // the channel's name: a channel name, never a plugin id
+pub trait Ears: Send + Sync {                  // Listen's public API, so the tests can fake it
+    fn events(&self) -> broadcast::Receiver<ListenEvent>;
+    fn send(&self, up: EngineUp) -> bool;
+    fn play(&self, src: &str, id: &str, samples: &[i16], rate: u32, volume: f32) -> bool;
+    fn stop(&self, src: &str, id: Option<&str>);
+    fn state(&self, src: &str, listening: bool, speaking: bool);
+}
+impl Ears for Listen { /* forwards */ }
+pub struct SpeechChannel { /* ears, store, channels, Turns and the utterances in flight */ }
+impl SpeechChannel {
+    pub fn new(listen: Arc<Listen>, store: Arc<Store>, channels: ChannelSet) -> Arc<SpeechChannel>;
+    /// Reads `listen.events()`, feeds `Turns` (§2.11), ticks it every 500 ms, carries out its outs.
+    pub async fn run(self: Arc<Self>, cancel: CancellationToken);
+    /// Each sentence as it is sent to the engine: (chat, say id, text). 64 held.
+    pub fn spoken(&self) -> broadcast::Receiver<(String, String, String)>;
+}
+impl Channel for SpeechChannel { /* name SPEECH, first_byte_ms 1500; §2.4 */ }
+
+// call.rs (P6-14, VO-11, VO-13): captions and the call's cable.
+#[derive(Default)] pub struct State { /* the screen loopback, the call's mic and loopback, told */ }
+pub struct Calls { /* the engine, the sound devices, the caption feed, store; seams private */ }
+impl Calls {
+    pub fn new(listen: Arc<Listen>, speech: Arc<SpeechChannel>, captions: alexia_api::CaptionFeed,
+               store: Arc<Store>) -> Arc<Calls>;
+    /// Until `cancel`: `listen.events()` and `speech.spoken()` into captions, and
+    /// `VoiceSettings.in_call` / `.captions` (re-read every 2 s) into the loopbacks and the cable.
+    pub async fn run(self: Arc<Self>, cancel: CancellationToken);
+    /// Opens and closes what the settings now ask for.
+    pub async fn reconcile(&self, state: &mut State);
+}
+```
+
+Wiring in `run`: after `host.start`, `Listen::new(store, caps, CARGO_PKG_VERSION)` and its `run`
+under the tracker; with a mesh, after `accept_phones`, `node.accept_voice(move |d, l|
+listen.attach(d, l))` (a failure is one warning). Then `SpeechChannel::new(listen, store,
+channels)` → `channels.add(speech)` → its `run`. After `Api::new`, `Calls::new(listen, speech,
+api.captions(), store).run(..)`. **The GPU handler** (`watch_gpu`, P2-62) tells the engine:
+`StepAside` → `listen.set_gpu(false)` first, then the P2-62 steps; `GameOver` →
+`listen.set_gpu(true)`, then the rest (D-P6-12).
+
+**Captions** (D-P6-14) are pushed only while `CaptionFeed::watching() > 0`: the engine's
+`partial`/`heard` (`done` false/true) with `who` = "you" (`hub`), "call" (`hub:call`), "screen"
+(`hub:screen`) or the paired device's name, and her sentences from `spoken()` as "alexia".
+`.captions` on opens `Mic::loopback(output)` as source `hub:screen`, `Mode::Captions`, except in
+a call, whose `hub:call` loopback is the same sound.
+**In a call** (D-P6-13, D214): `.inCall` on opens a `Speaker` on `callDevice` (missing: one
+sentence, "There's no '<device>'. Install VB-CABLE, or set the call device."), passes the PC mic
+into it, and opens the PC's output as `hub:call`, `Mode::Captions`. Her speech goes into the cable
+only as the reply to something the owner asked by voice at the PC (chat `hub`); `SpeechChannel::
+notify` says nothing while `.inCall` is on. Nothing heard or said is logged.
+
 ### 2.7 `alexia-limb` (binary, V3-4)
 
 (P4, D-P4-4, D-P4-5) A limb is **an MCP server** (revision `2025-11-25`) for its device's
