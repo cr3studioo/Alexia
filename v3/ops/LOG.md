@@ -1003,3 +1003,7 @@
 - 2026-11-29 14:05 P6-01 merged (docs/spec/capabilities.md voice section; invariants 0). P6-07 ready. Dispatched P6-03 (opus) ctx_9f2cb2d79934, P6-07 (sonnet) ctx_c88659be39be, c1.
 - 2026-11-29 14:30 P6-03 done (fast mode, not compiled); awaiting CEO build.
 - 2026-11-29 14:50 P6-07 done (fast mode, not run; pnpm-lock edited by hand). CEO JS check running in its worktree. Nothing else ready until P6-02/P6-07 merge.
+- 2026-11-29 15:10 P6-07 merged after CEO JS check: frozen install ok, plugin vitest 12/12, invariants 0, typecheck ok; CEO fixed storage.namespace live_voice -> live-voice (manifest schema, broke pnpm invariant 13) and 8 lint errors (void a, b in stubs). Spec P6-07 updated. pnpm invariant 11 known.
+- 2026-11-29 15:15 Dispatched P6-08, P6-09, P6-10 (sonnet, c1, fast mode) ctx_5309ab6744f7, ctx_13cfc0ca1bec, ctx_ee314d0834bb.
+- 2026-11-29 15:40 P6-10 merged (CEO JS check: lint, vitest 19/19, invariants 0; sherpa-onnx speaker API unverified, LATER at P6-22). P6-02 merged (CEO build: clippy clean, 15 tests, fmt + Cargo.lock with cpal committed by CEO). Ready: P6-04, 05, 06. Dispatched P6-04 (opus) ctx_e00ce0400176. CEO building P6-03.
+- 2026-11-29 16:00 P6-09 merged (CEO JS check: vitest 32/32, invariants 0; CEO fixed one lint error, emoji regex class -> alternation). LATER: plugins/voice render has no WAV output, so the chosen voice falls back to local; Kokoro file names unverified (P6-22). Dispatched P6-05 (sonnet) ctx_9886db91e8ac.
