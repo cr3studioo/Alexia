@@ -997,3 +997,5 @@
 - 2026-11-29 12:05 Plan P6 merged: 22 tasks (new crate alexia-voice, plugin live-voice behind voice.session, mesh voice link, speech channel). Ready: P6-01, 02, 03, 13, 16. Owner needs -> A-34 (defaults go ahead). Planner scope fallback if slow: 13,14,17-19 to P6b.
 - 2026-11-29 12:40 Full gate: build OK, fmt/clippy OK; tests: known D: same-drive (trust_makes_tools_reviewed, servers_persist, add_server_hosted_unreviewed, and mcp remote tools_carry_device, same refusal) plus a REAL failure: hub mesh_day limb_kill_stops_a_long_call_and_holds_jobs_until_resume times out at :180, alone too. -> fix task G-05 (opus, c1) ctx_36fed6ad675c.
 - 2026-11-29 12:45 P6 round 1 (fast mode): P6-02 opus ctx_c12791bcb0a9, P6-13 sonnet ctx_0f7c48521f5f, P6-16 sonnet ctx_925ac1fb8e3e (c1). P4+P5 owner notice waits for G-05.
+- 2026-11-29 13:20 P6-16 done (fast mode, not compiled); paths ok; compile+test after G-05 frees memory.
+- 2026-11-29 13:35 P6-13 done (fast mode, not compiled); paths ok. Its concern (/captions outside the gate, own Host check, token injected) is the same pattern as statics.rs window pages: accepted. LATER: captions.rs loopback_host duplicates gate's check.
