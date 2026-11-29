@@ -965,3 +965,5 @@
 - 2026-11-29 09:00 P5-19 merged untested (widget target already links AlexiaKit). LATER: StatusSync 60 s seen window.
 - 2026-11-29 09:25 P5-20 merged. LATER: INTERFACES §2.6 lacks P5-08's phone feed (it branched before P5-08 merged); P5-21's dev edge stated, not yet in Cargo.toml.
 - 2026-11-29 10:05 P4-42 merged untested. LATER: limb policy in bullet 5 is a stand-in (hub lacks serde dev-dep). P5-21 dispatched (sonnet), the last build task before the gate.
+- 2026-11-29 10:30 P5-21 failed: the hub binary cannot be paired from a test. Spec gap, no try counted. CEO decision: run the hub in-process as mesh_day.rs does. Redispatched in the same worktree (sonnet, ctx_5015678cadeb).
+- 2026-11-29 10:35 Gate started early (P5-21 touches only a new test and a dev-dep). First run: FMT FAIL in 9 files from fast-mode merges; CEO ran cargo fmt (format only) and committed. Gate rerunning (clippy, tests).
