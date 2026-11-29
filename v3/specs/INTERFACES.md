@@ -61,6 +61,7 @@ v3/
     alexia-api/              lib  (P2D) the window's HTTP server
     alexia-mesh/             lib  (P4) the mesh: connect in-process, pairing, the link, presence
     alexia-phone/            lib + staticlib  (P5) the iPhone's core, linked into apps/ios
+    alexia-voice/            lib  (P6) sound in and out: devices, PCM, the engine socket, turns
     alexia-hub/              bin  alexia-hub.exe
     alexia-limb/             bin  alexia-limb(.exe)
   specs/
@@ -84,13 +85,16 @@ Changing `connect/` itself needs a task spec that names it (CEO rule 4).
 | `alexia-api` | lib | (P2D, D-P2D-1) The window's HTTP server: the gate, the static shell (`packages/ui`), one module per screen answering v2's `/api/*` shapes. | `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-scheduler` |
 | `alexia-mesh` | lib | (P4, P4-02..P4-07) The device mesh: connect in-process, endpoint identity, the allowlist from `devices`, pairing and its QR, the link (MCP over the mesh) and the hub's operations, presence, Wake-on-LAN (§2.9). | `alexia-store` (and `alexia-connect`, outside the workspace) |
 | `alexia-phone` | lib + staticlib | (P5, D-P5-3) The iPhone's core: a limb-role node, a small store, the phone link, a C ABI of JSON strings for Swift (§2.10). | `alexia-store`, `alexia-mesh` |
-| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh`; (P5) `alexia-phone` as a dev-dependency only (tests/phone_day.rs) |
-| `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh; (P4, D-P4-6) the Mac's fallback brain. | (P4) `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-mesh` |
+| `alexia-voice` | lib | (P6, P6-02, D-P6-1) Moving sound: the microphones and speakers of this computer (`cpal`), 16 kHz PCM on the wire, the speech engine's loopback socket, the voice settings and the pure rules for turns and loudness (§2.11). It interprets no audio. | `alexia-store` |
+| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh`; (P5) `alexia-phone` as a dev-dependency only (tests/phone_day.rs); (P6) `alexia-voice` |
+| `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh; (P4, D-P4-6) the Mac's fallback brain. | (P4) `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-mesh`; (P6) `alexia-voice` |
 
 The graph is a strict DAG: `store ← mcp ← core ← {gateway, scheduler} ← api ← hub` (P2D: `api`
 sits between the gateway/scheduler and the hub), and (P4) `store ← mesh ← {hub, limb}`,
 `{store, mcp, core, gateway} ← limb`, and (P5) `store ← mesh ← phone`: no crate depends on
-`alexia-phone` except the hub's tests (a dev-dependency, P5-21). The mesh depends on nothing above the store, and no lib
+`alexia-phone` except the hub's tests (a dev-dependency, P5-21), and (P6) `store ← voice ← {hub,
+limb}`: `alexia-phone` does not depend on `alexia-voice` (the iPhone's sound is Swift's; its
+lines go up the voice link as base64 strings, §2.10). The mesh depends on nothing above the store, and no lib
 depends on the mesh: the host reaches a limb through `alexia_mcp::Dial` (§2.2), which the hub
 implements with `alexia-mesh`. The limb never depends on `alexia-scheduler` or `alexia-api`: its
 fallback brain runs no scheduler and no window (D-P4-6). Nothing below
@@ -141,6 +145,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }  # 
 # means writing a router.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
 tokio-stream = "0.1"       # (P2D-01) `ReceiverStream` for `axum::response::Sse` (/api/chat)
+cpal = "0.16"              # (V3-6) microphones, speakers and loopback on Windows and macOS
 
 [workspace.lints.rust]
 # Two modules opt out with a module-level allow: alexia-mcp's Job Objects (P2-64) and
@@ -151,7 +156,9 @@ unsafe_code = "deny"
 Crate-level dependencies that are not in the workspace table (refreshed by the review-6 planner
 from each `Cargo.toml`): `alexia-mcp` has `wasmtime` and `wasmtime-wasi` 34.0.2 (`cranelift`,
 `async`; `preview1`, P2-24) and `windows-sys` 0.61 (Job Objects, P0-10); `alexia-store` has
-`getrandom` 0.2 (the database key, P2-37); `alexia-hub` has `rpassword` 7 (`secret set` without
+`getrandom` 0.2 (the database key, P2-37); (P6, P6-02) `alexia-voice` takes the workspace's
+`tokio` with the extra feature `net` (the engine socket, TCP to `127.0.0.1`) and is the only crate
+that uses `cpal`; `alexia-hub` has `rpassword` 7 (`secret set` without
 echo, P2-10) and `tracing-subscriber` 0.3 (`fmt`, `std`).
 
 Versions are the floor the first task builds with; the first task records what `cargo` actually
