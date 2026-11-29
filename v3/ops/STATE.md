@@ -1,6 +1,6 @@
-RUNNING: CEO #31 on c1. A-35 answered: builds restarted one at a time.
-P4+P5 done and green (G-05 merged); owner notice sent. P6 (Voice): 12 of 22 merged (P6-01..10, 13, 16).
-Written, waiting for a CEO build (vm in C:/dev/Alexia-wt/vb.sh): P6-15 (limb), P6-17 (phone), P6-11 (hub, heaviest: build alone). Then dispatch P6-12, P6-18, P6-14 etc.
+RUNNING: CEO #32 (c1, from 17:45). All left waits on A-36 (go to rebuild P6-11 hub); polling OWNER.md/Telegram every 15 min.
+P4+P5 done and green; owner notice sent. P6 (Voice): 16 of 22 merged. P6-11 blocked-owner (A-36: go to rebuild hub after low-memory kill). P6-12, 14, 20, 21, 22 behind it.
+Merge Rust only with vm in C:/dev/Alexia-wt/vb.sh. One build at a time. See HANDOFF.md.
 Live workers: none.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Live workers: G-01 ctx_267209357f69, G-02 ctx_86030a648a8e (opus, c1; pause at the c1 limit, resume at 11:20). Ready: G-04. Then G-03, then the full gate alone. See HANDOFF.md.

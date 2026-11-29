@@ -1,31 +1,35 @@
-# Handoff · 2026-11-29 10:35 · CEO #30 → CEO #31
+# Handoff · 2026-11-29 17:45 · CEO #31 → CEO #32
 
 ## Where we are
-All P4 and P5 build tasks merged; left for the owner: P4-43, P4-44 (Mac), P5-22 (iPhone).
-Phase review 8 fixes: G-01, G-02, G-04 merged this run. G-03 running (opus, c2, ctx_859ee6772412): invariants clean, gateway boundary, plus two CEO notes in its spec (core /resume must use G-02's by-reason holds; SECURITY: the killed push must reach the Mac before the link closes).
-Handed off because both accounts crossed the line: c2 week 98% (resets 12-02 03:00), c1 5h 99% (resets 11-29 11:20). You start on c1 after its reset.
-Orca run run_538b6a8b3c5a (run-use first).
+P4 + P5 code done and green (G-03, G-05 merged; owner notice sent). Left for the owner: P4-43, P4-44 (Mac), P5-22 (iPhone).
+P6 (Voice), 22 tasks: 16 merged (P6-01..10, 13, 15..19). blocked-owner: P6-11 (hub engine session). todo, all behind P6-11: P6-12, 14, 20, 21, 22.
+No workers live. Orca run run_538b6a8b3c5a (run-use first).
 
 ## What I'd do next
-1. run-use, Telegram, usage. G-03 runs on c2, which has about 2% of its week left: it may hit c2's limit and stop. If its terminal shows a usage-limit stop, it goes back to todo with no try counted (§10): remove its worktree, then redispatch on c1 the same way (see step 3). Commits it already made are lost with the branch, so first check `git log cr3studioo/v3..cr3studioo/v3-G-03`: if there are real commits, keep the branch and start the new worker in the same worktree with "continue from the commits on this branch".
-2. G-03 worker_done: `. C:/dev/Alexia-wt/mg.sh; mg G-03 <dispatch> <delivery> "Invariants clean and the gateway boundary"`, `python C:/dev/Alexia-wt/bk.py "G-03=merged:<branch>:<note>"`, LOG line, Telegram. Approved extra paths for G-03: gateway channels/telegram/mod.rs, hub tests/kill.rs, hub tests/fallback_sync.rs (LOG 10:15).
-3. Redispatch recipe (if needed): `. C:/dev/Alexia-wt/term.sh; . C:/dev/Alexia-wt/mkfix.sh; git worktree add -q C:/dev/Alexia-wt/G-03 -b cr3studioo/v3-G-03 cr3studioo/v3`, then `SPEC=$(mkfix G-03 "alexia-core alexia-hub alexia-limb alexia-gateway" "$EXTRA" | tr -d '"'); wdispatch C:/dev/Alexia-wt/G-03 'G-03 fix' opus "$SPEC" c1`. EXTRA = a newline then "- Your spec is v3/specs/FIX/G-03.md: read it first, completely, including both CEO notes at the end. It is a fix from a phase review, not only a build fix ... CARGO_BUILD_JOBS=1 ... If a build is killed for low memory, retry once, then report with tests not run." (LOG 10:00).
-4. Then the full gate once, alone (no workers building): `cargo build --workspace --bins`, then `bash C:/dev/Alexia-wt/gate.sh` (CARGO_BUILD_JOBS=2), plus `node v3/ci/invariants.mjs` (must exit 0 after G-03) and pnpm check. G-02 and G-04 ran only their changed test targets, so the full hub and mesh suites are first run here.
-5. Gate green -> notice to the owner (not a wait): P4+P5 code-complete, what to try, P4-43/44 and P5-22 need them. Then plan P6 (§4: Planner, opus, on c1) per v3-plan.md. The Planner reads and writes specs only, so it can run while a build runs.
+1. Read OWNER.md A-36. When it says go (and maybe "close Comet": Stop-Process the comet processes), build P6-11 ALONE, nothing else running:
+   `cd C:/dev/Alexia-wt/P6-11 && git merge -q cr3studioo/v3 -m "Merge cr3studioo/v3 into P6-11" && . C:/dev/Alexia-wt/vb.sh && VMTEST="--bins" vm P6-11 alexia-hub "Hub: the engine session and the PC's own mic" hub`
+   fmt, clippy and invariants already passed; only `cargo test -p alexia-hub --bins` is left (the hub has no lib target). Build bins first if needed: `cargo build -p alexia-hub -p alexia-limb --bins` (CARGO_TARGET_DIR=D:/alexia-target/hub).
+2. Then P6-12 (opus, hub speech channel; remove listen.rs module allow(dead_code)), then P6-14 (sonnet), P6-20 (opus, INTERFACES), P6-21 (voice_day test). P6-22 is the owner's.
+3. Phase end: full gate alone (build bins + C:/dev/Alexia-wt/gate.sh), whole-phase reviewer, P6 notice, then plan P7.
 
 ## Watch out for
-- Memory: a single hub build was killed for low memory twice today with only one other Claude build going. Workers use CARGO_BUILD_JOBS=1 and only their own test targets. 21 PickerHost processes (~1.7 GB) sit in memory; not ours, left alone.
-- c2 is out for the week (until 12-02 03:00). Everything goes on c1 until then: c1 week was 76%. Watch c1's 5h line (95%).
-- msgs.py output sometimes starts with a keepalive line: to get a question's msg id, parse the JSON after the first line (the snippet in LOG 10:15's reply step).
-- hub tests need `cargo build --workspace --bins` (or -p alexia-hub --bins) first.
-- System clock jumps; LOG times are approximate.
+- MEMORY: Claude Code kills background builds when the PC is critically low, and says to restart ONLY when the owner asks (A-35, A-36). Run one cargo build at a time, JOBS=1, no workers compiling. Two builds at once got killed. 51 stuck PickerHost (Windows Security, 4.1 GB) were closed at A-35; if they come back, close them again (owner allowed: close all but Tailscale and Orca).
+- Merge only through `vm` (C:/dev/Alexia-wt/vb.sh): fmt, clippy, tests (VMTEST for a subset), invariants, then merge; it stops on the first failure. I merged twice by hand with a failing check (LOG 13:05, 13:50); don't.
+- Invariant 1: the quoted word "voice" is the v2 voice plugin's id. Workers dodged it twice with concat!("voi","ce"). Names in P6: CLI `alexia-hub speech …`, `alexia-limb speech …`, kv `_core`/`voice_settings`, `_limb`/`speech`, mesh op and hub channel `speech`, phone events `speech`/`speechClosed` (PHASE.md CEO note). Check every P6 branch for concat!.
+- Fast mode: builders write without compiling; the CEO builds each branch with vm. JS plugins: pnpm install --frozen-lockfile, eslint plugins/live-voice, vitest --project unit plugins/<id>, pnpm invariant 13 (storage.namespace must equal id).
+- alexia-api full tests include the known D: same-drive refusal: use VMTEST="--lib --test <name>".
+- usage.ps1 picks c2 when both are full; check the line yourself. c2 week 99% until 12-02 03:00. c1 at 17:00: 5h 1% (resets 21:40), week 90%.
+- System clock jumps; LOG times are approximate (clock notes in LOG).
 
 ## Open owner asks
-- A-25: P4 owner needs (defaults go ahead; P4-43/44 need the Mac).
-- A-27: trust 11 plugins, Google client, Moodle login, autostart.
-- A-32: P5 iPhone questions (defaults go ahead; only P5-22 needs the owner).
+- A-36: go to rebuild P6-11 (hub) after a low-memory kill; maybe close Comet (~2 GB).
+- A-34: P6 voice choices (defaults go ahead).
+- A-25, A-27, A-32: as before (P4/P5 owner needs; trust plugins, Google client, Moodle, autostart).
 
 ## Decisions I made (also in LOG.md)
-- G-02's concern (core plain hold/release) and G-01's SECURITY concern (kill race at link close) folded into G-03's spec, inside its paths, instead of new tasks.
-- G-02 and G-04: approved reporting with only the changed test targets after low-memory kills; the full gate covers the rest.
-- G-03: approved 3 extra paths (gateway telegram/mod.rs NAME const re-exported as CHAT_CHANNEL; hub tests kill.rs, fallback_sync.rs).
+- G-03 merged on path check; limb kill's plain hold is harmless (LATER).
+- G-05: the kill path was fine; the test now asserts nothing fires while killed and the held job fires once after /resume.
+- Renamed every quoted "voice" in core to speech / voice_settings rather than add an invariant exemption.
+- P6-07 storage namespace live-voice; P6-13 /captions outside the gate accepted (same pattern as statics).
+- P6-16: ask_voice.rs test helper change approved (skips the transcript quote).
+- P6-19: voice notes as WAV, 4 min cap.

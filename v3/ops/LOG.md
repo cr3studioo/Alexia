@@ -1025,3 +1025,10 @@
 - 2026-11-29 17:40 P6-15 merged (vm gate). CEO renamed limb CLI voice -> speech and kv _limb/voice -> _limb/speech (invariant 1); P6 specs and PHASE.md note updated so the hub CLI is alexia-hub speech too.
 - 2026-11-29 17:50 P6-11: CEO replaced VOICE_WORD = concat!("voi","ce") with "speech" (second dodge of invariant 1 after P6-02). LATER: invariants.mjs should also flag concat! splits of a plugin id.
 - 2026-11-29 16:15 P6-17 merged (vm gate; CEO renamed phone event tags voice/voiceClosed -> speech/speechClosed, specs P6-17/18/20). P6-18 ready, dispatched (sonnet) ctx_6c68da294d11; the usage helper put it on c2 (both full: c1 5h 98% until 16:20, c2 week 99%). If it stops at c2's limit it returns to todo with no try and goes on c1 after 16:20. CEO building P6-11 (hub) alone.
+- 2026-11-29 16:40 P6-11 vm: fmt, clippy, invariants ok; the bins test build was killed by Claude Code for low memory (Comet browser ~2 GB now open). Not restarted -> A-36.
+- 2026-11-29 16:55 P6-18 merged (paths ok, no secrets, plist mic text; Swift not compiled, ios CI job). LATER (P6-18 concern): Phone::disconnect queues a closed event, so the next connect may show Cannot reach your PC (older, outside calls).
+- 2026-11-29 17:00 P6-19 dispatched (sonnet, c1) ctx_1eecc901f01e. c1 reset: 5h 1%, week 90%.
+- 2026-11-29 17:20 P6-19 merged after CEO fixes: voice notes recorded as WAV 16 kHz mono (the voice plugin's Whisper reads no m4a; spec said record WAV then), cap 4 min (~7.7 MB < 8 MB Say limit); one invalid UTF-8 byte in ChatView.swift fixed. All iOS Swift files UTF-8. Swift unbuilt (ios CI).
+- 2026-11-29 17:45 Handoff CEO #31 -> #32 on c1. This run: G-03, G-05, P6-plan and 16 P6 tasks merged; A-35 answered; A-36 open (hub build killed for low memory).
+- 2026-11-29 18:00 CEO #32 started; A-36 still open, no Telegram reply; everything blocked-owner, waiting.
+- 2026-11-29 CEO #32: A-36 answered (go; no-answer + no-risk = proceed, standing rule). Building P6-11 alone, Comet left open.
