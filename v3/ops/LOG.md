@@ -941,3 +941,4 @@
 - 2026-11-29 05:07 DECISION (fast mode, A-30): hub main.rs chain (P4-38/39/40, P5-07/08) too long to serialize; P4-40 (sonnet, ctx_cfdebe578ae5) runs beside P4-39 with a small-main.rs note. CEO resolves main.rs textual conflicts keeping both sides.
 - 2026-11-29 05:30 P5-04 merged untested (A-30). LATER: html.rs may need clippy/fmt fixes at the gate.
 - 2026-11-29 05:32 P4-38 dispatched (sonnet, c1 75%, ctx_4c2928de551b), main.rs note as P4-40.
+- 2026-11-29 05:35 Handoff CEO #28 -> #29 (12 merges this run; 4 live workers; successor on c1).
