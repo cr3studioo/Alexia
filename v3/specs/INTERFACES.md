@@ -144,7 +144,7 @@ tokio-stream = "0.1"       # (P2D-01) `ReceiverStream` for `axum::response::Sse`
 
 [workspace.lints.rust]
 # Two modules opt out with a module-level allow: alexia-mcp's Job Objects (P2-64) and
-# (P5, D-P5-3) alexia-phone/src/ffi.rs, the C ABI. Nothing else in either crate is unsafe.
+# (P5, D-P5-3) alexia-phone/src/ffi.rs, the C ABI. Nothing else in alexia-phone is unsafe.
 unsafe_code = "deny"
 ```
 
@@ -1748,7 +1748,12 @@ under `crates/alexia-gateway/src/channels/`. See §8 for what this means for inv
 pub use alexia_core::InFile;
 #[derive(Clone, Debug)]
 pub struct Inbound { pub chat: ChatRef, pub msg: MsgRef, /** (V3-1) */ pub kind: InKind, pub from_owner: bool,
-                     pub content: Content, /** (V3-1) */ pub files: Vec<InFile>, pub at: Ms }
+                     pub content: Content, /** (V3-1) */ pub files: Vec<InFile>, pub at: Ms,
+                     /// (P3-12; recorded by P5-20) A pressed notice button's callback data
+                     /// (`n:<notice id>:<verb>`). Such an inbound carries no text and is never a turn.
+                     pub button: Option<String>,
+                     /// (P3-12; recorded by P5-20) The message this one replies to, if the channel says so.
+                     pub reply_to: Option<MsgRef> }
 #[derive(Clone, Debug)]
 pub struct Outbound { pub text: String, pub files: Vec<OutFile>, /** (V3-1) send as a voice note */ pub voice: bool }
 
@@ -1764,6 +1769,9 @@ pub trait Channel: Send + Sync {
     async fn react(&self, chat: &ChatRef, msg: &MsgRef, emoji: &str) -> Result<()>;
     async fn typing(&self, chat: &ChatRef) -> Result<()>;
     async fn send(&self, chat: &ChatRef, out: &Outbound) -> Result<MsgRef>;
+    /// (P3-12; recorded by P5-20) A message with one row of buttons `(label, data)`. The default
+    /// sends the text without buttons, for a channel that has none.
+    async fn notify(&self, chat: &ChatRef, text: &str, _buttons: &[(String, String)]) -> Result<MsgRef> { /* self.send(..) */ }
     /// (V3-1) Show `text` as the message being written. `None` clears it. Rate limits come back
     /// as `Error::RateLimited`; the gateway paces itself.
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()>;
@@ -1862,6 +1870,17 @@ pub type Follow = Arc<dyn Fn() -> Option<Origin> + Send + Sync>;
 /// window) within this long of the last turn continues the same session; `/new` still starts fresh.
 pub const HANDOFF_MS: i64 = 30 * 60 * 1000;
 
+// (P5, P5-03, D-P5-10) Re-exported at the crate root: `pub use gateway::{notice_buttons,
+// one_conversation, owner_session, Gateway}`.
+/// kv `_core`/`one_conversation`: absent or anything but `false` = on (D-P5-10). A read error is on.
+pub fn one_conversation(store: &Store) -> bool;
+/// The owner's one conversation: kv `_core`/`conversation` (a session id) when that session still
+/// exists; else the newest session that is not a guest's chat session, written back to the kv;
+/// else a new session.
+pub fn owner_session(store: &Store) -> alexia_store::Result<SessionId>;
+/// Thanks / Not useful / Later / Why?, and Done when it is something to do (not a pattern).
+pub fn notice_buttons(store: &Store, id: i64) -> Vec<(String, String)>;
+
 pub mod channels {
     /// (V3-1) The `_core` secret keys channels read, for `alexia-hub secret set`.
     pub fn secret_keys() -> &'static [&'static str];
@@ -1875,6 +1894,13 @@ pub mod channels {
         impl Telegram {
             /// The six-digit code, created on first use and kept in kv `_core/telegram_pairing_code`.
             pub fn pairing_code(&self) -> Result<String>;
+        }
+        /// (P5, P5-04, D-P5-11) The Bot API client (`pub mod api`), new calls:
+        impl Api {
+            /// sendMessage as Telegram HTML. A 400 "can't parse entities" is the caller's to retry plain.
+            pub async fn send_html(&self, chat: i64, html: &str) -> Result<i64>;
+            /// jpeg/png/webp/gif, at most 10 MB; anything else is the caller's to send as a document.
+            pub async fn send_photo(&self, chat: i64, name: &str, mime: &str, bytes: Vec<u8>) -> Result<i64>;
         }
     }
     /// (P1-34) (v2 account, v3 `_core` key) for every channel secret v2 kept under a plugin's
@@ -1894,6 +1920,23 @@ unprompted (a `Say`, a notice) is sent to it, whoever names it.
 The owner's chat on each channel maps to one session, stored in kv `_core.channel_sessions` as
 `{"<channel>:<chat>": <session id>}` until the V3-1 migration gives it a table (§5.3).
 (V3-1) That table is migration 2's `channel_chats`, reached through `Store::channel_session`.
+
+(P5, P5-03, D-P5-10, CH-17) **One conversation.** While `one_conversation(store)` is true (the
+default), every owner face (Telegram, the window, devices, the phone) answers in
+`owner_session(store)`, with no 30-minute limit: a message from another face always takes the
+conversation with it, never back to its own chat session. kv `_core`/`one_conversation` is a bool
+(only `false` turns it off); kv `_core`/`conversation` holds the session id. `/new` on any owner
+face creates one new session, writes it to `_core`/`conversation` and makes every other face's
+chat rejoin it ("New conversation."). Guests keep their own sessions. With the flag off, `/new`
+starts a new session for that chat only and P4's handoff (`HANDOFF_MS`, D-P4-8) applies.
+`notice_buttons` is the row every channel shows under a notice (`n:<id>:useful|not|later|why|done`).
+
+(P5, P5-04, D-P5-11, CH-18) **Rich replies on Telegram.** A reply's text is Markdown: each chunk
+(3500 chars) is converted by the private `html::to_html` (Telegram's subset: `b i s code pre a
+blockquote`; every `&`, `<`, `>` escaped) and sent with `send_html`; if Telegram refuses the HTML
+("can't parse entities") or the HTML is over 4096 units, the same chunk goes again as plain text
+with `send_message`. A file whose mime is `image/jpeg|png|webp|gif` and at most 10 MB goes with
+`send_photo`; if Telegram refuses it as a picture it goes as a document. Drafts stay plain text.
 
 ### 2.5 `alexia-scheduler` (V3-2: jobs, AC-09; V3-3: watches and quiet hours)
 
