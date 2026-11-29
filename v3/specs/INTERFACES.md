@@ -2825,6 +2825,184 @@ bare `\n` every `KEEPALIVE_MS` (connect closes a connection idle for 15 s) and d
 it reads. A dropped link is the plugin stopping (`DialError::Offline` on the next dial), never a
 crash. Limb → hub messages that are not replies are the three hub operations above.
 
+### 2.11 `alexia-voice` (lib, P6)
+
+(P6, P6-02, D-P6-1, D-P6-3) Sound in and out, and nothing that understands it. The microphones
+and speakers of this computer through `cpal` (the hub on Windows, the limb on macOS), PCM on the
+wire, the speech engine's loopback socket, the voice settings, and two pure pieces: the sentence
+cutter and the turn-taking state machine. Hearing and speaking are the engine plugin's (§3.8).
+Deps: `alexia-store`, `tokio` (+`net`), `tokio-util`, `serde`, `serde_json`, `base64`,
+`thiserror`, `tracing`, `cpal`. Audio and heard text are never logged; only names, counts, errors.
+
+```rust
+pub mod device; pub mod engine; pub mod pcm; pub mod policy; pub mod speak; pub mod turns;
+pub use alexia_store::Ms;
+
+// ---- lib.rs: every message is a sentence the owner can read ----
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("There's no microphone or speaker called {0}.")] NoDevice(String),
+    #[error("This computer can't do that with sound: {0}")] Unsupported(String),
+    #[error("The sound system failed: {0}")] Audio(String),
+    #[error("The speech engine isn't answering.")] Engine,
+    #[error("The speech engine refused the connection.")] Refused,
+    #[error(transparent)] Io(#[from] std::io::Error),
+    #[error(transparent)] Store(#[from] alexia_store::Error),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+// ---- pcm.rs (D-P6-3): 16-bit mono everywhere on the wire, base64 of the LE samples ----
+pub const RATE: u32 = 16_000;                      // the wire's sample rate
+pub const FRAME_MS: u32 = 20;                      // a mic frame: 320 samples at RATE
+pub fn encode(pcm: &[i16]) -> String;              // base64 (standard alphabet), little-endian
+pub fn decode(b64: &str) -> Option<Vec<i16>>;      // None: bad base64 or an odd byte count
+/// Linear interpolation; `from == to` copies; a zero rate gives nothing.
+pub fn resample(input: &[i16], from: u32, to: u32) -> Vec<i16>;
+/// Interleaved floats to mono i16: channels averaged, clamped, scaled; a partial frame dropped.
+pub fn to_mono_i16(interleaved: &[f32], channels: u16) -> Vec<i16>;
+pub fn to_f32(pcm: &[i16]) -> Vec<f32>;            // −1.0..1.0
+pub fn mix_into(acc: &mut [i16], add: &[i16]);     // saturating, over the shorter
+pub fn gain(pcm: &mut [i16], volume: f32);         // volume clamped 0.0..=2.0, NaN = silence
+pub fn dbfs(pcm: &[i16]) -> f32;                   // RMS dBFS; −100.0 for nothing or silence
+
+// ---- engine.rs (D-P6-3): the engine wire, ndjson over TCP on 127.0.0.1, tagged by "t" ----
+pub const LINE_MAX: usize = 1 << 20;               // bytes a line, without its `\n`, either side
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum Mode { Converse, Captions }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum Speaker { Owner, Other, Unknown }
+/// Hub → engine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum EngineUp {
+    Hello { token: String, app_version: String },  // the first line; a wrong token closes the socket
+    Open { src: String, mode: Mode },
+    Audio { src: String, pcm: String },            // 16 kHz, 20–200 ms
+    Close { src: String },
+    Playing { src: String, on: bool },             // her voice is playing where `src` hears it
+    Follow { src: String, ms: u64 },               // listen without the wake word for `ms`; 0 ends it
+    /// `lang`, `speed`, `mood`: #[serde(default, skip_serializing_if = "Option::is_none")]
+    Say { id: String, text: String, lang: Option<String>, speed: Option<f32>, mood: Option<String> },
+    Hush { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<String> },   // none = all
+    Gpu { allowed: bool },
+}
+/// Engine → hub.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum EngineDown {
+    Ready { wake: String, langs: Vec<String>, enrolled: bool },
+    Wake { src: String },
+    Partial { src: String, text: String },
+    Heard { src: String, text: String, lang: String, speaker: Speaker },
+    Barge { src: String },
+    Audio { id: String, pcm: String, rate: u32 },
+    Said { id: String },
+    Error { #[serde(default)] id: Option<String>, text: String },   // `text` is a sentence for the owner
+}
+pub const SRC_HUB: &str = "hub";                   // the PC's own mic
+pub const SRC_CALL: &str = "hub:call";             // the call loopback (VO-10)
+pub const SRC_SCREEN: &str = "hub:screen";         // the screen's sound (VO-14 captions)
+pub fn valid_src(s: &str) -> bool;                 // [a-z0-9:-]{1,40}: a device id or one of the three
+// (private) the ids of `say`, `hush`, `audio`, `said`, `error` are [A-Za-z0-9._:-]{1,64}
+pub fn encode_line<T: Serialize>(line: &T) -> String;   // one line, without its `\n`
+/// None: malformed, over LINE_MAX, an unknown "t" (the caller ignores it), a bad `src` or `id`.
+pub fn parse_down(line: &str) -> Option<EngineDown>;
+pub fn parse_up(line: &str) -> Option<EngineUp>;   // the engine side's half, for tests and fakes
+/// `voice.session`'s text (§3.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionInfo { pub port: u16, pub token: String }
+/// None unless `text` is exactly the object `{"port": <1..=65535>, "token": "<32 hex>"}`.
+pub fn parse_session(text: &str) -> Option<SessionInfo>;
+/// One open engine socket. Dropping `tx` or cancelling `closed` closes it; `closed` also fires
+/// when the engine closes its end.
+pub struct Session { pub tx: mpsc::Sender<EngineUp>, pub rx: mpsc::Receiver<EngineDown>, pub closed: CancellationToken }
+impl Session {
+    /// TCP to 127.0.0.1:port (never another address), sends Hello, then pumps lines both ways
+    /// (256 queued each way; malformed engine lines dropped). Err(Engine) if it can't connect in
+    /// 3 s or the engine says nothing for 30 s; Err(Refused) if it closes before any line.
+    pub async fn connect(info: &SessionInfo, app_version: &str) -> Result<Session>;
+}
+
+// ---- policy.rs (D-P6-10): kv `_core`/`voice_settings`, JSON camelCase, missing keys default ----
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(default, rename_all = "camelCase")]
+pub struct VoiceSettings {
+    pub listening: bool,          // true: the PC's mic is open (D-P6-11)
+    pub volume: f32,              // 1.0
+    pub quiet_volume: f32,        // 0.35, in quiet hours
+    pub follow_ms: u64,           // 6000: follow-up without the wake word after her answer (D-P6-6)
+    pub chime: bool,              // true: the short chime that says she heard
+    pub speak_notices: bool,      // false: speak notices unprompted
+    pub in_call: bool,            // false: listen to and speak into calls (D-P6-13)
+    pub call_device: String,      // "CABLE Input": the virtual device a call app hears her through
+    pub captions: bool,           // false: caption the screen's sound (D-P6-14)
+    pub mic: Option<String>,      // None = the default input
+    pub output: Option<String>,   // None = the default output
+}
+impl VoiceSettings {
+    /// A read error, a non-object or a value that doesn't fit → the defaults and one error line.
+    pub fn load(store: &Store) -> VoiceSettings;
+    pub fn save(&self, store: &Store) -> Result<()>;
+}
+pub fn volume(s: &VoiceSettings, quiet: bool) -> f32;                    // quiet_volume in quiet hours
+pub fn chime(s: &VoiceSettings, quiet: bool) -> bool;                    // never in quiet hours
+pub fn speak_unprompted(s: &VoiceSettings, quiet: bool, urgent: bool) -> bool;  // speak_notices && (!quiet || urgent)
+
+// ---- device.rs: cpal; each stream lives on its own std::thread (cpal streams aren't Send) ----
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceInfo { pub name: String, pub input: bool, pub output: bool, pub default_input: bool, pub default_output: bool }
+pub fn devices() -> Vec<DeviceInfo>;               // cpal's default host; a failure lists nothing
+pub struct Mic { /* the stream thread; dropping it stops the stream */ }
+impl Mic {
+    /// 20 ms frames at RATE, mono (1 s buffered for a slow consumer). `name` None = the default.
+    pub fn open(name: Option<&str>) -> Result<(Mic, mpsc::Receiver<Vec<i16>>)>;
+    /// What an output device plays (Windows WASAPI loopback). Err(Unsupported) elsewhere.
+    pub fn loopback(output: Option<&str>) -> Result<(Mic, mpsc::Receiver<Vec<i16>>)>;
+}
+pub struct Speaker { /* a mixer of queues by id, the stream thread */ }
+impl Speaker {
+    /// The receiver yields each id once its queued sound has finished playing (or was stopped).
+    pub fn open(name: Option<&str>) -> Result<(Speaker, mpsc::UnboundedReceiver<String>)>;
+    pub fn play(&self, id: &str, pcm: &[i16], rate: u32, volume: f32);   // ids mix; never blocks
+    pub fn stop(&self, id: Option<&str>);          // one id or all, within one 20 ms period
+    pub fn playing(&self) -> bool;
+}
+
+// ---- speak.rs (VO-06): a reply cut into sentences as it is written ----
+pub const SENTENCE_MAX: usize = 300;               // chars of one sentence sent to the engine
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    Say(Vec<String>),                              // new sentences to speak
+    Restarted(Vec<String>),                        // the text changed under what was spoken: stop, then these
+}
+#[derive(Default)] pub struct Sentences { /* what was handed out so far */ }
+impl Sentences {
+    pub fn new() -> Sentences;
+    pub fn draft(&mut self, text: &str) -> Next;   // `text` is the whole draft so far
+    pub fn finish(&mut self, text: &str) -> Next;  // the sentences still open, and what is left
+}
+pub fn speakable(markdown: &str) -> String;        // Markdown as words; a code block is "(the code is in the chat)"
+
+// ---- turns.rs (D-P6-6, D-P6-7): one pure state machine per hub; no I/O, no clock ----
+#[derive(Clone, Debug, PartialEq)]
+pub enum In { Wake { src: String }, Heard { src: String, text: String, lang: String, speaker: Speaker },
+              Barge { src: String }, Speaking { src: String, on: bool }, Call { src: String, on: bool }, Tick }
+#[derive(Clone, Debug, PartialEq)]
+pub enum Out { Turn { src: String, text: String, lang: String, stop: bool }, StopPlayback { src: String },
+               Follow { src: String, ms: u64 }, Playing { src: String, on: bool }, Ignored { src: String, text: String } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnsConfig { pub follow_ms: u64, pub owner_only: bool }
+pub struct Turns { /* per source: woken (8 s for the words after a wake word), following, speaking, in a call */ }
+impl Turns {
+    pub fn new(cfg: TurnsConfig) -> Turns;
+    pub fn set_config(&mut self, cfg: TurnsConfig);   // applies to the next input; changes no state
+    /// One input in, what the hub must do out, in order (stopping the sound comes first).
+    pub fn step(&mut self, now: Ms, input: In) -> Vec<Out>;
+}
+/// "Stop" alone (D-P6-6): the whole utterance, ignoring case and punctuation, is a stop word.
+/// A longer sentence containing "stop" is not a stop.
+pub fn is_stop(text: &str) -> bool;
+```
+
 ---
 
 ## 3. The plugin wire
