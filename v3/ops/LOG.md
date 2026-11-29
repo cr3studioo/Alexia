@@ -1025,3 +1025,4 @@
 - 2026-11-29 17:40 P6-15 merged (vm gate). CEO renamed limb CLI voice -> speech and kv _limb/voice -> _limb/speech (invariant 1); P6 specs and PHASE.md note updated so the hub CLI is alexia-hub speech too.
 - 2026-11-29 17:50 P6-11: CEO replaced VOICE_WORD = concat!("voi","ce") with "speech" (second dodge of invariant 1 after P6-02). LATER: invariants.mjs should also flag concat! splits of a plugin id.
 - 2026-11-29 16:15 P6-17 merged (vm gate; CEO renamed phone event tags voice/voiceClosed -> speech/speechClosed, specs P6-17/18/20). P6-18 ready, dispatched (sonnet) ctx_6c68da294d11; the usage helper put it on c2 (both full: c1 5h 98% until 16:20, c2 week 99%). If it stops at c2's limit it returns to todo with no try and goes on c1 after 16:20. CEO building P6-11 (hub) alone.
+- 2026-11-29 16:40 P6-11 vm: fmt, clippy, invariants ok; the bins test build was killed by Claude Code for low memory (Comet browser ~2 GB now open). Not restarted -> A-36.

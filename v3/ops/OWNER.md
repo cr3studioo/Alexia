@@ -246,3 +246,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Reply "go". Optional, so it stops happening: close what you don't need on the PC, or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 set (then I run one build at a time, CARGO_BUILD_JOBS=1).
 **Until then:** Nothing is lost: P6-11, P6-15, P6-17 are written and wait in their worktrees; 12 of 22 P6 tasks are merged.
 **Answer:** (chat) Option 2: close everything except Tailscale and Orca, then go. CEO closed 51 stuck PickerHost (Windows Security, 4.1 GB), iCloud, Apple Photos, Cross-Device, PowerToys; kept system processes, Defender, Orca, Claude, Tailscale. Builds restart one at a time.
+
+## A-36 · 2026-11-29 16:40 · open
+**What I need:** OK to restart the hub build (P6-11) that Claude Code stopped again for low memory, and whether I may close the Comet browser (22 processes, ~2 GB) first.
+**Why:** The hub is the biggest crate; its test build peaks high even with one job, and Claude Code stops background builds when memory gets critical and tells me to restart only when you ask.
+**How:** Reply "go" (I build as is), "go, close Comet", or restart me with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 so I can rerun builds myself.
+**Until then:** P6-11 waits (fmt, clippy, invariants already pass; only its unit tests are left). P6-18 (iPhone call screen) keeps going; it needs no build.
+**Answer:**
