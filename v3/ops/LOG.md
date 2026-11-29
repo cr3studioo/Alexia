@@ -970,3 +970,4 @@
 - 2026-11-29 11:00 P5-21 merged untested. All P4/P5 build tasks merged (left: owner tasks P4-43, P4-44, P5-22).
 - 2026-11-29 11:05 Gate: clippy --keep-going fails in alexia-hub (bin + 5 tests; carry.rs type errors), alexia-limb (3 tests), alexia-mesh (tests security, phone: Link lacks Debug). Fixers (opus): FIX-hub ctx_e11719c46489, FIX-mesh (mesh+limb+phone) ctx_5aef20d771ec. CEO runs tests of all other crates meanwhile.
 - 2026-11-29 11:50 Tests of the other crates: 113 suites ok. Known D: drive failures (mcp trust_makes_tools_reviewed, servers_persist, add_server_hosted_unreviewed, tools_carry_device). Real: core permission_sees_real_target, gateway guests_keep_their_own, telegram owner_message_becomes_inbound_with_receipt_time -> FIX-core (opus, ctx_f765e92d5361), also FIXUP SECURITY P4-34 chat.rs guest profile.
+- 2026-11-29 12:40 FIX-mesh merged: mesh, limb, phone pass clippy, tests, fmt (5 test-only fixes).
