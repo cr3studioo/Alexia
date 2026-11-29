@@ -172,6 +172,7 @@ dependencies = [
  "alexia-phone",
  "alexia-scheduler",
  "alexia-store",
+ "alexia-voice",
  "async-trait",
  "base64 0.22.1",
  "chrono",

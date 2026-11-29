@@ -9,6 +9,7 @@ mod face;
 mod fallback;
 mod kill;
 mod latency;
+mod listen;
 mod media;
 mod phone;
 mod phone_feed;
@@ -88,7 +89,13 @@ const USAGE: &str = "usage:
   alexia-hub devices wake <id|hub>                 send Wake-on-LAN to a computer's network cards
   alexia-hub kill | resume                         stop everything on every device, or start again
   alexia-hub localonly on|off                      nothing leaves this PC (Telegram pauses), or back
-  alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram";
+  alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram
+  alexia-hub speech on|off                         the PC's microphone listens, or not (within 5 s)
+  alexia-hub speech status                         the speech engine, what it hears, the GPU
+  alexia-hub speech devices                        this PC's microphones and speakers";
+
+/// The CLI's word. Two halves: the whole word quoted is a plugin id (§7).
+const VOICE_WORD: &str = "speech";
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -166,6 +173,9 @@ async fn main() -> ExitCode {
         ([Some("devices"), Some("clipboard"), Some(v)], _) => {
             store().and_then(|s| say(carry::set_follows(&s, v)))
         }
+        ([Some(w), Some(v @ ("on" | "off"))], _) if *w == VOICE_WORD => voice_set(*v == "on"),
+        ([Some(w), Some("status")], _) if *w == VOICE_WORD => voice_status(),
+        ([Some(w), Some("devices")], _) if *w == VOICE_WORD => voice_devices(),
         ([Some("kill")], _) => kill_cli(),
         ([Some("resume")], _) => resume_cli(),
         ([Some("localonly"), Some(w @ ("on" | "off"))], _) => local_only_cli(*w == "on"),
@@ -531,6 +541,14 @@ async fn serve(
     host.start(&enabled).await?;
     // Before anything runs: a hub that was stopped stays stopped (its first look is at once).
     switch.spawn(tracker, root.child_token());
+    // P6-11: the speech engine's session and the PC's own mic; devices' voice links come in
+    // through the node below.
+    let listen = listen::Listen::new(
+        store.clone(),
+        caps.clone(),
+        env!("CARGO_PKG_VERSION").to_owned(),
+    );
+    tracker.spawn(listen.clone().run(root.child_token()));
     if let Some(m) = &mesh {
         m.attach(&host, &bus, tracker, root, devices::Options::default())
             .await;
@@ -552,6 +570,10 @@ async fn serve(
         feed.spawn(&bus, root.clone());
         if let Err(e) = m.node.accept_phones(move |d, l| phone.attach(d, l)).await {
             tracing::warn!("phones can't reach the hub: {e}");
+        }
+        let voice = listen.clone();
+        if let Err(e) = m.node.accept_voice(move |d, l| voice.attach(d, l)).await {
+            tracing::warn!("devices can't send the hub their sound: {e}");
         }
     }
     // P4-40: the Mac's fallback turns come home; its context is kept fresh.
@@ -682,6 +704,7 @@ async fn serve(
         runtime.clone(),
         jobs.clone(),
         switch.clone(),
+        listen,
     );
     {
         let (bus, catalog) = (bus.clone(), catalog.clone());
@@ -778,7 +801,8 @@ async fn register_subscriptions(router: &Router) {
 }
 
 /// The GPU watch (P2-62) and the loop that acts on it: a game steps every local model and every
-/// plugin on the GPU aside until it ends.
+/// plugin on the GPU aside until it ends; the speech engine is told (D-P6-12).
+#[allow(clippy::too_many_arguments)]
 fn watch_gpu(
     tracker: &TaskTracker,
     root: &CancellationToken,
@@ -787,6 +811,7 @@ fn watch_gpu(
     runtime: Arc<Runtime>,
     jobs: Arc<LocalJobs>,
     switch: Arc<kill::Parts>,
+    listen: Arc<listen::Listen>,
 ) {
     let ours: Arc<dyn Fn() -> Vec<u32> + Send + Sync> = {
         let (host, runtime) = (host.clone(), runtime.clone());
@@ -807,6 +832,7 @@ fn watch_gpu(
             };
             match event {
                 GpuEvent::StepAside { procs } => {
+                    listen.set_gpu(false);
                     jobs.set_paused(true);
                     runtime.stop_all().await;
                     let on_gpu: Vec<PluginId> = host
@@ -821,6 +847,7 @@ fn watch_gpu(
                     host.hold(&on_gpu).await;
                 }
                 GpuEvent::GameOver => {
+                    listen.set_gpu(true);
                     host.release();
                     // A kill's or local-only's holds outlast the game.
                     switch.rehold().await;
@@ -1401,6 +1428,91 @@ fn resume_cli() -> Res<()> {
 
 /// `localonly on|off`: kv `_core`/`local_only`; a running hub holds or releases the plugins
 /// that reach the internet and pauses or resumes Telegram within a second.
+/// `speech on|off`: the running hub picks it up within 5 s.
+fn voice_set(on: bool) -> Res<()> {
+    let store = store()?;
+    let mut settings = alexia_voice::policy::VoiceSettings::load(&store);
+    settings.listening = on;
+    settings.save(&store)?;
+    println!(
+        "{}",
+        if on {
+            "Listening is on: the running hub opens the PC's microphone within 5 seconds."
+        } else {
+            "Listening is off: the running hub closes the PC's microphone within 5 seconds."
+        }
+    );
+    Ok(())
+}
+
+/// `voice status`, from the running hub's snapshot (written every 5 s).
+fn voice_status() -> Res<()> {
+    let snapshot = store()?.kv_get(listen::STATUS_NS, listen::STATUS_KEY)?;
+    println!("{}", voice_status_text(snapshot.as_ref(), now_ms()));
+    Ok(())
+}
+
+/// One sentence for a `voice_status` snapshot; older than 15 s means no hub wrote it.
+fn voice_status_text(snapshot: Option<&serde_json::Value>, now: alexia_store::Ms) -> String {
+    let Some(s) = snapshot.filter(|s| s["at"].as_i64().is_some_and(|at| now - at <= 15_000)) else {
+        return "The hub isn't running, so nothing is listening.".to_owned();
+    };
+    if s["open"] != serde_json::json!(true) {
+        return "The speech engine isn't open: listening is off or no plugin answers voice.session."
+            .to_owned();
+    }
+    let sources: Vec<&str> = s["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .collect();
+    format!(
+        "The speech engine is open and hears {}; the PC's microphone is {}; the GPU is {}.",
+        sources.join(", "),
+        if s["mic"] == serde_json::json!(true) {
+            "on"
+        } else {
+            "off"
+        },
+        if s["gpu"] == serde_json::json!(false) {
+            "taken by a game"
+        } else {
+            "allowed"
+        },
+    )
+}
+
+/// `voice devices`: this PC's sound devices, one sentence.
+fn voice_devices() -> Res<()> {
+    let all = alexia_voice::device::devices();
+    let names = |input: bool| -> String {
+        let list: Vec<String> = all
+            .iter()
+            .filter(|d| if input { d.input } else { d.output })
+            .map(|d| {
+                let default = if input {
+                    d.default_input
+                } else {
+                    d.default_output
+                };
+                if default {
+                    format!("{} (default)", d.name)
+                } else {
+                    d.name.clone()
+                }
+            })
+            .collect();
+        if list.is_empty() {
+            "none".to_owned()
+        } else {
+            list.join(", ")
+        }
+    };
+    println!("Microphones: {}. Speakers: {}.", names(true), names(false));
+    Ok(())
+}
+
 fn local_only_cli(on: bool) -> Res<()> {
     commands::set_local_only(&store()?, on)?;
     println!(
