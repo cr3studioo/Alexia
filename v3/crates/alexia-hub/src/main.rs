@@ -3,6 +3,7 @@
 //!
 //! The hub never names a plugin: ids come from manifests at runtime.
 
+mod carry;
 mod devices;
 mod face;
 mod latency;
@@ -155,6 +156,9 @@ async fn main() -> ExitCode {
         ([Some("devices"), Some("pair")], _) => devices_pair().await,
         ([Some("devices"), Some("revoke"), Some(id)], _) => devices_revoke(id).await,
         ([Some("devices"), Some("wake"), Some(id)], _) => devices_wake(id).await,
+        ([Some("devices"), Some("clipboard"), Some(v)], _) => {
+            store().and_then(|s| say(carry::set_follows(&s, v)))
+        }
         ([Some("import-v2"), Some("--files-only"), _], [_, _, folder]) => import(folder, true),
         ([Some("import-v2"), w], [_, folder]) if *w != Some("--files-only") => {
             import(folder, false)
@@ -492,6 +496,8 @@ async fn serve(
         Arc::new(HostSources::new(host.clone())),
     );
     tooling.add_builtin(scheduler.tools());
+    // P4-38: the clipboard follows the owner; `devices.send_file`.
+    tooling.add_builtin(carry::wire(&host, &store, &bus, tracker, root));
 
     // P4-37: the mesh node and a server per paired device, before `host.start` enables them.
     let mesh = devices::Mesh::start(&store, &host, &hub.dial).await;
