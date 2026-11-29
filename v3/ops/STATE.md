@@ -1,6 +1,6 @@
-# STATE
+RUNNING: CEO #30 (from 11-29 08:28 real clock) on c2. Owner asleep (A-33): keep going without waiting. Rules: A-30 fast mode, A-31/A-33 Sonnet by default.
 
-RUNNING: CEO #30 (from 11-29 08:40; CEO #29 handed off, c1 at 91%+) on c2. Owner asleep (A-33): keep going without waiting. Rules: A-30 fast mode, A-31/A-33 Sonnet by default.
+Live workers: G-01 ctx_267209357f69 (opus, c1; c1 at 98%, resumes 11:20 if paused), G-04 ctx_fda664ecf650 (opus, c2). G-02 merged. Then G-03 (spec has a G-02 note), then the full gate alone. See HANDOFF.md.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Live workers: G-01 ctx_267209357f69, G-02 ctx_86030a648a8e (opus, c1; pause at the c1 limit, resume at 11:20). Ready: G-04. Then G-03, then the full gate alone. See HANDOFF.md.
 P0-P3 done. P4: 43 of 46 merged (P4-43/44 owner, Mac). P5: 21 of 22 (P5-22 owner). Gate fixes FIX-hub/mesh/core merged; review 8 fixes G-01..G-04 in progress.

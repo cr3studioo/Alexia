@@ -982,3 +982,6 @@
 - 2026-11-29 07:15 LATER (review 8): phone status from self-reported Hello.platform; link.rs accept() busy-spin on EMFILE (also in FIXUP); watch.rs module-wide allow(dead_code); poison-tolerant lock() copied in ~8 files; mesh_day uses stand-ins for limb watch/fallback; P4/P5 Done-when 3 needs the owner's on-device runs (P4-43/44, P5-22).
 - 2026-11-29 08:20 G-01 asked: CEO approved one line in alexia-limb/src/cli.rs (watch::set_node) so the watcher can probe the hub.
 - 2026-11-29 08:40 Handoff CEO #29 -> #30 on c2 (c1 at 91%). This run: 17 task merges + 3 gate fixers + phase review 8.
+- 2026-11-29 08:28 CEO #30 started on c2 (real clock). G-01, G-02 live on c1.
+- 2026-11-29 09:10 G-02 asked (hub kill tests killed by low memory): CEO said rerun with CARGO_BUILD_JOBS=1, else report unverified.
+- 2026-11-29 09:25 G-02 merged (scheduler pause/resume, holds by reason, fail-closed is_owner; hub --test kill 7/7, full hub suite not run). Its concern (core commands.rs plain hold/release) added to G-03 spec. G-04 dispatched (opus, c2) ctx_fda664ecf650.
