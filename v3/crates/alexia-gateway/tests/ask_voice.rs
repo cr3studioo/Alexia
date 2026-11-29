@@ -315,11 +315,16 @@ impl H {
             })
             .collect()
     }
-    /// The first message sent to `chat`, waiting at most 30 s.
+    /// The first reply sent to `chat` (not the transcript quote), waiting at most 30 s.
     async fn reply_in(&self, chat: &str) -> Outbound {
         let end = Instant::now() + Duration::from_secs(30);
         loop {
-            if let Some((_, out)) = self.ch.sent().into_iter().find(|(c, _)| c == chat) {
+            if let Some((_, out)) = self
+                .ch
+                .sent()
+                .into_iter()
+                .find(|(c, o)| c == chat && !o.text.starts_with("🗒 "))
+            {
                 return out;
             }
             assert!(Instant::now() < end, "timed out waiting for a reply");
