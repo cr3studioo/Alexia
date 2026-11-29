@@ -1,9 +1,9 @@
 # STATE
 
-RESUME SCHEDULED: the owner asked (2026-11-29 00:14) to resume the build after the c1 usage reset at 01:19. CEO #28 starts ~01:24 on c1. Before that the build was paused by the owner at 23:10. Rules in force: A-30 fast mode, A-31 Sonnet by default.
+RUNNING: CEO #28 (c1), resumed 2026-11-29 01:30 at the owner's request. Rules in force: A-30 fast mode, A-31 Sonnet by default.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-STOPPED, worktrees and branches kept (uncommitted work left in place): P5 planner C:/dev/Alexia-wt/plan-P5 (0 commits, 1 uncommitted file), P4-35 (2 commits), P4-14 (1 commit + 1 file; approved to touch cli.rs/main.rs, see LOG), P4-37 (0 commits + 1 file). Resume each in its own worktree with a fresh worker (do not count a try); re-run the P5 planner.
-P0-P3 done (P3 45/45 merged 11-28). P4: 37 of 46 merged. Ready: P4-35, P4-14, P4-37 (stopped mid-work). Owner tasks P4-43/44 wait for the Mac.
+Live workers: P4-14 ctx_9d6ff10ba37e, P4-37 ctx_770c2ddf03c2, P5 planner ctx_58c36ce000b7 (worktree C:/dev/Alexia-wt/plan-P5, branch cr3studioo/v3-plan-P5: merge it, then add P5 rows to BOARD).
+P0-P3 done (P3 45/45 merged 11-28). P4: 38 of 46 merged (P4-35 merged 11-29). Running: P4-14, P4-37. Next when they land: P4-36 (after P4-14), P4-38/39/40 (after P4-37). Owner tasks P4-43/44 wait for the Mac.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 - START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.

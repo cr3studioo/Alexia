@@ -916,3 +916,6 @@
 - 2026-11-28 23:00 A-31 (owner): Sonnet by default; Opus only for interfaces and security-critical. P4-36, P4-40 -> sonnet.
 - 2026-11-28 23:10 Owner: stop everything. All 4 workers stopped (planner, P4-35, P4-14, P4-37); worktrees kept; no successor. Build paused.
 - 2026-11-29 00:14 Owner: resume after the c1 reset at 01:19. CEO #28 launched in Orca with Start-Sleep until ~01:24 (c1). The owner asked for this resume: STATE's PAUSED line is lifted.
+- 2026-11-29 01:30 CEO #28 started (c1 3%; c2 week 95%). Run run_538b6a8b3c5a re-bound. Build resumed (owner asked at 00:14).
+- 2026-11-29 01:31 P4-35 had finished before the stop (report done, 2 commits): merged (fast mode) instead of restarting it.
+- 2026-11-29 01:35 Resumed in kept worktrees, no try counted: P4-14 (opus, ctx_9d6ff10ba37e), P4-37 (opus, ctx_770c2ddf03c2), P5 planner (opus, ctx_58c36ce000b7; finishes P5-08..P5-22).
