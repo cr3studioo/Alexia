@@ -6,7 +6,7 @@ const CHUNK_SECONDS = 0.5
 const clamp = (n) => Math.min(2, Math.max(0.5, n))
 
 /** Emoji, joiners, variation selectors and control characters: nothing a voice can read. */
-const UNREADABLE = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0e\ufe0f\u20e3\p{Cc}]/gu
+const UNREADABLE = /\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0e|\ufe0f|\u20e3|\p{Cc}/gu
 const readable = (text) => text.replace(UNREADABLE, ' ').replace(/\s+/g, ' ').trim()
 
 /** The first 16-bit (or float) PCM of a WAV file, as mono Int16 samples; undefined when it is not one. */
