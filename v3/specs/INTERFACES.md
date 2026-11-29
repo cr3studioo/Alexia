@@ -1945,6 +1945,26 @@ blockquote`; every `&`, `<`, `>` escaped) and sent with `send_html`; if Telegram
 with `send_message`. A file whose mime is `image/jpeg|png|webp|gif` and at most 10 MB goes with
 `send_photo`; if Telegram refuses it as a picture it goes as a document. Drafts stay plain text.
 
+(P6, P6-12, D-P6-5) **Speech is a channel.** `speech` is a face of the gateway like Telegram
+or the phone, but it is **named by the hub** (`alexia_hub::speech::SPEECH`, §2.6) and added with
+`channels.add`; nothing in `alexia-gateway` names it or special-cases it, and it does not live
+under `channels/`. Its chat is the source that heard the owner: `hub` (the PC) or a device id.
+A turn from `Turns` (§2.11) is an owner `Inbound` (`msg` `<src>-<n>`, kind `Stop` for "stop"
+alone, else `Message`, text only). As a `Channel`: `react` plays a short chime (unless
+`chime` is off or quiet hours); `typing` and `edit` do nothing; `draft` speaks each finished
+sentence of the draft as it is written (`Sentences`, `speakable`); `send` speaks what is left,
+says "I've put it in the chat." for files, and a reply she was cut off in ends unsaid; `notify`
+speaks only when `speak_unprompted` and not in a call, else it is Ok and silent; `ask` with an
+enrolled owner voice asks aloud and takes a spoken yes/no (45 s), else it says "I'll ask on your
+phone." and asks on the first other channel with a primary chat. Budget: `first_byte_ms: 1500`.
+Volume is `policy::volume` for the hour; it plays on the device that heard her.
+
+(P6, P6-16, D-P6-16) **The transcript quote.** When a turn's voice notes were transcribed
+(`voice::hear`), the gateway first sends the owner, on the same chat, `"🗒 "` and the transcript
+as a Markdown quote (each line `> …`; at most 3500 chars, cut at a word with `…`). It is not
+added to the session's history. kv `_core`/`voice_transcripts`: absent or anything but `false`
+is on; a read error is on.
+
 ### 2.5 `alexia-scheduler` (V3-2: jobs, AC-09; V3-3: watches and quiet hours)
 
 (V3-2, P2-30) P2's `Scheduler` has `At | Every | Daily | Weekly` triggers (`Weekly` for "every
@@ -2358,6 +2378,7 @@ alexia-limb plugins [enable|disable <id>]   kv `_limb`/`enabled`
 alexia-limb install | uninstall start at login (launchd `dev.alexia.limb`; schtasks "Alexia limb")
 alexia-limb kill                (P4-39) `send_op(hub, Kill)`, stops the fallback, holds its plugins
 alexia-limb secret set <key>    (P4-39) this device's keychain only: `_core.telegram_bot_token`, `provider_<id>`
+alexia-limb speech on|off|devices   (P6-15) kv `_limb`/`speech`.`on`, keeping the chosen devices; list sound devices
 ```
 
 ```rust
@@ -2374,6 +2395,33 @@ pub struct Forward { /* the active link's request sender */ }
 impl Forward { pub fn new() -> Arc<Forward>; pub fn attach(&self, peer: serve::PeerRequests); pub fn detach(&self); }
 impl alexia_mcp::Upcalls for Forward { /* every method, §2.2 */ }
 ```
+
+```rust
+// voice.rs (P6-15, D216): the Mac's microphone to the hub, the hub's speech on its speakers.
+pub const KV_NS: &str = "_limb";
+pub const KV_VOICE: &str = "speech";           // {"on": bool (default true), "mic": name?, "output": name?}
+pub const SILENCE_SENTENCE: &str;              // "The Mac's microphone gives only silence. Allow alexia-limb in …"
+/// Stream only when on, this device is unlocked and used within presence::WINDOW_MS, and the hub
+/// is reached `Reach::Direct`. An idle time that can't be read means no.
+pub fn want(on: bool, idle: Option<Idle>, reach: Reach) -> bool;
+pub trait Out: Send + Sync { fn play(&self, id: &str, pcm: &[i16], rate: u32, volume: f32); fn stop(&self, id: Option<&str>); }
+#[async_trait] pub trait Seams: Send + Sync { /* idle, reach, open_mic, open_speaker: test seams */ }
+pub struct Timing { pub tick: Duration, pub backoff_min: Duration, pub backoff_max: Duration }  // 5 s, 5 s, 5 min
+pub struct LimbVoice { /* node, hub, store, seams, timing, dials */ }
+impl LimbVoice {
+    pub fn new(node: Arc<Node>, hub: DeviceId, store: Arc<Store>) -> LimbVoice;
+    pub fn with_seams(node: Arc<Node>, hub: DeviceId, store: Arc<Store>, seams: Arc<dyn Seams>, timing: Timing) -> LimbVoice;
+    pub fn dials(&self) -> Arc<AtomicUsize>;   // tests
+    /// Until `cancel`, every tick: `want` and no link → `dial_voice(hub)`, `hello {mic: true,
+    /// speaker: true}`, the mic up as 100 ms `audio` lines, `play`/`stop` on the speaker with
+    /// `played` back; not `want` → close the link and the mic. Dial failures back off.
+    pub async fn run(self, cancel: CancellationToken);
+}
+```
+
+`alexia-limb run` starts `LimbVoice` for its paired hub. The limb never listens for the wake word
+itself, and since it streams only while the hub is reached directly, it is silent while the
+fallback brain runs. Only state changes are logged, never audio.
 
 The server: `initialize` → `serverInfo { name: "alexia-limb", version }`, `{tools: {listChanged:
 true}}`. `tools/list` → every enabled plugin's tools as `<plugin>.<tool>` with `inputSchema`,
@@ -2493,6 +2541,34 @@ The request path, as v2's `serve.ts` 1842–1914:
      a refusal answers `{"ok":false,"said":..,"confirm":true?}` with its status.
   4. Dispatch; no match → `404`, empty body.
   Body limit 64 MiB.
+
+(P6, P6-13, D-P6-14) **Captions** (`captions.rs`). Nothing is kept: a caption nobody watches
+is gone.
+
+```rust
+pub use captions::{Caption, CaptionFeed};      // at the crate root
+/// One line of what is being said.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)] #[serde(rename_all = "camelCase")]
+pub struct Caption {
+    pub who: String,                           // "you", "alexia", "call", "screen", or a device's name
+    pub text: String,
+    pub done: bool,                            // false while still being said (a partial)
+    pub at: alexia_store::Ms,
+}
+/// Cheap to clone. No history: a broadcast of 128, for live watchers only.
+#[derive(Clone)] pub struct CaptionFeed { /* broadcast::Sender<Caption> */ }   // + Default
+impl CaptionFeed {
+    pub fn push(&self, c: Caption);            // to every watcher; with none, dropped
+    pub fn watching(&self) -> usize;           // streams open right now
+}
+impl Api { pub fn captions(&self) -> CaptionFeed; }   // the hub's Calls pushes into it (§2.6)
+```
+
+- `GET /api/captions`, behind the gate: `text/event-stream`, one `event: caption` with the
+  `Caption` JSON as `data` per line, `: keepalive` every 15 s; a slow watcher skips what it missed.
+- `GET /captions`, outside the gate (a page being opened has no token to send): `403 "not for
+  you"` unless `Host` is `127.0.0.1` or `127.0.0.1:<port>`; else a small HTML page with the token
+  in place of `__TOKEN__` that reads `/api/captions`.
 
 ### 2.9 `alexia-mesh` (lib, P4)
 
@@ -2960,6 +3036,22 @@ The requests `alexia_phone_call` takes, by `"op"`; each answer is `{"ok":<value>
 | `{"op":"disconnect"}` | `{}` | |
 | `{"op":"unpair"}` | `{}` | |
 | anything else | | "Alexia doesn't know that request." |
+
+(P6, P6-17, D-P6-15) For a call, the voice link too (§2.9). `Phone` adds `voice_open`,
+`voice_audio(pcm_b64)`, `voice_played(id)`, `voice_close` (all `async`, the first three
+`Result<()>`), and `PhoneEvent` adds `Voice(VoiceDown)` and `VoiceClosed`. `alexia-phone` does not
+depend on `alexia-voice`: Swift records and plays, and the core passes base64 strings.
+
+| Request | `ok` value | Errors besides the `Error` sentences |
+|---|---|---|
+| `{"op":"voice.open"}` | `{}` | `dial_voice(hub)`, then `hello {mic: true, speaker: true, appVersion}` and `call {on: true}`; NotPaired/Unreachable as `connect`; a second open while one is open does nothing |
+| `{"op":"voice.audio","pcm":"<base64>"}` | `{}` | 16 kHz mono i16 LE, ~100 ms. No `pcm`, or over the wire's limit: "That sound can't be sent to your PC."; no voice link: "No call is open with your PC." |
+| `{"op":"voice.played","id":"<id>"}` | `{}` | once Swift finished playing it. No or bad `id`: "That speech id can't be sent to your PC."; no link as above |
+| `{"op":"voice.close"}` | `{}` | `call {on: false}`, up to 1 s for it to leave, then close; Ok when nothing is open |
+
+`alexia_phone_next` also answers the voice link's events, wrapped so their tags never collide
+with `PhoneDown`'s: `{"t":"speech","line":<the VoiceDown JSON>}` for each line from the hub, and
+`{"t":"speechClosed"}` when the voice link ends (either side).
 
 A null or non-UTF-8 request is "The request was empty."; text that is not JSON is "The request
 isn't JSON.".
@@ -3547,6 +3639,18 @@ Times are Unix ms.
 First provided by P5-05: `location.*` by `plugins/place-log`, `photos.*` by `plugins/photo-finder`.
 No v3 source names either plugin.
 
+### 3.8 (P6) The speech engine
+
+(P6, P6-01, D-P6-1, D-P6-3) `docs/spec/capabilities.md` *P6: voice* is normative for the
+capability `voice.session` (in `{}`, out the text `{"port", "token"}` of a one-time loopback
+socket; hub-only) and for **the engine wire** spoken on that socket (`hello`, `open`, `audio`,
+`close`, `playing`, `follow`, `say`, `hush`, `gpu` up; `ready`, `wake`, `partial`, `heard`,
+`barge`, `audio`, `said`, `error` down). It is not copied here: one source. The Rust shapes are
+`alexia_voice::engine` (§2.11): `parse_session` reads the capability's text, `Session::connect`
+opens the socket, and `EngineUp`/`EngineDown` are the lines. The hub calls `voice.session` itself
+(`Listen::run`, §2.6); with no provider it opens no microphone and logs one line. First provided
+by P6-07 (`plugins/live-voice`); no v3 source names it.
+
 ---
 
 ## 4. The event bus (`alexia_core::bus`)
@@ -4031,3 +4135,12 @@ applies to v3.)
     capture, nothing that needs an approval ("I'll do that when the PC is back."). Telegram is
     the lock: a `409 Conflict` means the hub polls again, and the fallback stops at once. On
     return the hub appends the fallback's turns to the same sessions, once each (item 6).
+14. **(P6, D-P6-1) Audio crosses core.** Until P6 core never touched sound. Now it moves PCM
+    between the devices (the PC's microphones and speakers, the Mac's and the iPhone's voice
+    links) and the speech engine, and it **never stores or interprets it**: no file, no table, no
+    log holds audio or what was heard, and no core code turns sound into words or words into
+    sound; wake word, speech-to-text, speaker check and speech are the engine plugin's. What core
+    decides is routing and timing from the engine's lines (`Turns`, §2.11). The engine's loopback
+    socket (`voice.session`, §3.8) is **the one port a plugin opens**: on `127.0.0.1` only, one
+    connection per one-time token, opened by the hub. Delete the engine plugin and the hub opens
+    no microphone; nothing else changes.
