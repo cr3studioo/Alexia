@@ -967,3 +967,5 @@
 - 2026-11-29 10:05 P4-42 merged untested. LATER: limb policy in bullet 5 is a stand-in (hub lacks serde dev-dep). P5-21 dispatched (sonnet), the last build task before the gate.
 - 2026-11-29 10:30 P5-21 failed: the hub binary cannot be paired from a test. Spec gap, no try counted. CEO decision: run the hub in-process as mesh_day.rs does. Redispatched in the same worktree (sonnet, ctx_5015678cadeb).
 - 2026-11-29 10:35 Gate started early (P5-21 touches only a new test and a dev-dep). First run: FMT FAIL in 9 files from fast-mode merges; CEO ran cargo fmt (format only) and committed. Gate rerunning (clippy, tests).
+- 2026-11-29 11:00 P5-21 merged untested. All P4/P5 build tasks merged (left: owner tasks P4-43, P4-44, P5-22).
+- 2026-11-29 11:05 Gate: clippy --keep-going fails in alexia-hub (bin + 5 tests; carry.rs type errors), alexia-limb (3 tests), alexia-mesh (tests security, phone: Link lacks Debug). Fixers (opus): FIX-hub ctx_e11719c46489, FIX-mesh (mesh+limb+phone) ctx_5aef20d771ec. CEO runs tests of all other crates meanwhile.

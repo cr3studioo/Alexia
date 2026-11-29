@@ -274,5 +274,7 @@
 | P5-18 | iOS: the share sheet | P5 | sonnet | P5-11 | apps/ios/AlexiaShare/ShareViewController.swift, apps/ios/AlexiaKit/{Sources/AlexiaKit/S... | merged | 0 | cr3studioo/v3-P5-18 | fast, Swift unbuilt |
 | P5-19 | iOS: the widget and the live task | P5 | sonnet | P5-13 | apps/ios/AlexiaWidgets/{Widgets.swift, StatusWidget.swift (new), TaskActivity.swift (ne... | merged | 0 | cr3studioo/v3-P5-19 | fast, Swift unbuilt |
 | P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | merged | 0 | cr3studioo/v3-P5-20 | fast, docs |
-| P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | running | 0 | cr3studioo/v3-P5-21 | ctx_5015678cadeb; spec gap: hub in-process (CEO) |
+| P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | merged | 0 | cr3studioo/v3-P5-21 | fast, untested |
 | P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |
+| FIX-hub | Gate fix: alexia-hub builds, clippy, tests | P5 | opus | P5-21 | crates/alexia-hub | running | 0 | cr3studioo/v3-FIX-hub | ctx_e11719c46489 |
+| FIX-mesh | Gate fix: alexia-mesh, alexia-limb, alexia-phone | P5 | opus | P5-21 | crates/{alexia-mesh, alexia-limb, alexia-phone} | running | 0 | cr3studioo/v3-FIX-mesh | ctx_5aef20d771ec |
