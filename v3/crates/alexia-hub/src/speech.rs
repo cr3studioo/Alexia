@@ -6,7 +6,7 @@
 //! still writing, at the volume for the hour, on the device that heard her, and stop the moment
 //! she is interrupted. Heard and spoken text are never logged.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -114,6 +114,8 @@ struct Inner {
     utterances: Vec<Utterance>,
     /// A spoken question waits on this chat for the owner's next words.
     asking: HashMap<String, mpsc::UnboundedSender<String>>,
+    /// Chats whose reply was interrupted: the rest of it (drafts, and its send) is not said.
+    hushed: HashSet<String>,
 }
 
 pub struct SpeechChannel {
@@ -154,6 +156,7 @@ impl SpeechChannel {
                 langs: HashMap::new(),
                 utterances: Vec::new(),
                 asking: HashMap::new(),
+                hushed: HashSet::new(),
             }),
             seq: AtomicU64::new(0),
             handled: AtomicU64::new(0),
@@ -322,6 +325,10 @@ impl SpeechChannel {
                     let (gone, kept): (Vec<Utterance>, Vec<Utterance>) =
                         inner.utterances.drain(..).partition(|u| u.chat == src);
                     inner.utterances = kept;
+                    // The gateway goes on writing the reply: the rest of it stays unsaid.
+                    if gone.iter().any(|u| !u.finished) {
+                        inner.hushed.insert(src.clone());
+                    }
                     for u in &gone {
                         for l in &u.lines {
                             self.ears.send(EngineUp::Hush {
@@ -427,6 +434,11 @@ impl SpeechChannel {
         {
             return at;
         }
+        self.fresh(inner, chat)
+    }
+
+    /// A new utterance in `chat`.
+    fn fresh(&self, inner: &mut Inner, chat: &str) -> usize {
         let volume = policy::volume(&VoiceSettings::load(&self.store), self.quiet());
         inner.utterances.push(Utterance {
             id: format!("{chat}.{}", self.next_n()),
@@ -486,7 +498,8 @@ impl SpeechChannel {
     /// Speaks `text` whole as one new utterance; its id.
     fn say_whole(&self, chat: &str, text: &str, then_follow: Option<u64>) -> String {
         let mut inner = self.inner();
-        let at = self.current(&mut inner, chat);
+        // Its own: a reply being written in this chat goes on as it was.
+        let at = self.fresh(&mut inner, chat);
         let next = inner.utterances[at].sentences.finish(text);
         self.speak(&mut inner, at, next);
         let u = &mut inner.utterances[at];
@@ -632,6 +645,12 @@ impl Channel for SpeechChannel {
 
     async fn send(&self, chat: &ChatRef, out: &Outbound) -> Result<MsgRef> {
         let mut inner = self.inner();
+        // An interrupted reply ends here, unsaid.
+        if inner.hushed.remove(&chat.chat) {
+            return Ok(MsgRef {
+                id: format!("{}.{}", chat.chat, self.next_n()),
+            });
+        }
         let at = self.current(&mut inner, &chat.chat);
         let next = inner.utterances[at].sentences.finish(&out.text);
         self.speak(&mut inner, at, next);
@@ -659,6 +678,9 @@ impl Channel for SpeechChannel {
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()> {
         let Some(text) = text else { return Ok(()) };
         let mut inner = self.inner();
+        if inner.hushed.contains(&chat.chat) {
+            return Ok(());
+        }
         let at = self.current(&mut inner, &chat.chat);
         let next = inner.utterances[at].sentences.draft(text);
         self.speak(&mut inner, at, next);
@@ -1093,6 +1115,68 @@ mod tests {
         })
         .await;
         assert_eq!(text(&r.next().await), "wait");
+    }
+
+    #[tokio::test]
+    async fn interrupted_reply_not_said_again() {
+        let r = Rig::new();
+        r.speech
+            .draft(&chat("hub"), Some("A long answer. Still going"))
+            .await
+            .unwrap();
+        let id = r.says()[0].0.clone();
+        r.engine(audio(&id)).await;
+        r.engine(EngineDown::Barge { src: "hub".into() }).await;
+        r.clear();
+        // The gateway goes on writing it, then sends it (or the kept draft, on a steer).
+        r.speech
+            .draft(&chat("hub"), Some("A long answer. Still going on. More"))
+            .await
+            .unwrap();
+        r.speech
+            .send(&chat("hub"), &out("A long answer. Still going on. More."))
+            .await
+            .unwrap();
+        assert!(r.says().is_empty(), "{:?}", r.says());
+        // The next reply is said.
+        r.speech.send(&chat("hub"), &out("Sure.")).await.unwrap();
+        let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
+        assert_eq!(texts, ["Sure."]);
+    }
+
+    #[tokio::test]
+    async fn notice_leaves_the_reply_alone() {
+        let r = Rig::new();
+        VoiceSettings {
+            speak_notices: true,
+            ..VoiceSettings::default()
+        }
+        .save(&r.store)
+        .unwrap();
+        r.speech
+            .draft(&chat("hub"), Some("Hello there. How are"))
+            .await
+            .unwrap();
+        r.speech
+            .notify(&chat("hub"), "The build finished.", &[])
+            .await
+            .unwrap();
+        r.speech
+            .send(&chat("hub"), &out("Hello there. How are you?"))
+            .await
+            .unwrap();
+        let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
+        assert_eq!(
+            texts,
+            ["Hello there.", "The build finished.", "How are you?"]
+        );
+        assert!(
+            !r.acts()
+                .iter()
+                .any(|a| matches!(a, Act::Send(EngineUp::Hush { .. }))),
+            "{:?}",
+            r.acts()
+        );
     }
 
     #[tokio::test]
