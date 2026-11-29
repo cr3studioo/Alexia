@@ -116,6 +116,10 @@ pub trait Tooling: Send + Sync {
     async fn list(&self) -> Vec<ToolSpec>;
     /// A failure is an outcome (`ok: false`), never an Err.
     async fn call(&self, name: &str, args: Map<String, Value>, ctx: ToolCtx) -> ToolOutcome;
+    /// (P4-13) The tool id a call really runs, for the permission rules. Default: the name.
+    async fn target(&self, name: &str, _args: &Map<String, Value>) -> String {
+        name.to_owned()
+    }
 }
 
 /// A tool core itself offers (skills, schedules, helpers, undo). Several implementations.

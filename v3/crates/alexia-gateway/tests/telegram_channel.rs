@@ -359,11 +359,14 @@ async fn owner_message_becomes_inbound_with_receipt_time() {
         message(101, 5, json!({"text": "again"})),
     ]));
     let got = next(&ch).await;
+    let returned = now_ms();
     assert_eq!(got.len(), 2);
     let replied = fake.replied_at.lock().unwrap()[0];
+    // Stamped when the batch arrived: after the server answered, before `next` returned
+    // (not Telegram's `date`). A window, not a tolerance, so a loaded machine still passes.
     assert!(
-        (got[0].at - replied).abs() <= 5,
-        "at {} vs reply {replied}",
+        replied <= got[0].at && got[0].at <= returned,
+        "at {} vs reply {replied}, returned {returned}",
         got[0].at
     );
     assert_eq!(got[0].at, got[1].at, "one receipt time per batch");

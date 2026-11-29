@@ -520,6 +520,9 @@ async fn primary_chat_is_unlocked() {
 async fn other_chat_is_locked() {
     let got = unlocks(telegram("7"), |s| {
         s.channel_session("telegram", "9").unwrap();
+        // Another of the owner's paired chats: known, so the owner's, but not the primary.
+        s.kv_set("_core", "telegram_owners", &json!([9, 7]))
+            .unwrap();
         let other = s.channel_session("telegram", "7").unwrap();
         assert_eq!(s.primary_chat("telegram").unwrap().as_deref(), Some("9"));
         other
@@ -548,6 +551,10 @@ async fn chat_prefix_never_hands_locked_facts_to_another_chat() {
     // chat that may not read them.
     let w = world(says("Hello.")).await;
     let primary = w.store.channel_session("telegram", "9").unwrap();
+    // Another of the owner's paired chats (an unknown one would be a guest, P4-34).
+    w.store
+        .kv_set("_core", "telegram_owners", &json!([9, 7]))
+        .unwrap();
     let other = w.store.channel_session("telegram", "7").unwrap();
     turn(&w, Via::Chat, telegram("9"), primary, "hi")
         .await
