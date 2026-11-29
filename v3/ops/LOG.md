@@ -956,3 +956,4 @@
 - 2026-11-29 06:30 P5-14 (ctx_8786ad57b549), P5-15 (ctx_5f4c08970054), P5-16 (ctx_cdb6984c7f7b) dispatched, sonnet, c1. P5-19 ready.
 - 2026-11-29 06:45 P5-07 merged untested; main.rs auto-merged. LATER: PhoneChannel::new takes a 4th presence arg; devices.rs reaches phones through a small Phones trait. P5-08 dispatched (sonnet under A-31). P5-20 ready.
 - 2026-11-29 07:00 P5-14 merged untested. LATER: Outbox drops replyTo for queued replies (OutboxItem has no field). P5-17 dispatched (sonnet, ctx_db18e94ab492).
+- 2026-11-29 07:15 P5-15 merged untested. LATER: Places.start polls Core.link until paired. P5-18 dispatched (sonnet).
