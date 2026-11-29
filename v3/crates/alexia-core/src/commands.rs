@@ -11,7 +11,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use alexia_mcp::{CallCtx, CallError, Manifest, McpHost, PluginId, PluginState};
+use alexia_mcp::{CallCtx, CallError, Hold, Manifest, McpHost, PluginId, PluginState};
 use alexia_store::{now_ms, Content, Ms, Role, Store};
 use chrono::{Datelike, Local, TimeZone};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::Agent;
-use crate::bus::Event;
+use crate::bus::{Bus, Event};
 use crate::{
     compare, permissions, tools, trace, undo, Brain, BrainError, ChatRequest, DraftSink, Lane,
     Origin, PermissionMode, ProviderError, Question, Reply, RunId, Span, ToolCtx, Turn, Urgency,
@@ -1090,11 +1090,36 @@ const LOCAL_ONLY_USAGE: &str = "Say /localonly on or /localonly off.";
 pub const NET_CAPS: &[&str] = &["net.request", "net.download"];
 /// The longest the kill path waits for plugins to stop; they go on stopping after it.
 pub const HOLD_CAP: Duration = Duration::from_secs(2);
-/// The channel a guest's code is claimed on.
-const GUEST_CHANNEL: &str = "telegram";
+/// (G-03) kv `_core`/`chat_channel`: the name of the chat channel a guest's code is claimed on.
+/// The hub writes it ([`set_chat_channel`]) from the channel's own `name()`; core never names
+/// a channel itself.
+pub const CHAT_CHANNEL: &str = "chat_channel";
+/// What `/guest add` says before the hub has said which channel guests join on.
+pub const NO_CHAT_CHANNEL: &str =
+    "No chat channel is set up yet, so a guest has nowhere to join. Connect one first.";
+/// `entry.run` of a paired device's server (INTERFACES: the host's `run: "mesh"`).
+const DEVICE_RUN: &str = "mesh";
 const GUEST_USAGE: &str = "Say /guest add <name>, /guest list or /guest remove <id>.";
 /// A guest code's letters: no 0/o, 1/l/i, so it can be read out.
 const CODE_LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+
+/// kv `_core`/`chat_channel`: the chat channel guests join on, as the hub last said.
+pub fn chat_channel(store: &Store) -> Option<String> {
+    match store.kv_get(CORE, CHAT_CHANNEL) {
+        Ok(Some(Value::String(name))) if !name.is_empty() => Some(name),
+        _ => None,
+    }
+}
+
+/// Sets kv `_core`/`chat_channel` (the hub, from the chat channel's `name()`).
+pub fn set_chat_channel(store: &Store, name: &str) -> Result<(), String> {
+    if chat_channel(store).as_deref() == Some(name) {
+        return Ok(());
+    }
+    store
+        .kv_set(CORE, CHAT_CHANNEL, &json!(name))
+        .map_err(|e| format!("The chat channel could not be saved ({e})."))
+}
 
 /// kv `_core`/`killed` is set. Unreadable is not killed (a broken store must not look stopped).
 pub fn is_killed(store: &Store) -> bool {
@@ -1144,15 +1169,27 @@ pub fn all_plugins(host: &McpHost) -> Vec<PluginId> {
     host.plugins().into_iter().map(|p| p.id).collect()
 }
 
-/// What must be held now: everything while killed; in local-only, each plugin whose manifest
-/// requires one of [`NET_CAPS`]; else nothing.
-pub fn held(store: &Store, host: &McpHost) -> Vec<PluginId> {
-    if is_killed(store) {
-        return all_plugins(host);
-    }
-    if !permissions::is_local_only(store) {
-        return Vec::new();
-    }
+/// The paired devices' servers (`run: "mesh"`). A kill holds them last, after the hub has told
+/// each Mac it is killed (G-03): holding one closes its link.
+pub fn device_servers(host: &McpHost) -> Vec<PluginId> {
+    host.manifests()
+        .into_iter()
+        .filter(|d| d.manifest.entry.run == DEVICE_RUN)
+        .map(|d| PluginId(d.manifest.id))
+        .collect()
+}
+
+/// Every plugin but the device servers: what a kill holds at once.
+pub fn local_plugins(host: &McpHost) -> Vec<PluginId> {
+    let devices = device_servers(host);
+    all_plugins(host)
+        .into_iter()
+        .filter(|id| !devices.contains(id))
+        .collect()
+}
+
+/// Local-only's plugins: each whose manifest requires one of [`NET_CAPS`].
+pub fn net_plugins(host: &McpHost) -> Vec<PluginId> {
     host.manifests()
         .into_iter()
         .filter(|d| {
@@ -1168,11 +1205,17 @@ pub fn held(store: &Store, host: &McpHost) -> Vec<PluginId> {
 /// Holds each of `ids`, all at once, waiting at most [`HOLD_CAP`]. A stop still under way after
 /// the cap goes on in the background, and the host refuses to respawn a held plugin meanwhile.
 pub async fn hold_capped(host: &McpHost, ids: Vec<PluginId>) {
+    hold_capped_for(host, Hold::Game, ids).await;
+}
+
+/// [`hold_capped`] for `why` (G-02): each of `ids` held for that reason only, so releasing
+/// another reason (a game's end, `/resume`, local-only off) leaves these held.
+pub async fn hold_capped_for(host: &McpHost, why: Hold, ids: Vec<PluginId>) {
     let stops: Vec<_> = ids
         .into_iter()
         .map(|id| {
             let host = host.clone();
-            tokio::spawn(async move { host.hold(&[id]).await })
+            tokio::spawn(async move { host.hold_for(why, &[id]).await })
         })
         .collect();
     let all = async {
@@ -1186,18 +1229,32 @@ pub async fn hold_capped(host: &McpHost, ids: Vec<PluginId>) {
     }
 }
 
-/// `/kill`: the flag, `Killed` published, every plugin held. The hub's switch hears `Killed` and
-/// stops the runs and the scheduler; no model and no plugin is waited on.
+/// `/kill`: the flag, `Killed` published, every plugin but the device servers held for the
+/// kill. The hub's switch hears `Killed`, stops the runs and the scheduler, tells each paired
+/// Mac it is killed (`fallback.context`), and only then holds the device servers, whose links
+/// that closes (G-03). No model and no plugin is waited on past [`HOLD_CAP`].
 async fn kill(agent: &Agent, origin: &Origin) -> String {
     let p = agent.parts();
-    let at = now_ms();
-    let saved = set_killed(&p.store, &face(origin), at);
-    p.bus.publish(Event::Killed { at });
-    hold_capped(&p.host, all_plugins(&p.host)).await;
-    match saved {
+    match kill_switch(&p.store, &p.bus, &p.host, &face(origin)).await {
         Ok(()) => STOPPED.into(),
         Err(why) => format!("{STOPPED} {why}"),
     }
+}
+
+/// `/kill`'s steps, from `from` (a face): the flag, `Killed`, every plugin but the device
+/// servers held for the kill (at most [`HOLD_CAP`]). Err: the flag was not saved (the rest is
+/// done anyway).
+pub async fn kill_switch(
+    store: &Store,
+    bus: &Bus,
+    host: &McpHost,
+    from: &str,
+) -> Result<(), String> {
+    let at = now_ms();
+    let saved = set_killed(store, from, at);
+    bus.publish(Event::Killed { at });
+    hold_capped_for(host, Hold::Kill, local_plugins(host)).await;
+    saved
 }
 
 /// `/resume`. Only the owner gets here (`owner_only`; a guest's `/…` is text).
@@ -1207,9 +1264,8 @@ async fn resume(agent: &Agent) -> String {
         Err(why) => why,
         Ok(false) => NOT_STOPPED.into(),
         Ok(true) => {
-            p.host.release();
-            // Local-only's holds stay.
-            hold_capped(&p.host, held(&p.store, &p.host)).await;
+            // The kill's holds only: a game's and local-only's stay (G-02).
+            p.host.release_for(Hold::Kill);
             p.bus.publish(Event::Resumed { at: now_ms() });
             RESUMED.into()
         }
@@ -1231,9 +1287,12 @@ async fn local_only(agent: &Agent, rest: &str) -> String {
         return why;
     }
     if was && !on {
-        p.host.release();
+        // Local-only's holds only: a game's and a kill's stay (G-02).
+        p.host.release_for(Hold::LocalOnly);
     }
-    hold_capped(&p.host, held(&p.store, &p.host)).await;
+    if on {
+        hold_capped_for(&p.host, Hold::LocalOnly, net_plugins(&p.host)).await;
+    }
     p.bus.publish(Event::SettingsChanged {
         at: now_ms(),
         owner: CORE.into(),
@@ -1264,9 +1323,10 @@ pub fn guest_add(store: &Store, name: &str, now: Ms) -> Result<String, String> {
     if name.is_empty() || name.chars().count() > 64 {
         return Err("Give the guest a short name: /guest add <name>.".into());
     }
+    let channel = chat_channel(store).ok_or_else(|| NO_CHAT_CHANNEL.to_string())?;
     let code = guest_code();
     store
-        .guest_add(name, GUEST_CHANNEL, &guest_code_hash(&code), now)
+        .guest_add(name, &channel, &guest_code_hash(&code), now)
         .map_err(|e| format!("The guest could not be saved ({e})."))?;
     // ponytail: the bot's @username is not stored anywhere yet, so the bot is not named.
     Ok(format!(
@@ -1526,9 +1586,42 @@ mod tests {
     }
 
     async fn world(tag: &str, provided: &[&'static str], fails: bool) -> World {
+        world_with(tag, provided, fails, &[]).await
+    }
+
+    /// `<root>/ext/<id>/plugin.json` for each of `plugins`: a lazy plugin providing
+    /// `demo.lazy` whose program is never there, so it is never started; a call to it says
+    /// whether it is held (paused) before any spawn is tried.
+    fn lazy_plugins(root: &std::path::Path, plugins: &[&str]) {
+        for id in plugins {
+            let dir = root.join("ext").join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            let m = json!({
+                "manifest_version": 1,
+                "id": id,
+                "name": format!("Plugin {id}"),
+                "summary": "A plugin that exists for tests.",
+                "version": "0.1.0",
+                "license": "AGPL-3.0-only",
+                "entry": { "run": "./never-there", "args": [] },
+                "alexia_protocol": 2,
+                "mcp_protocol": "2025-11-25",
+                "provides": ["demo.lazy"]
+            });
+            std::fs::write(dir.join("plugin.json"), m.to_string()).unwrap();
+        }
+    }
+
+    async fn world_with(
+        tag: &str,
+        provided: &[&'static str],
+        fails: bool,
+        plugins: &[&str],
+    ) -> World {
         let root =
             std::env::temp_dir().join(format!("alexia-core-commands-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        lazy_plugins(&root, plugins);
         let store = Arc::new(Store::open_in_memory().unwrap());
         let catalog = Arc::new(Catalog::new(
             Vec::new(),
@@ -1540,7 +1633,7 @@ mod tests {
         let host = McpHost::new(
             HostConfig {
                 layout: Layout::new(root.join("data")),
-                plugin_dirs: Vec::new(),
+                plugin_dirs: vec![root.join("ext")],
                 node: PathBuf::from("node"),
                 timings: Timings::default(),
                 dial: None,
@@ -1553,7 +1646,8 @@ mod tests {
             }),
             Arc::new(|_| {}),
         );
-        host.start(&[]).await.unwrap();
+        let on: Vec<PluginId> = plugins.iter().map(|p| PluginId((*p).into())).collect();
+        host.start(&on).await.unwrap();
         let bus = Bus::new(64);
         let session = store.create_session(None).unwrap();
         let agent = Agent::new(AgentParts {
@@ -1904,6 +1998,10 @@ mod tests {
         assert_eq!(say(&w, "/localonly off").await, LOCAL_ONLY_OFF);
         assert_eq!(kv(&w, LOCAL_ONLY), Some(json!(false)));
 
+        // (G-03) No chat channel named yet: no guess, a clear no.
+        assert_eq!(say(&w, "/guest add Sam").await, NO_CHAT_CHANNEL);
+        set_chat_channel(w.agent.store(), "chat").unwrap();
+        assert_eq!(kv(&w, CHAT_CHANNEL), Some(json!("chat")));
         let added = say(&w, "/guest add Sam").await;
         let code = added
             .lines()
@@ -1917,12 +2015,12 @@ mod tests {
         assert!(list.contains("Sam") && !list.contains(&code), "{list}");
         let store = w.agent.store();
         let got = store
-            .guest_claim("telegram", &guest_code_hash(&code), "77")
+            .guest_claim("chat", &guest_code_hash(&code), "77")
             .unwrap()
             .expect("the code claims the guest");
         assert_eq!(got.name, "Sam");
         assert!(store
-            .guest_claim("telegram", &guest_code_hash(&code), "78")
+            .guest_claim("chat", &guest_code_hash(&code), "78")
             .unwrap()
             .is_none());
         assert_eq!(
@@ -1933,5 +2031,57 @@ mod tests {
             .await
             .starts_with("There is no guest"));
         assert!(say(&w, "/guest add").await.starts_with("Give the guest"));
+    }
+
+    /// Whether a call to `id` is refused as held ("… is paused while a game runs.").
+    async fn held(w: &World, id: &str) -> bool {
+        let r = w
+            .agent
+            .parts()
+            .host
+            .call_tool(
+                &PluginId(id.into()),
+                "anything",
+                Map::new(),
+                CallCtx::default(),
+            )
+            .await;
+        matches!(r, Err(CallError::Off { sentence }) if sentence.contains("is paused"))
+    }
+
+    /// (G-03, CEO #30) Each switch releases only its own holds: `/resume` and `/localonly off`
+    /// leave a game's GPU hold in place; `/resume` releases the kill's.
+    #[tokio::test]
+    async fn resume_and_localonly_off_leave_a_game_hold() {
+        let w = world_with("game-hold", &[], false, &["game", "other"]).await;
+        let host = w.agent.parts().host.clone();
+        assert!(!held(&w, "game").await && !held(&w, "other").await);
+        // A game wants the GPU.
+        host.hold(&[PluginId("game".into())]).await;
+        assert!(held(&w, "game").await);
+
+        assert_eq!(say(&w, "/kill").await, STOPPED);
+        assert!(held(&w, "game").await && held(&w, "other").await);
+        assert_eq!(say(&w, "/resume").await, RESUMED);
+        assert!(
+            held(&w, "game").await,
+            "the game's hold stays after /resume"
+        );
+        assert!(!held(&w, "other").await, "the kill's hold is released");
+
+        assert_eq!(say(&w, "/localonly on").await, LOCAL_ONLY_ON);
+        assert_eq!(say(&w, "/localonly off").await, LOCAL_ONLY_OFF);
+        assert!(
+            held(&w, "game").await,
+            "the game's hold stays after /localonly off"
+        );
+
+        // The game ends: its hold goes; a kill held meanwhile would stay.
+        assert_eq!(say(&w, "/kill").await, STOPPED);
+        host.release();
+        assert!(held(&w, "game").await, "the kill still holds it");
+        assert_eq!(say(&w, "/resume").await, RESUMED);
+        assert!(!held(&w, "game").await);
+        host.shutdown().await;
     }
 }
