@@ -18,6 +18,7 @@ import SwiftUI
     private let core = Core.shared
     @State private var text = ""
     @State private var failure: String?
+    @Bindable private var call = CallRoute.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +35,13 @@ import SwiftUI
         .sheet(item: asking) { item in
             AskSheet(text: item.text) { yes in answer(item.id, yes: yes) }
         }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { call.shown = true } label: { Image(systemName: "phone.fill") }
+                    .accessibilityLabel("Call Alexia")
+            }
+        }
+        .fullScreenCover(isPresented: $call.shown) { CallView() }
     }
 
     private var list: some View {
