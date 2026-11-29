@@ -14,6 +14,7 @@ mod media;
 mod phone;
 mod phone_feed;
 mod proactive;
+mod speech;
 mod watchdog;
 
 use std::error::Error;
@@ -576,6 +577,10 @@ async fn serve(
             tracing::warn!("devices can't send the hub their sound: {e}");
         }
     }
+    // P6-12: speech is a face of the gateway; its chat is the source that heard the owner.
+    let speech = speech::SpeechChannel::new(listen.clone(), store.clone(), channels.clone());
+    channels.add(speech.clone());
+    tracker.spawn(speech.run(root.child_token()));
     // P4-40: the Mac's fallback turns come home; its context is kept fresh.
     if mesh.is_some() {
         fallback::Fallback::new(host.clone(), store.clone(), bus.clone()).attach(
