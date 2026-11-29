@@ -232,3 +232,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 ## A-33 · 2026-11-29 04:10 · answered (chat)
 **Owner (chat):** "i am going to sleep so i will not be able to respond, continue until you are done. Use the sonnet agents where applicable."
 **Answer:** CEOs keep the build going without waiting on the owner (defaults for every open ask); Sonnet for every task that is not interfaces or security-critical (same as A-31).
+
+## A-34 · 2026-11-29 12:05 · open
+**What I need:** Your OK (or changes) on the voice phase (P6) choices below; the build goes ahead on the defaults.
+**Why:** Voice listens through microphones and downloads models, so a few choices are yours.
+**How:** Write under Answer, or reply on Telegram starting with A-34. Defaults: wake phrase "Hey Alexia"; English voice Kokoro af_heart, Czech voice Piper jirka (male; Kokoro has no Czech); always-on listening on the PC only while you're at it, off when locked; you allow the microphone on PC, Mac and iPhone when asked; about 1.3 GB download and 1.5 GB of GPU memory for speech recognition (not chat, D213); no paid voice (fish.audio key off); she speaks into calls only when you ask; spoken notices off, quiet volume 35%. One design change: the live-voice plugin gets audio from the hub (which owns the mic) instead of opening the mic itself, as D216 needs; that revises one line of Alexia.md.
+**Until then:** P6 builds on the defaults. Only P6-22 (trying it on your devices) waits for you.
+**Answer:**

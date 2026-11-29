@@ -994,3 +994,4 @@
 - 2026-11-29 11:35 G-03 merged (invariants exit 0, one gateway chat-channel name, core /resume and /localonly release only their holds, kill pushed to each Mac before device servers are held). Path check only; full gate follows.
 - 2026-11-29 11:35 LATER (G-03): alexia-limb/src/cli.rs limb kill uses plain hold_capped; harmless (process exits right after), switch to hold_capped_for(Hold::Kill) for tidiness.
 - 2026-11-29 11:40 Full gate started alone (build bins + gate.sh, JOBS=2). P6 planner dispatched (opus, c1, worktree P6-plan) ctx_ae2f5f3743cc.
+- 2026-11-29 12:05 Plan P6 merged: 22 tasks (new crate alexia-voice, plugin live-voice behind voice.session, mesh voice link, speech channel). Ready: P6-01, 02, 03, 13, 16. Owner needs -> A-34 (defaults go ahead). Planner scope fallback if slow: 13,14,17-19 to P6b.

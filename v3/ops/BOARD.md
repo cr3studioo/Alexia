@@ -283,3 +283,26 @@
 | G-02 | Kill: nothing lost, holds by reason, fail-closed resume | P5 | opus | none | scheduler, mcp host.rs, hub kill.rs | merged | 0 | cr3studioo/v3-G-02 | kill tests 7/7; core hold calls left to G-03 |
 | G-03 | Invariants clean and the gateway boundary | P5 | opus | G-01, G-02, G-04 | core commands.rs, hub 4 files, limb fallback.rs, gateway lib.rs | merged | 0 | cr3studioo/v3-G-03 | invariants 0, kill pushed before hold |
 | G-04 | Device ids, phone cache, sense dedup | P5 | opus | none | mesh types/pair, hub phone/phone_feed/devices, ios Sense | merged | 0 | cr3studioo/v3-G-04 | targeted tests pass; full hub suite at gate |
+
+| P6-01 | Capabilities for P6: voice.session and the engine wire | P6 | opus |  | docs/spec/capabilities.md | ready | 0 |  |  |
+| P6-02 | alexia-voice: the crate, PCM, the engine wire, voice setting | P6 | opus |  | alexia-voice/{Cargo.toml, src/lib.rs, src/pcm.rs, src/engine.rs, src/policy.rs, src/device | ready | 0 |  |  |
+| P6-03 | Mesh: the voice link and its lines | P6 | opus |  | alexia-mesh/{src/types.rs, src/lib.rs, src/voice.rs (new), src/link.rs, tests/voice.rs} | ready | 0 |  |  |
+| P6-04 | alexia-voice: microphones, speakers, loopback | P6 | opus | P6-02 | alexia-voice/{src/device.rs, tests/device.rs} | todo | 0 |  |  |
+| P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | todo | 0 |  |  |
+| P6-06 | alexia-voice: turn-taking, barge-in, follow-up | P6 | opus | P6-02 | alexia-voice/{src/turns.rs, tests/turns.rs} | todo | 0 |  |  |
+| P6-07 | live-voice: the plugin, its downloads, the session server | P6 | sonnet | P6-01 | plugins/live-voice/{plugin.json, package.json, README.md, index.js, server.js, fetch.js, w | todo | 0 |  |  |
+| P6-08 | live-voice: hearing (VAD, wake word, whisper on the GPU, lan | P6 | sonnet | P6-07 | plugins/live-voice/{hear.js, vad.js, wake.js, stt.js, test/hear.test.js, test/stt.test.js} | todo | 0 |  |  |
+| P6-09 | live-voice: speaking (local voices, chosen voice, tuning, ex | P6 | sonnet | P6-07 | plugins/live-voice/{speak.js, tts.js, test/speak.test.js, test/tts.test.js} | todo | 0 |  |  |
+| P6-10 | live-voice: knows your voice | P6 | sonnet | P6-07 | plugins/live-voice/{speaker.js, test/speaker.test.js} | todo | 0 |  |  |
+| P6-11 | Hub: the engine session and the PC's own mic | P6 | opus | P6-02, P6-03, P6-04 | alexia-hub/{src/listen.rs (new), src/main.rs, Cargo.toml}, v3/Cargo.lock | todo | 0 |  |  |
+| P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | todo | 0 |  |  |
+| P6-13 | Window: live captions stream and page | P6 | sonnet |  | alexia-api/{src/captions.rs (new), src/lib.rs, tests/captions.rs} | ready | 0 |  |  |
+| P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | todo | 0 |  |  |
+| P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | todo | 0 |  |  |
+| P6-16 | Gateway: voice notes to text | P6 | sonnet |  | alexia-gateway/{src/voice.rs, src/gateway.rs, tests/voice_notes.rs} | ready | 0 |  |  |
+| P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | todo | 0 |  |  |
+| P6-18 | iOS: call her like a phone | P6 | sonnet | P6-17 | apps/ios/Alexia/{Voice/CallView.swift, Voice/CallAudio.swift, Intents/CallAlexiaIntent.swi | todo | 0 |  |  |
+| P6-19 | iOS: voice notes from the phone | P6 | sonnet | P6-18 | apps/ios/Alexia/{Voice/Recorder.swift, Views/ChatView.swift}, apps/ios/AlexiaKit/{Sources/ | todo | 0 |  |  |
+| P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | todo | 0 |  |  |
+| P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | todo | 0 |  |  |
+| P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
