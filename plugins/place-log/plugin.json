@@ -1,0 +1,49 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "place-log",
+  "name": "Places",
+  "summary": "Where you have been, from your iPhone, kept on this computer.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 7,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "fs.own_dir",
+      "why": "To keep your location history in its own folder."
+    }
+  ],
+  "provides": [
+    "location.record",
+    "location.history"
+  ],
+  "settings": [
+    {
+      "type": "choice",
+      "key": "keep_days",
+      "label": "Keep it for",
+      "default": "365",
+      "hint": "Older places are deleted. It never leaves your devices.",
+      "options": [
+        { "value": "30", "label": "30 days" },
+        { "value": "90", "label": "90 days" },
+        { "value": "365", "label": "1 year" },
+        { "value": "0", "label": "Forever" }
+      ]
+    }
+  ],
+  "storage": {
+    "namespace": "place-log",
+    "tables": [
+      "points"
+    ]
+  },
+  "lifetime": "lazy"
+}

@@ -243,6 +243,18 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sdk
 
+  plugins/photo-finder:
+    dependencies:
+      '@alexia/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
+  plugins/place-log:
+    dependencies:
+      '@alexia/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
   plugins/screen-ink:
     dependencies:
       '@alexia/sdk':
