@@ -50,7 +50,8 @@ enum PhotosSync {
             do {
                 try await Core.shared.send(.sense(id: id, cap: "photos.index", items: cursor.pending.map(\.json)))
             } catch { save(cursor); return }
-            guard await Core.shared.waitTook(id: id, timeout: 30) else { save(cursor); return }
+            // Longer than the hub gives a plugin (SENSE_WITHIN, 30 s), so a slow one is not sent the batch twice.
+            guard await Core.shared.waitTook(id: id, timeout: 45) else { save(cursor); return }
             cursor.through = last.takenAt
             cursor.pending = []
             save(cursor)

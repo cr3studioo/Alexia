@@ -386,14 +386,7 @@ impl Node {
         // A re-pairing keeps the device's id; a new one gets a fresh id from its name.
         let id = match store.device_by_endpoint(&endpoint.0)? {
             Some(old) => DeviceId(old.id),
-            None => {
-                let taken: Vec<DeviceId> = store
-                    .devices()?
-                    .into_iter()
-                    .map(|d| DeviceId(d.id))
-                    .collect();
-                DeviceId::from_name(&name, &taken)
-            }
+            None => DeviceId::from_name(&name, &taken_ids(store)?),
         };
         let row = DeviceRow {
             id: id.0.clone(),
@@ -423,6 +416,38 @@ impl Node {
         self.emit(MeshEvent::Paired { device: id });
         Ok(row)
     }
+}
+
+/// kv `_core` keys `McpHost` writes: its added servers, and every plugin id it has scanned.
+const SERVERS: &str = "servers";
+const KNOWN_PLUGINS: &str = "known_plugins";
+
+/// Every id a new device's id must differ from: the devices', the host's added servers' and
+/// its plugins'. A device id is also its server's id, so one named like a plugin would never be
+/// registered, and one named like an owner-added server would take that server's trust.
+pub fn taken_ids(store: &alexia_store::Store) -> Result<Vec<DeviceId>> {
+    let mut taken: Vec<DeviceId> = store
+        .devices()?
+        .into_iter()
+        .map(|d| DeviceId(d.id))
+        .collect();
+    if let Some(Value::Array(servers)) = store.kv_get("_core", SERVERS)? {
+        taken.extend(
+            servers
+                .iter()
+                .filter_map(|s| s["id"].as_str())
+                .map(|s| DeviceId(s.to_string())),
+        );
+    }
+    if let Some(Value::Array(known)) = store.kv_get("_core", KNOWN_PLUGINS)? {
+        taken.extend(
+            known
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|s| DeviceId(s.to_string())),
+        );
+    }
+    Ok(taken)
 }
 
 /// A code's life: its pairing's rows are the ones written in the five minutes before expiry.
