@@ -40,6 +40,12 @@ pub const KV_NS: &str = "_limb";
 pub const KV_STATE: &str = "fallback";
 /// kv key of the one sentence `status` can show about the fallback.
 pub const KV_STATUS: &str = "fallback_status";
+/// kv key of the hub's switch as it last pushed it: `{killed, local_only}`.
+pub const KV_SWITCH: &str = "hub_switch";
+/// Why the fallback does not run while the hub is killed (TR-07).
+pub const KILLED: &str = "Alexia is stopped, so the Mac does not answer on Telegram.";
+/// Why it does not run while local-only is on (D-P4-11): no cloud model, Telegram paused.
+pub const LOCAL_ONLY: &str = "Local-only is on, so the Mac does not answer on Telegram.";
 /// What the first fallback reply in each chat starts with.
 pub const BANNER: &str = "(The PC is off, so I'm answering from the Mac with less to go on.)";
 /// What the owner is told when a step needed their yes.
@@ -226,6 +232,39 @@ pub fn ack(store: &Store, up_to: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// Keeps the hub's `killed` / `local_only` from a `fallback.context` push. A push without one
+/// of them leaves that one as it was.
+pub fn set_switch(store: &Store, args: &Map<String, Value>) -> Result<(), String> {
+    let mut now = match store.kv_get(KV_NS, KV_SWITCH) {
+        Ok(Some(Value::Object(m))) => m,
+        _ => Map::new(),
+    };
+    let mut changed = false;
+    for key in ["killed", "local_only"] {
+        if let Some(on) = args.get(key).and_then(Value::as_bool) {
+            changed |= now.insert(key.into(), Value::Bool(on)) != Some(Value::Bool(on));
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    store
+        .kv_set(KV_NS, KV_SWITCH, &Value::Object(now))
+        .map_err(|e| format!("The hub's switch could not be saved on the Mac ({e})."))
+}
+
+/// Why the fallback must not run now (the hub is killed or local-only), or None.
+pub fn barred(store: &Store) -> Option<&'static str> {
+    let switch = store.kv_get(KV_NS, KV_SWITCH).ok().flatten()?;
+    if switch["killed"] == Value::Bool(true) {
+        Some(KILLED)
+    } else if switch["local_only"] == Value::Bool(true) {
+        Some(LOCAL_ONLY)
+    } else {
+        None
+    }
+}
+
 /// The owner chats the hub has pushed context for: the only chats the fallback answers.
 fn known_chats(store: &Store) -> HashSet<i64> {
     load(store)
@@ -247,10 +286,12 @@ pub fn tool_specs() -> Vec<(&'static str, &'static str, Value)> {
     vec![
         (
             "fallback.context",
-            "The hub's last messages of an owner chat, for the Mac to answer with while the PC is off.",
+            "The hub's last messages of an owner chat, for the Mac to answer with while the PC is off, and whether the hub is killed or local-only.",
             json!({
                 "type": "object",
                 "properties": {
+                    "killed": { "type": "boolean" },
+                    "local_only": { "type": "boolean" },
                     "chat": { "type": "string" },
                     "messages": { "type": "array", "items": {
                         "type": "object",
@@ -261,8 +302,7 @@ pub fn tool_specs() -> Vec<(&'static str, &'static str, Value)> {
                         },
                         "required": ["role", "text"]
                     }}
-                },
-                "required": ["chat", "messages"]
+                }
             }),
         ),
         (
@@ -295,14 +335,15 @@ pub fn call_tool(name: &str, args: &Map<String, Value>) -> Option<Result<Value, 
     Some(run_tool(store, name, args))
 }
 
-fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> Result<Value, String> {
+pub fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> Result<Value, String> {
     let int = |key: &str| args.get(key).and_then(Value::as_i64);
     match name {
         "fallback.context" => {
-            let chat = args
-                .get("chat")
-                .and_then(Value::as_str)
-                .ok_or("A fallback context needs a chat.")?;
+            set_switch(store, args)?;
+            // The hub has no owner chat yet: only the switch came.
+            let Some(chat) = args.get("chat").and_then(Value::as_str) else {
+                return Ok(json!({ "kept": 0 }));
+            };
             let messages: Vec<CtxMsg> =
                 serde_json::from_value(args.get("messages").cloned().unwrap_or_else(|| json!([])))
                     .map_err(|_| "The messages are not a list of {role, text, at}.".to_string())?;
@@ -379,7 +420,10 @@ impl Channel for Tg {
 
     async fn next(&self, cancel: CancellationToken) -> Result<Vec<Inbound>, GwError> {
         loop {
-            if self.conflicted() || self.refused.load(Ordering::Relaxed) {
+            if self.conflicted()
+                || self.refused.load(Ordering::Relaxed)
+                || barred(&self.store).is_some()
+            {
                 // Not polling again: the watcher is stopping this.
                 cancel.cancelled().await;
                 return Err(GwError::Cancelled);

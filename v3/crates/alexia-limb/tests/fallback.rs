@@ -827,3 +827,151 @@ async fn no_token_does_not_start() {
     assert!(w.fake.calls("getupdates").is_empty());
     assert!(w.fake.calls("sendmessage").is_empty());
 }
+
+// ---- G-01: kill and local-only keep the fallback off; hub up = it answers ----
+
+/// The hub's switch as a `fallback.context` push carries it.
+fn switch(store: &Store, killed: bool, local_only: bool) {
+    let args = json!({ "killed": killed, "local_only": local_only });
+    fallback::set_switch(store, args.as_object().unwrap()).unwrap();
+}
+
+#[test]
+fn barred_machine_never_starts_and_stops_a_running_one() {
+    let t0 = Instant::now();
+    let mut m = Machine::new(Timers::default());
+    m.bar(true);
+    m.step(t0, false, false);
+    assert_eq!(m.step(t0 + sec(30), false, false), [Action::Wake]);
+    assert!(m.step(t0 + sec(30 + 120), false, false).is_empty());
+    assert!(m.step(t0 + sec(1000), false, false).is_empty());
+    // Cleared: the outage's wait is already over, so it starts.
+    m.bar(false);
+    assert_eq!(m.step(t0 + sec(1005), false, false), [Action::Start]);
+    m.started(t0 + sec(1005), true);
+    // Set again while running: stopped, and not started again.
+    m.bar(true);
+    assert_eq!(m.step(t0 + sec(1010), false, false), [Action::Stop]);
+    m.stopped();
+    assert!(m.step(t0 + sec(1015), false, false).is_empty());
+}
+
+#[test]
+fn the_switch_is_kept_from_a_push() {
+    let store = Store::open_in_memory().unwrap();
+    assert_eq!(fallback::barred(&store), None);
+    switch(&store, true, false);
+    assert_eq!(fallback::barred(&store), Some(fallback::KILLED));
+    switch(&store, false, true);
+    assert_eq!(fallback::barred(&store), Some(fallback::LOCAL_ONLY));
+    // A push that leaves one out keeps it as it was.
+    let only = json!({ "killed": false });
+    fallback::set_switch(&store, only.as_object().unwrap()).unwrap();
+    assert_eq!(fallback::barred(&store), Some(fallback::LOCAL_ONLY));
+    switch(&store, false, false);
+    assert_eq!(fallback::barred(&store), None);
+}
+
+/// The real watcher with the real `Live`, the hub gone, under `killed` / `local_only`.
+async fn barred_world(killed: bool, local_only: bool) {
+    let w = world().await;
+    w.context("5", &[("user", "hi")]);
+    switch(&w.store, killed, local_only);
+    let live = Arc::new(Live::new(w.make(Some(token())), Some(w.store.clone())));
+    let cancel = CancellationToken::new();
+    tokio::spawn(watch::run(
+        quick(),
+        Arc::new(|| false),
+        no_wake(),
+        live.clone(),
+        cancel.clone(),
+    ));
+    // Well past the 60 ms + 200 ms the hub-gone wait takes.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(!live.running(), "the fallback started while barred");
+    assert!(w.fake.calls("getupdates").is_empty());
+    let status = w.store.kv_get("_limb", "fallback_status").unwrap();
+    assert!(status.is_none_or(|s| s["running"] == json!(false)));
+
+    // Both cleared: the fallback starts as before.
+    switch(&w.store, false, false);
+    until("the fallback to start", || live.running()).await;
+    until("a Telegram poll", || !w.fake.calls("getupdates").is_empty()).await;
+
+    // Set again while it runs: the watcher stops it.
+    switch(&w.store, killed, local_only);
+    until("the fallback to stop", || !live.running()).await;
+    let status = w.store.kv_get("_limb", "fallback_status").unwrap().unwrap();
+    assert_eq!(status["running"], json!(false));
+    let why = if killed {
+        fallback::KILLED
+    } else {
+        fallback::LOCAL_ONLY
+    };
+    assert_eq!(status["why"], json!(why));
+    cancel.cancel();
+}
+
+#[tokio::test]
+async fn killed_hub_fallback_never_starts() {
+    barred_world(true, false).await;
+}
+
+#[tokio::test]
+async fn local_only_fallback_never_starts() {
+    barred_world(false, true).await;
+}
+
+#[tokio::test]
+async fn context_push_carries_the_switch() {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let args = json!({ "killed": true, "local_only": false });
+    // No chat yet on the hub: only the switch comes.
+    let answered =
+        fallback::run_tool(&store, "fallback.context", args.as_object().unwrap()).unwrap();
+    assert_eq!(answered["kept"], json!(0));
+    assert_eq!(fallback::barred(&store), Some(fallback::KILLED));
+}
+
+#[tokio::test]
+async fn open_link_with_no_answers_counts_as_down() {
+    let control = Arc::new(Counting::default());
+    let cancel = CancellationToken::new();
+    // A link is open, but the hub never answers an operation.
+    let _link = watch::link();
+    assert!(watch::link_open());
+    assert!(!watch::hub_up());
+    tokio::spawn(watch::run(
+        quick(),
+        Arc::new(watch::hub_up),
+        no_wake(),
+        control.clone(),
+        cancel.clone(),
+    ));
+    until("the fallback to start", || {
+        control.starts.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    // The hub answers (killed or not, it does): up, so the fallback stops.
+    let answering = {
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            while !cancel.is_cancelled() {
+                watch::heard();
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+    };
+    until("the fallback to stop", || {
+        control.stops.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        control.starts.load(Ordering::SeqCst),
+        1,
+        "not again while up"
+    );
+    cancel.cancel();
+    let _ = answering.await;
+}

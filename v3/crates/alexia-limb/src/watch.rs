@@ -4,20 +4,24 @@
 //! brain stops.
 //!
 //! `Machine` is the whole policy as a pure function of "now", so it needs no clock of its own;
-//! `run` ticks it and carries out what it says. Hub reachable = a link from the hub is open
-//! (`link()`; `serve` holds one for as long as it serves).
+//! `run` ticks it and carries out what it says. Hub reachable = the hub answered a presence
+//! operation within [`UP_WINDOW`] ([`hub_up`]); an open link alone is not enough, since a killed
+//! hub closes its links but still answers. (G-01) While the hub's last push says it is killed or
+//! local-only ([`fallback::barred`]) the fallback never starts, and a running one stops.
 #![allow(dead_code)]
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use alexia_core::free;
 use alexia_mcp::{HostConfig, McpHost, NoUpcalls, PluginId, Timings};
-use alexia_mesh::wol;
+use alexia_mesh::node::Node;
+use alexia_mesh::ops::HubOp;
+use alexia_mesh::{wol, DeviceId};
 use alexia_store::{now_ms, secrets, Layout, Store};
 use serde_json::json;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -70,6 +74,8 @@ pub struct Machine {
     last_wake: Option<Instant>,
     on: bool,
     no_start_before: Option<Instant>,
+    /// The hub is killed or local-only: never start, stop a running fallback.
+    barred: bool,
 }
 
 impl Machine {
@@ -81,11 +87,17 @@ impl Machine {
             last_wake: None,
             on: false,
             no_start_before: None,
+            barred: false,
         }
     }
 
     pub fn running(&self) -> bool {
         self.on
+    }
+
+    /// The hub's switch as the limb last heard it: true while killed or local-only.
+    pub fn bar(&mut self, barred: bool) {
+        self.barred = barred;
     }
 
     pub fn step(&mut self, now: Instant, reachable: bool, conflict: bool) -> Vec<Action> {
@@ -116,6 +128,12 @@ impl Machine {
             out.push(Action::Wake);
             self.first_wake.get_or_insert(now);
             self.last_wake = Some(now);
+        }
+        if self.barred {
+            if self.on {
+                out.push(Action::Stop);
+            }
+            return out;
         }
         if !self.on
             && self
@@ -163,6 +181,51 @@ pub fn link_open() -> bool {
     LINKS.load(Ordering::SeqCst) > 0
 }
 
+/// The hub answered an operation this recently: it is up (killed or not).
+pub const UP_WINDOW: Duration = Duration::from_secs(20);
+/// When the hub last answered one (`now_ms`), 0 for never.
+static HEARD: AtomicI64 = AtomicI64::new(0);
+/// The limb's mesh node, set by `run` once it is up: the watcher's probe goes through it.
+static NODE: OnceLock<Arc<Node>> = OnceLock::new();
+
+pub fn set_node(node: Arc<Node>) {
+    let _ = NODE.set(node);
+}
+
+/// The hub answered just now.
+pub fn heard() {
+    HEARD.store(now_ms(), Ordering::SeqCst);
+}
+
+/// The hub answered within [`UP_WINDOW`].
+pub fn hub_up() -> bool {
+    let window = i64::try_from(UP_WINDOW.as_millis()).unwrap_or(i64::MAX);
+    now_ms().saturating_sub(HEARD.load(Ordering::SeqCst)) < window
+}
+
+/// One presence report to each paired hub; [`heard`] when one answers.
+async fn probe(node: &Node, store: &Store) {
+    let hubs = store
+        .devices()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| d.role == "hub" && d.revoked_at.is_none());
+    let idle = alexia_mesh::presence::idle_now().await;
+    for hub in hubs {
+        let hub = DeviceId(hub.id);
+        // Unknown idle: idle for ever, so the probe never makes the owner "here".
+        let op = HubOp::Presence {
+            from: hub.clone(),
+            idle_ms: idle.as_ref().map_or(u64::MAX, |i| i.idle_ms),
+            locked: idle.as_ref().is_some_and(|i| i.locked),
+        };
+        match node.send_op(&hub, &op).await {
+            Ok(()) => heard(),
+            Err(e) => tracing::debug!("the hub did not answer: {e}"),
+        }
+    }
+}
+
 /// What the watcher starts and stops.
 #[async_trait::async_trait]
 pub trait Control: Send + Sync {
@@ -171,6 +234,10 @@ pub trait Control: Send + Sync {
     async fn stop(&self);
     /// Telegram said 409 to the running fallback.
     fn conflicted(&self) -> bool;
+    /// The hub is killed or local-only: the fallback must not run.
+    fn barred(&self) -> bool {
+        false
+    }
 }
 
 pub type Wake = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
@@ -190,6 +257,7 @@ pub async fn run(
             () = cancel.cancelled() => break,
             () = tokio::time::sleep(tick) => {}
         }
+        machine.bar(control.barred());
         let actions = machine.step(Instant::now(), reachable(), control.conflicted());
         for action in actions {
             match action {
@@ -251,6 +319,10 @@ impl Control for Live {
         if self.running() {
             return Ok(());
         }
+        if let Some(why) = self.store.as_deref().and_then(fallback::barred) {
+            self.say(false, why);
+            return Err(why.into());
+        }
         let result = fallback::start((self.make)().await).await;
         match result {
             Ok(r) => {
@@ -272,12 +344,20 @@ impl Control for Live {
         if let Some(r) = running {
             r.stop().await;
             tracing::info!("the Mac's fallback stopped");
-            self.say(false, "The PC is back, so the fallback is off.");
+            let why = self.store.as_deref().and_then(fallback::barred);
+            self.say(
+                false,
+                why.unwrap_or("The PC is back, so the fallback is off."),
+            );
         }
     }
 
     fn conflicted(&self) -> bool {
         lock(&self.now).as_ref().is_some_and(Running::conflicted)
+    }
+
+    fn barred(&self) -> bool {
+        self.store.as_deref().and_then(fallback::barred).is_some()
     }
 }
 
@@ -375,6 +455,20 @@ pub fn spawn() -> DropGuard {
         })
     };
     let control = Arc::new(Live::new(make, Some(store.clone())));
+    {
+        let (store, cancel, every) = (store.clone(), cancel.clone(), Timers::default().tick);
+        tokio::spawn(async move {
+            loop {
+                if let Some(node) = NODE.get() {
+                    probe(node, &store).await;
+                }
+                tokio::select! {
+                    () = cancel.cancelled() => return,
+                    () = tokio::time::sleep(every) => {}
+                }
+            }
+        });
+    }
     let wake: Wake = Arc::new(move || {
         let macs = hub_macs(&store);
         Box::pin(async move {
@@ -389,7 +483,7 @@ pub fn spawn() -> DropGuard {
     });
     tokio::spawn(run(
         Timers::default(),
-        Arc::new(link_open),
+        Arc::new(hub_up),
         wake,
         control,
         cancel,
