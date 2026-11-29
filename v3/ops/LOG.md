@@ -932,3 +932,6 @@
 - 2026-11-29 03:30 P4-39 asked: spec list too narrow. CEO approved bus.rs (Killed/Resumed per INTERFACES §4), devices.rs (1 line), more main.rs lines; Killable brain wrapper in kill.rs, agent.rs and scheduler untouched.
 - 2026-11-29 03:45 P5-02 merged untested (A-30). LATER: limb_link_still_works uses a third node (link only from a peer whose row says hub). P5-06, P5-09 ready.
 - 2026-11-29 03:47 P5-06 dispatched (opus, c1 55%, ctx_b2479868498e).
+- 2026-11-29 04:00 P5-03 merged untested (A-30). CEO accepted 3 test-setup edits outside its list (follow.rs, gateway.rs tests, api handoff.rs: one_conversation flag false so old handoff tests keep their meaning). P5-07 ready (waits for P4-39: hub main.rs).
+- 2026-11-29 04:08 P5-09 dispatched (sonnet, c1, ctx_ff893738337d); first startf lost its worker-start (tool error), worktree reused.
+- 2026-11-29 04:10 A-33 owner asleep: keep going to the end, Sonnet where it fits.

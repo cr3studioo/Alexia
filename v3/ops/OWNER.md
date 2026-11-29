@@ -228,3 +228,7 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Write under Answer, or reply on Telegram starting with A-32. "defaults OK" is a full answer.
 **Until then:** All P5 building goes ahead with the proposed defaults; only P5-22 needs you.
 **Answer:**
+
+## A-33 · 2026-11-29 04:10 · answered (chat)
+**Owner (chat):** "i am going to sleep so i will not be able to respond, continue until you are done. Use the sonnet agents where applicable."
+**Answer:** CEOs keep the build going without waiting on the owner (defaults for every open ask); Sonnet for every task that is not interfaces or security-critical (same as A-31).
