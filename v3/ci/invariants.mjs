@@ -37,10 +37,12 @@ const ALLOWED = {
   'alexia-scheduler': ['alexia-store', 'alexia-core'],
   // (P2D-01) the window's server sits between the libs and the hub (INTERFACES.md §1.1).
   'alexia-api': LIBS,
-  'alexia-hub': [...LIBS, 'alexia-api', 'alexia-mesh'],
+  'alexia-hub': [...LIBS, 'alexia-api', 'alexia-mesh', 'alexia-phone'],
   // (P4-02) the mesh sits on the store only; connect/ is outside the workspace, not an edge.
   'alexia-mesh': ['alexia-store'],
   'alexia-limb': ['alexia-store', 'alexia-mcp', 'alexia-core', 'alexia-gateway', 'alexia-mesh'],
+  // (P5-06) the iPhone's core: the mesh and its store, nothing else. The hub may dev-depend on it (P5-21).
+  'alexia-phone': ['alexia-store', 'alexia-mesh'],
 }
 /** A service a channel adapter speaks to may be named there (INTERFACES.md §8.1). */
 const CHANNELS = 'v3/crates/alexia-gateway/src/channels/'
@@ -270,7 +272,7 @@ function selfTest() {
     license,
     dependencies: deps.map((d) => ({ name: d })),
   })
-  const all = (over) => [...LIBS, 'alexia-api', 'alexia-mesh', 'alexia-hub', 'alexia-limb'].map((n) => over[n] ?? pkg(n, ALLOWED[n] ?? []))
+  const all = (over) => [...LIBS, 'alexia-api', 'alexia-mesh', 'alexia-phone', 'alexia-hub', 'alexia-limb'].map((n) => over[n] ?? pkg(n, ALLOWED[n] ?? []))
   ok('the allowed graph', graphHits(all({})))
   expect('a bad edge', graphHits(all({ 'alexia-store': pkg('alexia-store', ['alexia-core']) })))
   expect('the api reaching the hub', graphHits(all({ 'alexia-api': pkg('alexia-api', [...LIBS, 'alexia-hub']) })))

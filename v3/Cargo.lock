@@ -247,6 +247,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "alexia-phone"
+version = "3.0.0"
+dependencies = [
+ "alexia-mesh",
+ "alexia-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "alexia-scheduler"
 version = "3.0.0"
 dependencies = [

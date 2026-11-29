@@ -1,0 +1,25 @@
+[package]
+name = "alexia-phone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# staticlib: linked into the iOS app (P5-10). rlib: tests and the hub's phone_day test (P5-21).
+crate-type = ["staticlib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+alexia-store = { path = "../alexia-store" }
+alexia-mesh = { path = "../alexia-mesh" }
+tokio = { workspace = true }
+# `CancellationToken`: the phone link's own close signal (alexia_mesh::link::Link::closed).
+tokio-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
