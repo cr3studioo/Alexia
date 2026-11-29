@@ -59,14 +59,16 @@ v3/
     alexia-gateway/          lib
     alexia-scheduler/        lib
     alexia-api/              lib  (P2D) the window's HTTP server
+    alexia-mesh/             lib  (P4) the mesh: connect in-process, pairing, the link, presence
     alexia-hub/              bin  alexia-hub.exe
     alexia-limb/             bin  alexia-limb(.exe)
   specs/
 ```
 
 `connect/` (D208) is **not moved and not a workspace member**. It has its own lockfile, release
-profile and exact pins (`iroh = "=1.3.0"`), and v2 still builds it. The two binaries use it as
-a path dependency: `alexia-connect = { path = "../../../connect" }` from `v3/crates/<bin>/`.
+profile and exact pins (`iroh = "=1.3.0"`), and v2 still builds it. (P4, D-P4-1) Exactly one crate uses
+it, as a library: `alexia-mesh` has `alexia-connect = { path = "../../../connect" }` and pins
+`iroh = "=1.3.0"` like connect does. The binaries reach connect only through `alexia-mesh`.
 Changing `connect/` itself needs a task spec that names it (CEO rule 4).
 
 ### 1.1 Crates and the dependencies they may have
@@ -79,11 +81,16 @@ Changing `connect/` itself needs a task spec that names it (CEO rule 4).
 | `alexia-gateway` | lib | Channels: instant ack, merging, drafts, delivery. | `alexia-store`, `alexia-core` |
 | `alexia-scheduler` | lib | The proactivity engine: triggers, watches, do-not-disturb. | `alexia-store`, `alexia-core` |
 | `alexia-api` | lib | (P2D, D-P2D-1) The window's HTTP server: the gate, the static shell (`packages/ui`), one module per screen answering v2's `/api/*` shapes. | `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-scheduler` |
-| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs, `alexia-connect` |
-| `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh. | `alexia-mcp`, `alexia-connect` |
+| `alexia-mesh` | lib | (P4, P4-02..P4-07) The device mesh: connect in-process, endpoint identity, the allowlist from `devices`, pairing and its QR, the link (MCP over the mesh) and the hub's operations, presence, Wake-on-LAN (§2.9). | `alexia-store` (and `alexia-connect`, outside the workspace) |
+| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh` |
+| `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh; (P4, D-P4-6) the Mac's fallback brain. | (P4) `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-mesh` |
 
 The graph is a strict DAG: `store ← mcp ← core ← {gateway, scheduler} ← api ← hub` (P2D: `api`
-sits between the gateway/scheduler and the hub). Nothing below
+sits between the gateway/scheduler and the hub), and (P4) `store ← mesh ← {hub, limb}`,
+`{store, mcp, core, gateway} ← limb`. The mesh depends on nothing above the store, and no lib
+depends on the mesh: the host reaches a limb through `alexia_mcp::Dial` (§2.2), which the hub
+implements with `alexia-mesh`. The limb never depends on `alexia-scheduler` or `alexia-api`: its
+fallback brain runs no scheduler and no window (D-P4-6). Nothing below
 may depend on anything above. `gateway` and `scheduler` never depend on each other; they talk
 through the bus. A CI step (`cargo metadata` + a 20-line script) fails on any edge not in this
 table.
@@ -493,6 +500,51 @@ impl Store {
 }
 ```
 
+(P4, P4-03) Paired devices (HB-02), the fallback's turns synced once (HB-11), guests (TR-11).
+Migration 5 (§5.3), in `alexia-store/src/devices.rs`. Ids and channels are plain `&str` here: the
+store does not depend on the mesh, so `alexia_mesh::DeviceId` is turned into its `.0` by callers.
+
+```rust
+/// A paired device. `role` is "hub" | "limb"; `hello` is its `alexia_mesh::Hello` JSON as
+/// received; `hints` is connect's hints JSON (addresses it was last reached at).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeviceRow { pub id: String, pub name: String, pub endpoint: String, pub role: String,
+    pub platform: String, pub hello: serde_json::Value, pub hints: serde_json::Value,
+    pub paired_at: Ms, pub last_seen: Option<Ms>, pub revoked_at: Option<Ms> }
+/// `chat` is None until the guest claims their one-time code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GuestRow { pub id: i64, pub name: String, pub channel: String, pub chat: Option<String>,
+    pub added_at: Ms, pub removed_at: Option<Ms> }
+impl Store {
+    /// Insert, or re-pair: an existing row with the same endpoint (or the same id) is replaced
+    /// and un-revoked. `d.revoked_at` is ignored: a put is always a live pairing.
+    pub fn device_put(&self, d: &DeviceRow) -> Result<()>;
+    pub fn devices(&self) -> Result<Vec<DeviceRow>>;                         // not revoked, by name
+    pub fn device(&self, id: &str) -> Result<Option<DeviceRow>>;             // revoked or not
+    pub fn device_by_endpoint(&self, endpoint: &str) -> Result<Option<DeviceRow>>; // revoked or not
+    pub fn device_seen(&self, id: &str, at: Ms) -> Result<()>;               // no such device: nothing
+    pub fn device_hints(&self, id: &str, hints: &serde_json::Value) -> Result<()>; // no such device: nothing
+    /// false when there is no such device or it was revoked already (the first time is kept).
+    pub fn device_revoke(&self, id: &str, at: Ms) -> Result<bool>;
+    /// The local id a fallback row became, if it was synced already.
+    pub fn fallback_synced(&self, device: &str, remote_id: i64) -> Result<Option<i64>>;
+    /// Idempotent: marking a (device, remote_id) pair again is a no-op and the first `local_id`
+    /// stays, so a retried sync never points a remote row at a second copy.
+    pub fn fallback_mark(&self, device: &str, remote_id: i64, local_id: i64, at: Ms) -> Result<()>;
+    /// A guest with a one-time code; returns the row id. The code itself is never stored:
+    /// `code_hash` must be its sha256 as 64 lowercase hex, else `Error::Invalid`.
+    pub fn guest_add(&self, name: &str, channel: &str, code_hash: &str, at: Ms) -> Result<i64>;
+    /// The guest whose unused code hashes to `code_hash` on `channel` claims `chat`; the code is
+    /// spent. None when no live guest has that unused code. A removed guest that held `chat`
+    /// lets go of it; a live guest that holds it already is `Error::Refused` and the code stays.
+    pub fn guest_claim(&self, channel: &str, code_hash: &str, chat: &str) -> Result<Option<GuestRow>>;
+    pub fn guest_of(&self, channel: &str, chat: &str) -> Result<Option<GuestRow>>; // not removed
+    pub fn guests(&self) -> Result<Vec<GuestRow>>;                           // not removed, oldest first
+    /// false when there is no such guest or it was removed already. An unused code dies with it.
+    pub fn guest_remove(&self, id: i64, at: Ms) -> Result<bool>;
+}
+```
+
 ### 2.2 `alexia-mcp`
 
 ```rust
@@ -634,6 +686,26 @@ pub struct HostConfig {
     /// What `"run": "node"` resolves to. `ALEXIA_NODE` if set, else `node` on PATH.
     pub node: PathBuf,
     pub timings: Timings,
+    /// (P4, P4-11) Opens `"run": "mesh"` servers. None: such a server is refused at admit.
+    /// The hub sets it.
+    pub dial: Option<Arc<dyn Dial>>,
+}
+
+/// (P4, P4-11, D-P4-4) Opens the stdio of a server that is not a local process. `args` are the
+/// manifest's `entry.args` (for a limb, the `add_server` args the hub wrote at pairing). The hub's
+/// implementation is `Node::dial` + `alexia_mesh::link::into_stdio` (§2.9).
+#[async_trait::async_trait]
+pub trait Dial: Send + Sync {
+    async fn dial(&self, id: &PluginId, args: &[String])
+        -> std::result::Result<(tokio::process::ChildStdin, tokio::process::ChildStdout), DialError>;
+}
+#[derive(Debug)]
+pub enum DialError {
+    /// The device is not reachable now: `Stopped` ("<name> is on a device that is offline."),
+    /// not a crash, no backoff, never `Unhealthy`; `restart` when it is back.
+    Offline,
+    /// Reached and said no, or broke: counts toward `crash_limit`, as a failed spawn does.
+    Refused(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -654,7 +726,10 @@ pub struct HostedTool { pub plugin: PluginId, pub tool: types::Tool, pub provide
                         /// kv `_core`/`known_plugins` adds it to `_core.unreviewed` and to `known_plugins`.
                         /// The first scan ever (no `known_plugins` yet) records what is installed as known
                         /// and leaves it reviewed, as v2's bundled set was. `McpHost::set_reviewed` changes it.
-                        pub reviewed: bool }
+                        pub reviewed: bool,
+                        /// (P4, P4-11) The `run: "mesh"` server it came from (its plugin id, which is the
+                        /// device id), else None: a local plugin, on the device called `"hub"`.
+                        pub device: Option<String> }
 
 pub type ProgressSink = tokio::sync::mpsc::Sender<types::ProgressParams>;
 
@@ -812,13 +887,55 @@ impl McpHost {
     pub async fn purge(&self, id: &PluginId) -> Result<(), Error>;
     pub async fn shutdown(&self);
 }
+
+// (P4, P4-11, P4-12) Remote servers and the best device. `ServerEntry` and `Prefer` live in
+// `host.rs`; `Prefer` is not re-exported, so callers pass the `Arc` closure itself.
+/// kv `_core`/`servers`: the MCP servers added by hand (v2 `servers.ts`), and each paired limb.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerEntry { pub id: String, pub name: String, pub run: String, pub args: Vec<String> }
+/// Given a capability and its providers in resolution order, the order to try them in. A provider
+/// it leaves out is tried after the ones it names; one it adds is ignored. The hub's D-P4-9 policy.
+pub type Prefer = Arc<dyn Fn(&str, &[PluginId]) -> Vec<PluginId> + Send + Sync>;
+impl McpHost {
+    /// An MCP server that is not a plugin folder: written to kv `_core`/`servers`, hosted like a
+    /// plugin under a synthesised manifest in `<data>/servers/<id>/`, unreviewed until
+    /// `set_reviewed`, installed but not enabled, not probed. (D-P4-4) A limb is
+    /// `add_server(<device id>, <device name>, "mesh", &[<endpoint id>])`: `run: "mesh"` asks
+    /// `HostConfig.dial` for the stdio instead of spawning, and its tools carry `device`.
+    pub async fn add_server(&self, id: &str, name: &str, run: &str, args: &[String]) -> Result<PluginId, Error>;
+    /// What `add_server` added, as kv `_core`/`servers` holds it; unreadable → empty (logged).
+    pub fn servers(&self) -> Vec<ServerEntry>;
+    /// (v2 `purge`) Everything the plugin owns, then the plugin itself: its slot and its folder
+    /// or server entry. The hub calls it when a device is revoked.
+    pub async fn remove(&self, id: &PluginId) -> Result<(), Error>;
+    /// (D204) A fresh crash tally and no reason; an enabled resident plugin starts now.
+    /// (P4-11) The way back for a mesh server once its device is online: dialled now, whatever
+    /// its lifetime.
+    pub async fn restart(&self, id: &PluginId) -> Result<(), Error>;
+    /// (P4-12) The order single capability calls and `alexia/compute/run` try providers in.
+    /// Unset: resolution order. `call_capability_all` is unaffected.
+    pub fn set_prefer(&self, prefer: Prefer);
+    /// (P4-12) As `call_capability`, but only providers whose `HostedTool.device` is `device`
+    /// (`"hub"` = local plugins and core's own answer). Err `Off` ("nothing on that device") if
+    /// that device has none online.
+    pub async fn call_capability_on(&self, cap: &str, device: &str,
+        args: serde_json::Map<String, serde_json::Value>, ctx: CallCtx) -> Result<types::CallToolResult, CallError>;
+}
 ```
+
+(P4, P4-12) Best device in the host: a single capability call (and a plugin's
+`alexia/capability/call`, whose `device` argument, if any, is taken out before the provider sees
+it) tries its providers in `Prefer` order. A mesh provider whose device was found offline is not
+dialled again by a capability call for 30 s (`call_tool` and `restart` still dial it). A call
+that names a device other than `"hub"` never falls back to core's own answer. `answers` counts
+mesh servers too: `here` is this hub's own plugins and core.
 
 Capability resolution rule (unchanged from v2): a call for `cap` goes to the enabled plugin whose
 running tool lists `cap` in `_meta["alexia/provides"]`; if more than one, the one installed
 first (lowest `installed_at` in kv `_core.provenance`, else alphabetical by id). The caller must
 have `cap` in `requires[]` (else `-32051`); no provider is `-32050`. `answers` reads manifests'
-`provides[]` only and starts nothing.
+`provides[]` only and starts nothing. (P4-12) With `set_prefer`, the hub's order comes first and
+this rule breaks ties among what it leaves out.
 
 ### 2.3 `alexia-core`
 
@@ -1010,7 +1127,12 @@ pub struct Scope { pub mode: PermissionMode, pub roots: Vec<PathBuf>, pub everyw
                    pub boundaries: Vec<Boundary>, pub data_dir: PathBuf,
                    /// (P3, P3-06) kv `_core`/`silent`: tool ids ("<plugin>__<tool>") the owner lets a
                    /// proactive run use without asking. Unreadable → empty. Never written by code.
-                   pub silent: Vec<String> }
+                   pub silent: Vec<String>,
+                   /// (P4, P4-30, TR-10) kv `_core`/`local_only` is `true`. Unreadable → false.
+                   pub local_only: bool,
+                   /// (P4, P4-31, TR-11) kv `_core`/`guest_tools`: tool ids a guest's turn may use.
+                   /// Unreadable or malformed → empty (a guest may only talk).
+                   pub guest_tools: Vec<String> }
 /// (P3, P3-04) The owner's answer to a notice (a button, a reply, a command).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -1069,6 +1191,9 @@ pub struct Budget { pub first_byte_ms: u32 }
 impl Budget { pub const CHAT: Budget = Budget { first_byte_ms: 2_500 }; }
 
 pub struct Router { /* providers by id, catalog, store */ }
+/// (P4, P4-30, TR-10) `alexia_core::router::NO_LOCAL_MODEL`. While `permissions::is_local_only`, every request goes to local models
+/// only: no cloud candidate, no hedging, no cloud fallback. With nothing local it answers this.
+pub const NO_LOCAL_MODEL: &str = "Local-only mode is on and no model is installed on this computer, so Alexia can't answer. Install one in Models, or turn local-only off.";
 impl Router {
     pub fn new(providers: Vec<Arc<dyn Provider>>, catalog: Arc<Catalog>, store: Arc<Store>) -> Router;
     /// D212 + SP-07: starts the best two free candidates at once; whichever sends a first chunk
@@ -1222,6 +1347,33 @@ pub mod permissions {   // P2-12
     /// tool and `ruling` is Run or Ask → Run; otherwise Ask(PROACTIVE_ASK). The audit's `gate`
     /// for a narrowed ruling is "proactive".
     pub fn proactive(ask: &CallAsk, scope: &Scope, ruling: Ruling) -> Ruling;
+    /// (P3-42) MCP's default for `openWorldHint` is true: only an explicit `false` keeps a tool
+    /// inside the owner's computers; no annotations at all reaches outside too.
+    pub fn reaches_out(annotations: Option<&ToolAnnotations>) -> bool;
+    /// (P4, P4-30, D-P4-11) "Local-only mode is on, so Alexia won't {doing}: it would reach
+    /// outside your computers."
+    pub const LOCAL_ONLY_BLOCKED: &str;
+    /// (P4, P4-30) Narrows a ruling when `scope.local_only`: a tool that `reaches_out` is
+    /// Blocked(LOCAL_ONLY_BLOCKED); everything else unchanged. Applied after `rule` and `proactive`.
+    pub fn local_only(ask: &CallAsk, scope: &Scope, ruling: Ruling) -> Ruling;
+    /// (P4-30) The flag for callers without a Scope (router, hub): kv `_core`/`local_only` is
+    /// `true`; absent, any other value or unreadable → false.
+    pub fn is_local_only(store: &Store) -> bool;
+    /// (P4, P4-31, TR-11) Someone the owner let talk to Alexia on a channel.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Guest { pub id: i64, pub name: String }
+    /// The guest behind an origin: `Origin::Channel { channel, chat }` looked up with
+    /// `Store::guest_of` (a removed guest is nobody). Any other origin, or a store error
+    /// (logged, without the chat id), → None.
+    pub fn guest_of(store: &Store, origin: &Origin) -> Option<Guest>;
+    /// "That isn't something Alexia does for guests." The one sentence for every refusal, so a
+    /// refusal never tells a guest the owner's folders, boundaries or settings.
+    pub const GUEST_BLOCKED: &str;
+    /// (P4-31, D-P4-12) Narrows a ruling for a guest's turn, after `rule`, `proactive` and
+    /// `local_only`. Run only if `ruling` is Run, the tool is on `scope.guest_tools`, names no
+    /// path and is not destructive; everything else (Ask included: a guest cannot approve for
+    /// the owner) is Blocked(GUEST_BLOCKED).
+    pub fn guest(ask: &CallAsk, scope: &Scope, ruling: Ruling) -> Ruling;
     pub fn never_touch_list(data_dir: &Path) -> Vec<PathBuf>;
     pub fn never_touch(path: &Path, data_dir: &Path) -> bool;
     pub fn within(parent: &Path, path: &Path) -> bool;
@@ -1303,7 +1455,22 @@ pub mod prompt {   // P2-16, TR-12
 pub mod tools {   // P2-18
     pub struct McpTooling { /* host, builtins */ }
     impl McpTooling { pub fn new(host: McpHost, builtins: Vec<Arc<dyn Builtin>>) -> McpTooling;
-                      pub fn add_builtin(&self, b: Arc<dyn Builtin>); }
+                      pub fn add_builtin(&self, b: Arc<dyn Builtin>);
+                      /// (P4, P4-13) Which device a merged tool runs on when the model names none.
+                      /// Unset: the hub's own copy, else the first device online.
+                      pub fn set_prefer(&self, prefer: Prefer);
+                      /// (P4-13) The tool id a call to `name` with `args` really runs: for a tool
+                      /// on several devices `<device>__<plugin>.<tool>` or the hub's
+                      /// `<plugin>__<tool>`, so permissions and the silent list judge the real
+                      /// target. Any other name (a builtin included) is itself.
+                      pub async fn target(&self, name: &str, args: &Map<String, Value>) -> String; }
+    /// (P4-13) The same closure `McpHost::set_prefer` takes (§2.2).
+    pub type Prefer = Arc<dyn Fn(&str, &[PluginId]) -> Vec<PluginId> + Send + Sync>;
+    // (P4-13, D-P4-9) One tool per `<plugin>__<tool>` across devices: a tool offered by more
+    // than one device (the hub's copy first) is listed once with an optional `device` enum
+    // argument ("Which computer. Leave out for the one the owner is using."), `"hub"` naming
+    // the PC's own plugin, the hub's schema and the most cautious annotations. A tool only one
+    // device has keeps its namespaced name, so a remote one's name says which computer.
     impl Tooling for McpTooling { /* ... */ }
     /// `<plugin id>__<tool>`, v2's namespacing; a builtin keeps its own name.
     pub fn namespaced(plugin: &PluginId, tool: &str) -> String;
@@ -1676,7 +1843,18 @@ impl Gateway {
     pub async fn run(self, cancel: CancellationToken) -> Result<()>;
     // (V3-1) `new(cfg, store, bus, brain, media)` = `with_channels(.., ChannelSet::new())` and
     // `asker()` stay as shims until the hub uses `with_channels`; P2-38 deletes both.
+    /// (P4, P4-32, HB-06, D-P4-8) Asks `follow` where the owner is before saying something
+    /// unprompted: a `Say` with `to: None` goes to that channel and chat when it is configured
+    /// (the hub registers channel `"device"`, one chat per device id), else as before.
+    pub fn set_follow(&self, follow: Follow);
 }
+/// (P4-32) Where the owner is now, as an origin to deliver to (`Origin::Channel { channel, chat }`,
+/// e.g. `{"device", "<device id>"}` or `{"telegram", "<chat>"}`), or None to deliver as before.
+/// In the private `gateway` module, not re-exported: callers pass the `Arc` closure.
+pub type Follow = Arc<dyn Fn() -> Option<Origin> + Send + Sync>;
+/// (P4-32, HB-04) A message from another face of the owner (another channel, a device, the
+/// window) within this long of the last turn continues the same session; `/new` still starts fresh.
+pub const HANDOFF_MS: i64 = 30 * 60 * 1000;
 
 pub mod channels {
     /// (V3-1) The `_core` secret keys channels read, for `alexia-hub secret set`.
@@ -1699,6 +1877,13 @@ pub mod channels {
     pub fn v2_secret_names() -> &'static [(&'static str, &'static str)];
 }
 ```
+
+(P4, P4-33, TR-11) Guests. Telegram passes a chat that `Store::guest_of("telegram", chat)` knows
+with `from_owner: false`; an unknown chat once the bot is paired is heard only for `/start <code>`
+or the bare code (sha256 hashed, `Store::guest_claim`; at most 5 tries an hour per chat, in
+memory), and gets no answer otherwise. In the gateway a guest's chat has its own actor and session:
+it never joins a handoff, never moves `current_session`, `last` or the followed face, and nothing
+unprompted (a `Say`, a notice) is sent to it, whoever names it.
 
 The owner's chat on each channel maps to one session, stored in kv `_core.channel_sessions` as
 `{"<channel>:<chat>": <session id>}` until the V3-1 migration gives it a table (§5.3).
@@ -1904,14 +2089,82 @@ back-references (Helpers, UndoTool → Agent; ScheduleTools → Scheduler) are `
 (V3-2) `V2Bridge` and `V2Config` are gone with `bridge.rs` (P2-38): the hub never starts or calls
 v2 core, and reads no `ALEXIA_V2_*` variable (§7 check 11).
 
+(P4, planned: P4-37..P4-40) The hub on the mesh. CLI: `alexia-hub devices` (id, name, platform,
+reach, last seen, plugins on it), `devices pair` (the QR in the terminal, the pairing text, and
+`<data>/pair.svg`; waits up to 5 min), `devices revoke <id>`, `devices wake <id|hub>`,
+`alexia-hub kill` (P4-39). Wiring in `run`, after step 2 and before `host.start`:
+`Node::start(NodeConfig { keychain: KEYCHAIN_HUB, role: Hub, .. })` →
+`HostConfig.dial = Some(MeshDial(node))` (`node.dial` + `into_stdio`; `Unreachable` →
+`DialError::Offline`) → for each device row `add_server(id, name, "mesh", [endpoint])` and
+`set_reviewed(id, true)` → mesh events (`Online` → `host.restart` + `Event::PeerOnline`,
+`Offline` → `Event::PeerOffline`, `Paired` → add the server, `Revoked` → `host.remove`) →
+`node.serve_ops(..)` (`Presence` feeds `presence::here`, `Face` is an inbound message on the
+`"device"` channel, `Kill` is P4-39's kill) → `host.set_prefer` and `tooling.set_prefer` (D-P4-9) →
+`gateway.set_follow` (D-P4-8). The hub's Hello is `{role: hub, platform, appVersion, wake: own_macs()}`.
+Kill (P4-39) sets kv `_core`/`killed` = `{"at", "from"}`; `/resume` from an owner face clears it.
+
 ### 2.7 `alexia-limb` (binary, V3-4)
 
-A limb is **an MCP server** (revision `2025-11-25`) that serves its device's tools, each with
-`_meta["alexia/provides"]` (for example `screen.capture`-backed `computer.screenshot`), carried
-over a connect stream. On the hub it appears to `McpHost` as one more plugin source whose
-transport is the mesh instead of stdio. So the hub needs no limb-specific API: capabilities are
-resolved exactly as for local plugins, and a limb going offline is a `Removed` event. The mesh
-transport is specified in V3-4's phase plan; nothing in V3-0..3 depends on it.
+(P4, D-P4-4, D-P4-5) A limb is **an MCP server** (revision `2025-11-25`) for its device's
+plugins, served over the mesh link (§2.9), never over a port of its own. On the hub it is one
+added server, `add_server(<device id>, <device name>, "mesh", [<endpoint id>])`, marked reviewed
+(the owner paired it), whose stdio `HostConfig.dial` opens (§2.2). So the hub needs no
+limb-specific API: capabilities resolve exactly as for local plugins (`HostedTool.device` says
+which computer, D-P4-9 picks one), and a limb going offline is its server `Stopped`, never a crash.
+Plugin storage stays on the device.
+
+(P4, planned: P4-09, P4-10) The binary. Data: `Layout::new(alexia_store::data_dir().join("limb"))`,
+never the hub's own folder. Plugin folders: `<limb data>/extensions`, then `ALEXIA_PLUGINS_DIR`.
+Identity under keychain service `KEYCHAIN_LIMB`. CLI (plain sentences, exit 1 with a sentence):
+
+```
+alexia-limb run                 store, McpHost, Node (role limb), accept_links, presence loop; Ctrl+C stops
+alexia-limb pair "<alexia-pair:1?..>"   join the hub; prints "Paired with <hub name>."
+alexia-limb unpair              revoke the hub (store + allowlist)
+alexia-limb status              endpoint id, hub, reach, enabled plugins and their states
+alexia-limb plugins [enable|disable <id>]   kv `_limb`/`enabled`
+alexia-limb install | uninstall start at login (launchd `dev.alexia.limb`; schtasks "Alexia limb")
+alexia-limb kill                (P4-39) `send_op(hub, Kill)`, stops the fallback, holds its plugins
+alexia-limb secret set <key>    (P4-39) this device's keychain only: `_core.telegram_bot_token`, `provider_<id>`
+```
+
+```rust
+// serve.rs (P4-09): one link as an MCP server until it closes.
+pub async fn serve(link: alexia_mesh::link::Link, host: alexia_mcp::McpHost, facts: Facts);
+pub struct Facts { pub device_name: String, pub platform: &'static str }
+// service.rs (P4-10)
+pub fn install() -> Result<String, String>;     // Ok(a sentence)
+pub fn uninstall() -> Result<String, String>;
+pub fn unit_text(exe: &std::path::Path, log: &std::path::Path) -> String;   // the plist or schtasks XML
+pub fn log_path() -> std::path::PathBuf;         // <limb data>/limb.log
+// upcalls.rs (P4-14): the limb's Upcalls forward over the current link, if any.
+pub struct Forward { /* the active link's request sender */ }
+impl Forward { pub fn new() -> Arc<Forward>; pub fn attach(&self, peer: serve::PeerRequests); pub fn detach(&self); }
+impl alexia_mcp::Upcalls for Forward { /* every method, §2.2 */ }
+```
+
+The server: `initialize` → `serverInfo { name: "alexia-limb", version }`, `{tools: {listChanged:
+true}}`. `tools/list` → every enabled plugin's tools as `<plugin>.<tool>` with `inputSchema`,
+`annotations` and `_meta` (`alexia/provides` included) copied, hidden tools hidden, plus the
+limb's own `device.presence`. `tools/call` → `McpHost::call_tool`; `isError`, progress and
+`notifications/cancelled` pass through. `ToolsChanged` → `notifications/tools/list_changed`.
+Presence: every 30 s while a link is open, `presence::idle_now()` → `send_op(hub, Presence)`.
+Upcalls (P4-14): `sample`, `elicit`, capability calls and compute runs go up the same link as
+`sampling/createMessage`, `elicitation/create`, `alexia/capability/call`, `alexia/compute/run`,
+served by the hub's own `Upcalls` with the limb's server id as `plugin`; `host_facts` is the
+hub's `alexia/host/info` cached at link start; `roots` are kv `_limb`/`roots`. No link → -32050
+"The PC isn't reachable right now, so this can't be done on the Mac."
+
+(P4, planned: P4-36, D-P4-6) The fallback brain, in the limb. Hub reachable = a link is open or a
+`send_op(Presence)` succeeded in the last 60 s. Lost for 30 s → `wol::wake(hub Hello's wake MACs)`
+(once per outage, again after 10 min); still lost 120 s after the wake → the fallback starts:
+the limb's store, a `Router` with the free providers whose keys are in this device's keychain, an
+`Agent` with the limb's own tools and an `Ask` that refuses everything ("I'll do that when the PC
+is back."), no scheduler, no memory, and a gateway with Telegram only. Hub back, or Telegram
+answering `409 Conflict` → it stops within 30 s. Hidden tools for the hub (P4-40):
+`fallback.context {chat, messages: [{role, text, at}]}` (the last 50 messages of each owner chat),
+`fallback.turns {after_id?}` → `{turns: [{id, chat, role, text, at}]}`, `fallback.ack {up_to_id}`.
+The hub appends those turns to the same sessions once each, through `Store::fallback_mark`.
 
 ---
 
@@ -2008,6 +2261,204 @@ The request path, as v2's `serve.ts` 1842–1914:
      a refusal answers `{"ok":false,"said":..,"confirm":true?}` with its status.
   4. Dispatch; no match → `404`, empty body.
   Body limit 64 MiB.
+
+### 2.9 `alexia-mesh` (lib, P4)
+
+(P4, P4-02..P4-07, D-P4-1..D-P4-7) The hub and its limbs paired over connect, the link between
+them, and presence. connect runs **in this process** (`alexia_connect::start`), not as a sidecar.
+Its QUIC/TLS with pinned endpoint ids and the allowlist checked on every stream is the end-to-end
+encryption (TR-05). The allowlist is exactly the store's non-revoked `devices` (§2.1). (D-P4-2)
+No relay, no mailbox, no third-party service: pairing is connect's direct pairing, and devices
+reach each other on the home network or over Tailscale (`NodeConfig.extra_addresses`).
+
+```rust
+pub use alexia_store::Ms;
+pub mod control;   // connect's loopback API client; everything in it is pub(crate)
+pub mod link; pub mod node; pub mod ops; pub mod pair; pub mod presence; pub mod qr; pub mod wol;
+
+// ---- types.rs (P4-02), re-exported at the crate root ----
+/// A paired device's id: lowercase `a-z0-9-`, 1..=32 chars, made from its name at pairing
+/// ("Vaclav's MacBook" → "vaclavs-macbook"; a clash gets "-2"). Also the hub's plugin id for it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)] #[serde(transparent)]
+pub struct DeviceId(pub String);
+impl DeviceId {
+    /// Accents fold to ASCII, apostrophes vanish, other runs of non-alphanumerics become one `-`;
+    /// a name starting with a digit (or with nothing usable) gets `device` in front.
+    pub fn from_name(name: &str, taken: &[DeviceId]) -> DeviceId;
+    pub fn valid(s: &str) -> bool;                      // a well-formed device id (and plugin id)
+}
+/// connect's endpoint id: 64 lowercase hex.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)] #[serde(transparent)]
+pub struct EndpointId(pub String);
+impl EndpointId { pub fn parse(s: &str) -> Option<EndpointId>; }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum Role { Hub, Limb }
+/// connect's peer status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum Reach { Direct, Relayed, Offline }
+/// What a device says about itself at pairing (connect's `payload`, ≤ 1024 B serialized).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct Hello { pub role: Role, pub platform: String, pub app_version: String,
+                   /// MAC addresses "aa:bb:cc:dd:ee:ff", hub only.
+                   #[serde(default)] pub wake: Vec<String> }
+#[derive(Clone, Debug, PartialEq)]
+pub enum MeshEvent { Online { device: DeviceId, reach: Reach }, Offline { device: DeviceId },
+                     Paired { device: DeviceId }, Revoked { device: DeviceId } }
+/// A pairing the hub offers (HB-18).
+#[derive(Clone, Debug)]
+pub struct PairOffer { pub uri: String, pub code: String, pub expires_at: Ms, pub qr_text: String, pub qr_svg: String }
+pub const PAIR_SCHEME: &str = "alexia-pair:1";
+pub const LINK_PATH: &str = "/alexia/mcp/1";        // limb operation, POST, duplex ndjson
+pub const OP_KILL: &str = "/alexia/kill/1";         // hub operation, POST {}
+pub const OP_PRESENCE: &str = "/alexia/presence/1"; // hub operation, POST {"idleMs","locked"}
+pub const OP_FACE: &str = "/alexia/face/1";         // hub operation, POST {"text","replyTo"?,"data"?}
+pub const KEEPALIVE_MS: u64 = 5_000;
+pub const KEYCHAIN_HUB: &str = "dev.alexia.hub.mesh";    // never v2's dev.alexia.connect
+pub const KEYCHAIN_LIMB: &str = "dev.alexia.limb.mesh";
+
+// ---- error.rs (P4-02): every message is a sentence the owner can read ----
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("The mesh connection failed: {0}")] Connect(String),
+    #[error("The other device refused: {0}")] Refused(String),
+    #[error("The device can't be reached right now.")] Unreachable,
+    #[error("This device isn't paired.")] NotPaired,
+    #[error(transparent)] Store(#[from] alexia_store::Error),
+    #[error(transparent)] Io(#[from] std::io::Error),
+    #[error("{0}")] Bad(String),                 // malformed id, URI or message; a full sentence
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+// ---- node.rs (P4-04) ----
+pub struct NodeConfig {
+    pub keychain: String,                        // KEYCHAIN_HUB or KEYCHAIN_LIMB
+    pub name: String,                            // shown on the other device
+    pub role: Role,
+    pub ephemeral: bool,                         // tests: a fresh key in memory, no keychain
+    pub extra_addresses: Vec<std::net::IpAddr>,  // Tailscale, D-P4-2
+}
+pub struct Node { /* connect's Running, endpoint, loopback port and secret, store, events */ }
+impl Node {
+    /// Identity from the keychain (`alexia_connect::identity::load_or_create`) unless ephemeral;
+    /// starts connect, syncs the allowlist and follows connect's events.
+    pub async fn start(cfg: NodeConfig, store: Arc<alexia_store::Store>) -> Result<Arc<Node>>;
+    pub fn endpoint(&self) -> EndpointId;
+    pub fn role(&self) -> Role;
+    pub fn name(&self) -> &str;
+    /// `http://127.0.0.1:{port}` and the per-launch secret, for link.rs and ops.rs.
+    pub fn loopback(&self) -> (String, String);
+    /// Re-reads `devices` and replaces connect's allowlist and hints with it.
+    pub async fn sync_allowlist(&self) -> Result<()>;
+    /// Revoke in the store and in connect. false if not paired (or already revoked).
+    pub async fn revoke(&self, device: &DeviceId) -> Result<bool>;
+    /// Connect to a paired device now rather than at the first request.
+    pub async fn connect(&self, device: &DeviceId) -> Result<Reach>;
+    pub async fn status(&self) -> Result<serde_json::Value>;   // connect's status, as it says it
+    pub fn events(&self) -> tokio::sync::broadcast::Receiver<MeshEvent>;  // 64 held for a slow subscriber
+    /// Stop following events and close connect. A second call does nothing.
+    pub async fn close(self: Arc<Self>);
+}
+
+// ---- pair.rs (P4-05, HB-18, D-P4-3) ----
+/// `alexia-pair:1?e=<64 hex>&c=<four-words>&a=<addr>,<addr>&n=<percent-encoded name>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PairUri { pub endpoint: EndpointId, pub code: String, pub addresses: Vec<SocketAddr>, pub name: String }
+pub fn pair_uri(p: &PairUri) -> String;
+/// None for anything not exactly what `pair_uri` writes: `e`, `c`, `a`, `n` once each and nothing
+/// else, a 64-hex endpoint, four lowercase words, at most 16 addresses, a 1–128 byte name.
+pub fn parse_pair_uri(s: &str) -> Option<PairUri>;
+/// The sentences a failed pairing says (each a `pub const &str`).
+pub const EXPIRED: &str;  pub const WRONG_CODE: &str;  pub const NOBODY_WAITING: &str;
+pub const PROOF_FAILED: &str;  pub const NOT_A_LIMB: &str;  pub const NOT_A_HUB: &str;
+pub const CANCELLED: &str;  pub const BAD_URI: &str;
+impl Node {
+    /// Hub: POST /v1/pairing/host {"name","payload":Hello,"exclusive":false,"direct":true}.
+    pub async fn pair_offer(&self, hello: &Hello) -> Result<PairOffer>;
+    /// Hub: waits for the offer to settle; on `paired` writes the device (its Hello's role must
+    /// be `limb`) and syncs the allowlist and hints.
+    pub async fn pair_wait(&self, offer: &PairOffer) -> Result<DeviceRow>;
+    /// Hub: cancel an offer. A `paired` that raced the cancel is not honoured, here or by a
+    /// `pair_wait` still running on it.
+    pub async fn pair_cancel(&self, offer: &PairOffer) -> Result<()>;
+    /// Limb: parses the URI and joins directly (`"direct": {"endpointId","addresses"}`); on
+    /// `paired` writes the hub's row (role must be `hub`) and syncs. Err with a sentence above.
+    /// Both sides emit `MeshEvent::Paired` on success; `DeviceRow` is `alexia_store`'s (§2.1).
+    pub async fn pair_join(&self, uri: &str, hello: &Hello) -> Result<DeviceRow>;
+}
+
+// ---- qr.rs (P4-05): no image dependency, SVG and text only ----
+/// Terminal blocks, dark on light for a dark terminal. "" if `data` is too long to encode.
+pub fn qr_text(data: &str) -> String;
+/// Black on white, at least 256 px square. "" if `data` is too long to encode.
+pub fn qr_svg(data: &str) -> String;
+
+// ---- link.rs (P4-06, D-P4-5) ----
+/// One duplex JSON-RPC line stream. Lines in and out, keepalives hidden.
+pub struct Link {
+    pub rx: tokio::sync::mpsc::Receiver<String>,   // each line the other side sent, without `\n`
+    pub tx: tokio::sync::mpsc::Sender<String>,     // a line to send; dropping it closes the link
+    pub closed: CancellationToken,                 // fires on close from either side; cancel to close
+}
+impl Node {
+    /// Hub → limb: POST {bridge}/{endpoint}{LINK_PATH}, streaming body both ways.
+    /// Err(Unreachable) within 15 s if the peer cannot be reached; Err(Refused) on connect's refusals.
+    pub async fn dial(&self, device: &DeviceId) -> Result<Link>;
+    /// Limb: serve the host service on 127.0.0.1 (random port), register it with connect
+    /// (`PUT /v1/host`, operation `link` POST LINK_PATH, with a host secret) and hand each
+    /// accepted link to `on_link`. A request whose `x-alexia-peer` is not a paired *hub* gets 403.
+    pub async fn accept_links(self: &Arc<Self>, on_link: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
+}
+/// The same two ends as OS pipes typed as tokio's `ChildStdin`/`ChildStdout`, for `McpHost`'s
+/// `Dial` (§2.2). Pumps run until either side closes.
+pub fn into_stdio(link: Link) -> std::io::Result<(tokio::process::ChildStdin, tokio::process::ChildStdout)>;
+
+// ---- ops.rs (P4-06): what a limb tells its hub, outside the link ----
+/// `from` is the limb as the hub knows it (from connect); ignored when sending.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HubOp {
+    Kill { from: DeviceId },
+    Presence { from: DeviceId, idle_ms: u64, locked: bool },
+    Face { from: DeviceId, text: String, reply_to: Option<String>, data: Option<String> },
+}
+impl Node {
+    /// Hub: register OP_KILL, OP_PRESENCE, OP_FACE with connect and deliver each to `on_op`.
+    pub async fn serve_ops(self: &Arc<Self>, on_op: impl Fn(HubOp) + Send + Sync + 'static) -> Result<()>;
+    /// Limb: one operation to its hub. Err(Unreachable) if the hub cannot be reached in 5 s.
+    pub async fn send_op(&self, hub: &DeviceId, op: &HubOp) -> Result<()>;
+}
+
+// ---- presence.rs (P4-07, D-P4-7) ----
+pub const WINDOW_MS: u64 = 300_000;                // inside it a device counts as "where the owner is"
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Idle { pub idle_ms: u64, pub locked: bool }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Here { Device(DeviceId), Channel { channel: String, chat: String } }
+pub struct Seen { pub device: DeviceId, pub idle_ms: u64, pub locked: bool, pub at: Ms }  // one device's last report
+pub struct Said { pub channel: String, pub chat: String, pub at: Ms }   // the owner's last message on a channel
+/// The device with the smallest idle within `window_ms`, ties to the earliest in `devices` (the
+/// caller passes the hub first); else the channel the owner last wrote on; else None. A report's
+/// idle grows by its age (`now - at`); a locked device counts as idle `u64::MAX`.
+pub fn here(devices: &[Seen], last_said: Option<&Said>, now: Ms, window_ms: u64) -> Option<Here>;
+/// This device's idle time and lock state (Windows: GetLastInputInfo and LogonUI through
+/// PowerShell; macOS: ioreg). None if it cannot be read, and on other platforms.
+pub async fn idle_now() -> Option<Idle>;
+
+// ---- wol.rs (P4-07, HB-10) ----
+pub fn parse_mac(s: &str) -> Option<[u8; 6]>;      // "aa:bb:cc:dd:ee:ff" or "aa-bb-..", either case
+pub fn magic_packet(mac: [u8; 6]) -> [u8; 102];    // 6 × 0xFF, then the MAC 16 times
+#[doc(hidden)] pub async fn wake_to(addr: SocketAddr, macs: &[[u8; 6]]) -> Result<()>;  // tests
+/// UDP broadcast to 255.255.255.255:9 and :7, three times 100 ms apart.
+pub async fn wake(macs: &[[u8; 6]]) -> Result<()>;
+pub async fn own_macs() -> Vec<String>;            // "aa:bb:cc:dd:ee:ff"; empty if unknown
+```
+
+The link (D-P4-5): one long `POST /alexia/mcp/1` from hub to limb through connect's bridge,
+newline-delimited JSON-RPC both ways (request body up, response body down). Each side writes a
+bare `\n` every `KEEPALIVE_MS` (connect closes a connection idle for 15 s) and drops empty lines
+it reads. A dropped link is the plugin stopping (`DialError::Offline` on the next dial), never a
+crash. Limb → hub messages that are not replies are the three hub operations above.
+
+---
 
 ## 3. The plugin wire
 
@@ -2360,6 +2811,32 @@ usual. Keys are prefixed by the provider (`commitments:12`) so two providers nev
 window, the desktop and a channel's primary chat; never a `Scheduler` turn), and `channel` and
 `session` with `memory.capture`.
 
+(P4, P4-01) **Device capabilities.** `docs/spec/capabilities.md` *P4: devices and the PC* is
+normative for their arguments, results and absent sentences; this is the list. RO = read-only,
+D = destructive, OW = `openWorldHint: true` (what the silent rule and local-only key on).
+
+| Capabilities | First provider |
+|---|---|
+| `clipboard.get` (RO), `clipboard.set`, `clipboard.history` (RO) | P4-16 `device-clipboard` |
+| `file.stat` (RO), `file.read_chunk` (RO), `file.write_chunk` (never overwrites) | P4-17 `file-courier` |
+| `notify.show` | P4-18 `device-notify` |
+| `window.list` (RO), `window.arrange`, `window.layout.save`, `window.layout.apply`, `app.quit` (D) | P4-19 `window-deck` |
+| `file.search` (RO), `folder.tidy` (D when applying) | P4-20 `file-finder` |
+| `document.edit` (D in place) | P4-21 `documents` |
+| `system.get` (RO), `system.set`, `system.care` (D when applying), `power.do` (D) | P4-22 `pc-care` |
+| `shell.run` (D, OW), `software.install` (D, OW), `job.watch` | P4-23 `shell-runner` |
+| `browser.tabs` (RO), `browser.read` (RO), `browser.open` (OW), `browser.click` (OW), `browser.fill` (OW) | P4-24 `browser-pilot` |
+| `screen.draw`, `screen.clear`, `cursor.show` | P4-26 `screen-ink` |
+| `screen.look` (RO), `screen.help` (RO), `screen.text` (RO) | P4-27 `screen-look` |
+| `device.presence` (RO) | P4-09 `alexia-limb` itself, not a plugin |
+
+Every one is a device capability and may be offered by more than one computer. A call may carry
+one extra argument, `device` (a device id, or `"hub"`), which the host strips before the provider
+sees it (§2.2, P4-12). Without it the hub picks (D-P4-9): for the interactive prefixes
+(`computer.*`, `screen.*`, `cursor.*`, `clipboard.*`, `notify.*`, `browser.*`, `window.*`) the
+device where the owner is; else the hub's own plugin; else any online device. A named device that
+is offline or does not offer it is `-32050`, like any other absence.
+
 ---
 
 ## 4. The event bus (`alexia_core::bus`)
@@ -2412,8 +2889,15 @@ pub enum Event {
     Fired { at: Ms, job: JobId },
 
     // ---- limbs (V3-4) ----
+    /// (P4) `peer` is the device id (`alexia_mesh::DeviceId.0`, also its server's plugin id),
+    /// published by the hub from `MeshEvent::Online` / `Offline` (P4-37, planned).
     PeerOnline { at: Ms, peer: String },
     PeerOffline { at: Ms, peer: String },
+    /// (P4, planned: P4-39, D-P4-10) The kill switch: every run stopped, the scheduler paused,
+    /// every plugin on every device held, kv `_core`/`killed` set. Only `/resume` from an owner
+    /// face undoes it, publishing `Resumed`.
+    Killed { at: Ms },
+    Resumed { at: Ms },
 
     // ---- hub ----
     ShuttingDown,
@@ -2590,6 +3074,7 @@ plan confirms its own):
 | 2 | V3-1 | `channel_chats (channel, chat, session_id, is_primary)`, `spans (turn, at, origin, lane, name, start, ms)` for SP-09 (V3-1: below) |
 | 3 | V3-2 | `audit`, `live_runs`, `approvals`, `jobs`, `job_runs` (V3-2: below) |
 | 4 | V3-3 | `notices`, `mutes` (P3: below). ~~`sqlite-vec` virtual table for embeddings; life graph tables~~: struck by D-P3-3, §8.10 |
+| 5 | V3-4 | `devices`, `fallback_sync`, `guests` (P4-03: below) |
 
 (V3-1) Migration 2. `primary` is spelled `is_primary` (`PRIMARY` is an SQL keyword); `spans`
 gains `turn`, which groups the stages of one message.
@@ -2664,6 +3149,27 @@ CREATE INDEX notices_at ON notices (updated_at);
 CREATE TABLE mutes (id INTEGER PRIMARY KEY, source TEXT NOT NULL, topic TEXT, until INTEGER,
   created_at INTEGER NOT NULL);
 PRAGMA user_version = 4;
+```
+
+(P4, P4-03) Migration 5: paired devices (HB-02), the Mac's fallback turns synced once (HB-11),
+guests (TR-11). A guest's one-time code is stored only as its sha256, and only until it is used.
+The API is §2.1's.
+
+```sql
+CREATE TABLE devices (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL CHECK (role IN ('hub','limb')), platform TEXT NOT NULL,
+  hello TEXT NOT NULL,            -- the Hello JSON as received
+  hints TEXT NOT NULL DEFAULT '{}', -- connect's hints JSON
+  paired_at INTEGER NOT NULL, last_seen INTEGER, revoked_at INTEGER);
+CREATE TABLE fallback_sync (
+  device TEXT NOT NULL, remote_id INTEGER NOT NULL, local_id INTEGER NOT NULL,
+  at INTEGER NOT NULL, PRIMARY KEY (device, remote_id));
+CREATE TABLE guests (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, channel TEXT NOT NULL, chat TEXT,
+  code_hash TEXT,                  -- sha256 of the one-time code until used, then NULL
+  added_at INTEGER NOT NULL, removed_at INTEGER, UNIQUE (channel, chat));
+PRAGMA user_version = 5;
 ```
 
 ---
@@ -2775,6 +3281,8 @@ applies to v3.)
 6. **Integer ids and the Mac fallback (D211).** Session and message ids stay v2's integers so the
    import copies them as-is. When the Mac answers while the hub is off (V3-4), its new rows need
    remapping on sync. That is V3-4's problem, and nothing earlier relies on ids being global.
+   (P4) Solved by appending, not merging: the hub pulls the fallback's turns and appends each to
+   the same session once, recording (device, remote id) → local id in `fallback_sync` (§5.3).
 7. **Keychain compatibility.** v2 on Windows wrote credentials through `cross-keychain`. Whether
    `keyring` 4 reads those same entries is unverified. The V3-0 store task checks it on a Windows
    machine with one dummy secret and records the result in its report.
@@ -2796,3 +3304,18 @@ applies to v3.)
     runs a tool without asking only if it reads, or if the owner put that tool on kv
     `_core`/`silent`; an `openWorldHint: true` tool always asks, in every mode. The list is data
     the owner writes (`alexia-hub silent allow`, `/silent`); no code writes a default.
+12. **(P4, D-P4-2) No relay, no mailbox, no paid or third-party service** (D212, connect's own
+    rule). Pairing is connect's direct pairing (four-word code, SPAKE2 over iroh). Devices reach
+    each other on the home network, or anywhere over Tailscale if the owner installs it (free; the
+    hub tells connect its Tailscale address). Away from home without Tailscale the Mac is cut
+    off and falls back (item 13). The hub dials the limb, never the reverse, so a limb behind a
+    network that refuses incoming connections is reached only through Tailscale.
+13. **(P4, D-P4-6) The Mac fallback's scope.** The fallback brain lives in `alexia-limb` (so the
+    limb may depend on `alexia-core` and `alexia-gateway`, §1.1). It starts when the hub has been
+    unreachable for 2 minutes after a wake packet had 90 seconds to work (P4-36 fixes the timers,
+    §2.7: wake after 30 s lost, fallback 120 s after the wake), and does only Telegram
+    chat through the agent loop, with free cloud providers, the Mac's own plugins and the last 50
+    messages of each owner chat the hub pushed down. No scheduler, no proactive notices, no memory
+    capture, nothing that needs an approval ("I'll do that when the PC is back."). Telegram is
+    the lock: a `409 Conflict` means the hub polls again, and the fallback stops at once. On
+    return the hub appends the fallback's turns to the same sessions, once each (item 6).
