@@ -2408,6 +2408,7 @@ pub use alexia_store::Ms;
 pub mod control;   // connect's loopback API client; everything in it is pub(crate)
 pub mod link; pub mod node; pub mod ops; pub mod pair; pub mod presence; pub mod qr; pub mod wol;
 pub mod phone;     // (P5, P5-02) the phone link's lines, below
+pub mod voice;     // (P6, P6-03) the voice link's lines, below
 
 // ---- types.rs (P4-02), re-exported at the crate root ----
 /// A paired device's id: lowercase `a-z0-9-`, 1..=32 chars, made from its name at pairing
@@ -2447,6 +2448,8 @@ pub const OP_PRESENCE: &str = "/alexia/presence/1"; // hub operation, POST {"idl
 pub const OP_FACE: &str = "/alexia/face/1";         // hub operation, POST {"text","replyTo"?,"data"?}
 /// (P5, P5-02) Phone operation on the hub, POST, duplex ndjson (D-P5-2).
 pub const PHONE_PATH: &str = "/alexia/phone/1";
+/// (P6, P6-03, D-P6-4) Device → hub, POST, duplex ndjson: the device's mic up, the hub's speech down.
+pub const VOICE_PATH: &str = "/alexia/voice/1";
 /// (P5) `Hello.platform` of an iPhone. A limb with this platform is a phone: it dials, it is never dialled.
 pub const PLATFORM_IOS: &str = "ios";
 pub const KEEPALIVE_MS: u64 = 5_000;
@@ -2552,6 +2555,13 @@ impl Node {
     /// `on_phone`. 403 `{"error":"not a phone"}` unless the peer's row is role "limb" and
     /// platform PLATFORM_IOS.
     pub async fn accept_phones(self: &Arc<Self>, on_phone: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
+    /// (P6, P6-03) Device → hub: POST {bridge}/{hub endpoint}{VOICE_PATH}, streaming both ways. Same
+    /// errors as `dial_hub`: NotPaired, Unreachable within 15 s, Refused on connect's codes.
+    pub async fn dial_voice(&self, hub: &DeviceId) -> Result<Link>;
+    /// (P6, P6-03) Hub: register the operation named `speech` (POST VOICE_PATH) and hand each
+    /// accepted link to `on_voice`. 403 `{"error":"not a device"}` unless the peer is a paired,
+    /// non-revoked limb (any platform, the iPhone included).
+    pub async fn accept_voice(self: &Arc<Self>, on_voice: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
 }
 /// The same two ends as OS pipes typed as tokio's `ChildStdin`/`ChildStdout`, for `McpHost`'s
 /// `Dial` (§2.2). Pumps run until either side closes.
@@ -2678,12 +2688,47 @@ pub fn encode<T: Serialize>(line: &T) -> String;
 pub fn parse_up(line: &str) -> Option<PhoneUp>;
 /// A hub's line, or `None` for anything malformed.
 pub fn parse_down(line: &str) -> Option<PhoneDown>;
+
+// ---- voice.rs (P6, P6-03, D-P6-4): what a device and its hub say on VOICE_PATH ----
+// One JSON object per line, tagged by "t", camelCase, like phone.rs. The mesh carries strings:
+// `pcm` is only checked to be base64 within the limit; alexia-mesh does not depend on alexia-voice.
+/// Raw PCM bytes in one `audio`/`play` line (base64 is 4/3 of it): 1 s of 48 kHz 16-bit mono.
+pub const VOICE_PCM_MAX: usize = 96_000;
+// (private) const ID_MAX: usize = 64;   // a `played`/`play`/`stop` id is [A-Za-z0-9-]{1,64}
+/// Device → hub.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum VoiceUp {
+    Hello { mic: bool, speaker: bool, app_version: String },   // the first line: what it can do
+    Audio { pcm: String },                         // 16 kHz mono i16 LE, base64, ~100 ms
+    Played { id: String },                         // that `play` finished (or was stopped) here
+    Call { on: bool },                             // the phone's Call screen opened or closed (D-P6-15)
+}
+/// Hub → device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum VoiceDown {
+    /// Her speech for utterance `id`, `rate` Hz mono i16 LE base64, at `volume` 0.0..=1.0.
+    Play { id: String, pcm: String, rate: u32, volume: f32 },
+    Stop { #[serde(default, skip_serializing_if = "Option::is_none")] id: Option<String> },   // none = all
+    State { listening: bool, speaking: bool },     // for the device's indicator
+}
+pub fn encode<T: Serialize>(line: &T) -> String;   // one line, without its `\n`
+/// None: malformed, a `pcm` not base64 or over VOICE_PCM_MAX bytes, a bad id.
+pub fn parse_up(line: &str) -> Option<VoiceUp>;
+pub fn parse_down(line: &str) -> Option<VoiceDown>;   // the same checks
 ```
 
 (P5, D-P5-2) The phone link is the same duplex ndjson stream as the limb link, the other way
 round: the phone `dial_hub`s `PHONE_PATH` and the hub `accept_phones`. Its lines are
 `alexia_mesh::phone`'s, never JSON-RPC, and the hub never adds a phone as an MCP server.
 `alexia-mesh` uses the workspace's `base64` for `parse_up`'s byte limit.
+
+(P6, P6-03, D-P6-4) The voice link is a third duplex ndjson stream, device → hub, for every
+limb with a microphone or a speaker: the Mac (`alexia-limb`, §2.7) and the iPhone (§2.10) both
+`dial_voice`, and the hub `accept_voice`s and hands each link to `Listen::attach` (§2.6). Its
+lines are `alexia_mesh::voice`'s, never JSON-RPC. connect registers it under the operation name
+`speech` (the quoted word `"voice"` is a v2 plugin id, which check 1 bans in core source).
 
 ### 2.10 `alexia-phone` (lib + staticlib, P5)
 
