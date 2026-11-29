@@ -75,7 +75,7 @@ export function createFinder({ storage }) {
         if (score > 0) items.push({ score, id: row.id, takenAt: row.takenAt, labels, ...(row.text !== '' && { text: row.text }), url: urlOf(row.id) })
       }
       items.sort((a, b) => b.score - a.score || b.takenAt - a.takenAt)
-      return { items: items.slice(0, max).map(({ score: _score, ...rest }) => rest) }
+      return { items: items.slice(0, max).map(({ id, takenAt, labels, text, url }) => ({ id, takenAt, labels, ...(text !== undefined && { text }), url })) }
     },
   }
 }
