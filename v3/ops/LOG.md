@@ -1010,3 +1010,4 @@
 - 2026-11-29 16:20 P6-08 merged (CEO JS check: lint, vitest 48/48, invariants 0). sherpa-onnx and keyword model names unverified until P6-22 on the real PC.
 - 2026-11-29 16:40 P6-05 done (fast mode, not compiled); queued for CEO build.
 - 2026-11-29 17:00 P6-04 done (fast mode, not compiled; 2 hardware tests #[ignore] per spec, owner runs them in P6-22). LATER: drop-oldest queue lets a slow consumer lag 2 s, not 1 s; per-chunk resampling at 44.1 kHz loses fractional samples. Dispatched P6-06 (opus) ctx_28c71aa4ca9b.
+- 2026-11-29 12:45 CLOCK NOTE: the real clock reads 12:45; CEO #31 LOG lines from 12:40 to 17:00 carried estimated times that ran ahead; their order is right. P6-06 done (fast mode, not compiled; in-call choices listed in its report). CEO P6-03 build is queued behind G-05's cargo lock.
