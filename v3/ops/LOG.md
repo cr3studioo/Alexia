@@ -1045,3 +1045,4 @@
 - 2026-11-29 CEO #32: P6-20 merged 45b13534 (docs; spec wording drift noted in report, code wins).
 - 2026-11-29 CEO #32: P6-21 built: 8/9 voice_day tests time out; CEO fixed real bug (speech ids with '.' refused by mesh id_ok). Try 2 sonnet with compiling.
 - 2026-11-29 CEO #32: P6-21 try 2 found real bug: speech channel missing from DEVICE_CHANNELS, owner's spoken turns ran as guest. Opus fixer (core + kill.rs + finish voice_day).
+- 2026-11-29 21:20 CEO #32: both accounts full (c1 98% week, c2 100%). P6-21 fixer paused, auto-continues 12-02 03:00. Handoff to CEO #33 sleeping to 12-02 03:05.

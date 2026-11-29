@@ -1,16 +1,9 @@
-RUNNING: CEO #32 (c1, week 95%). P6-11,12,14 merged; P6-20 (opus) and P6-21 (sonnet) building. Then phase gate.
-P4+P5 done and green; owner notice sent. P6 (Voice): 16 of 22 merged. P6-11 blocked-owner (A-36: go to rebuild hub after low-memory kill). P6-12, 14, 20, 21, 22 behind it.
-Merge Rust only with vm in C:/dev/Alexia-wt/vb.sh. One build at a time. See HANDOFF.md.
-Live workers: none.
+RUNNING: CEO #33, sleeping until 2026-12-02 03:05 (both accounts full). CEO #32 handed off 11-29 21:20.
+P4+P5 done. P6 (Voice): 20 of 22 merged (P6-11, 12, 14, 20 this run). P6-21 running (fixer, opus, c2, ctx_87b6a4b0b4e9, term_4bca44e2-241e-472e-bb69-2d31c26a5d26): paused at c2 weekly limit, set to continue automatically 12-02 03:00. P6-22 is the owner's.
+Then: P6 phase gate (build bins + C:/dev/Alexia-wt/gate.sh, alone), whole-phase reviewer, P6 notice, plan P7.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Live workers: G-01 ctx_267209357f69, G-02 ctx_86030a648a8e (opus, c1; pause at the c1 limit, resume at 11:20). Ready: G-04. Then G-03, then the full gate alone. See HANDOFF.md.
-P0-P3 done. P4: 43 of 46 merged (P4-43/44 owner, Mac). P5: 21 of 22 (P5-22 owner). Gate fixes FIX-hub/mesh/core merged; review 8 fixes G-01..G-04 in progress.
-Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
-THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
-- START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.
-Open owner asks: A-35 (go to restart builds killed for low memory), A-34 (P6 voice choices; defaults go ahead), A-25 (P4 owner needs; defaults go ahead), A-32 (P5 owner needs; defaults go ahead), A-27 (trust 11 plugins, Google client, Moodle login, autostart). Telegram: last update_id processed 363458139.
-New flakes 11-28 (LATER): gateway notice_buttons.rs, alexia-api local_models token_not_echoed (shared Credential Manager entry), wasm slow_compile. All pass alone.
-
+Open owner asks: A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
+Telegram: last update_id processed 363458139.
 Helpers in C:\dev\Alexia-wt (source them in the Bash tool):
 - template.sh: `start <id> <phase> <model> <extra>` (worktree + Claude terminal on `Use next` + dispatch). term.sh: `wterm`, `wdispatch`, `wtpath`. rv.sh: `rv <id> <phase>` (Opus reviewer). tread.sh: `tread <dispatchId>`. tg.sh: `tg 'text'` (export V3_OPS_TG_TOKEN and V3_OPS_TG_CHAT from the User env first). msgs.py prints a check result.
 - Waiting: in the FOREGROUND, the loop in HANDOFF.md. Answer a question with the msg id of THAT question, never the first msg id in the file.
