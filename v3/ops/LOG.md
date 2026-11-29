@@ -922,3 +922,6 @@
 - 2026-11-29 01:40 LATER (P4-35 concerns): Prefer (alexia-mcp) and Follow (alexia-gateway) not re-exported; D-P4-6 fallback timers worded differently from P4-36 spec.
 - 2026-11-29 01:45 P4-14 merged untested (A-30). LATER: compute/run not forwarded by the limb (Upcalls has no method for it). P4-36 ready.
 - 2026-11-29 01:47 P4-36 dispatched (sonnet, c1, fast) ctx_69b0ca239dd9.
+- 2026-11-29 01:52 P5 planner done: 22 tasks. Plan P5 merged; rows added (P5-01..04 ready). Owner needs -> A-32 (defaults go ahead).
+- 2026-11-29 01:53 P5-02 (opus, ctx_83f48062c9f9) and P5-01 (sonnet under A-31: one doc file, ctx_8786cc292ce6) dispatched, c1, fast.
+- 2026-11-29 01:54 NOTE for P5-10: its spec adds an ios job in .github/workflows/; the builder prompt forbids workflow edits. Dispatch it with an explicit approval line for that one file (no Alexia Dev references, hard rule 3) and check the diff before merge.

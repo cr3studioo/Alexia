@@ -2,12 +2,12 @@
 
 RUNNING: CEO #28 (c1), resumed 2026-11-29 01:30 at the owner's request. Rules in force: A-30 fast mode, A-31 Sonnet by default.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Live workers: P4-36 ctx_69b0ca239dd9, P4-37 ctx_770c2ddf03c2, P5 planner ctx_58c36ce000b7 (worktree C:/dev/Alexia-wt/plan-P5, branch cr3studioo/v3-plan-P5: merge it, then add P5 rows to BOARD).
+Live workers: P4-36 ctx_69b0ca239dd9, P4-37 ctx_770c2ddf03c2, P5-02 ctx_83f48062c9f9, P5-01 ctx_8786cc292ce6 (A-26: 4 max). P5 planned 11-29 (22 tasks); P5-03, P5-04 ready next.
 P0-P3 done (P3 45/45 merged 11-28). P4: 39 of 46 merged (P4-35, P4-14 on 11-29). Running: P4-36, P4-37. Next: P4-38/39/40 (after P4-37). Owner tasks P4-43/44 wait for the Mac.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 - START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.
-Open owner asks: A-25 (P4 owner needs; defaults go ahead), A-27 (trust 11 plugins, Google client, Moodle login, autostart). Telegram: last update_id processed 363458139.
+Open owner asks: A-25 (P4 owner needs; defaults go ahead), A-32 (P5 owner needs; defaults go ahead), A-27 (trust 11 plugins, Google client, Moodle login, autostart). Telegram: last update_id processed 363458139.
 New flakes 11-28 (LATER): gateway notice_buttons.rs, alexia-api local_models token_not_echoed (shared Credential Manager entry), wasm slow_compile. All pass alone.
 
 Helpers in C:\dev\Alexia-wt (source them in the Bash tool):

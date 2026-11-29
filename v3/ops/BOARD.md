@@ -254,8 +254,8 @@
 | P3-42 | Missing openWorldHint counts as open world | P3 | opus | P4-30, P4-31 | alexia-core/{src/permissions.rs, tests/open_world_default.rs} | merged | 1 | cr3studioo/v3-P3-42 | CEO fix: 3 builtins openWorldHint false |
 | P3-43 | Plugin notice keys prefixed by provider; done() to owner only | P3 | opus | P3-39, P3-41 | alexia-scheduler/{src/notices.rs, src/lib.rs, tests/notice_keys.rs}, alexia-hub/src/proactive.rs | merged | 1 | cr3studioo/v3-P3-43 | approve |
 | P3-33-ops | Apply A-21 settings to the real hub data | P3 | sonnet | P3-33 | owner data folder, v3/ops/reports/P3-33-ops.md | merged | 1 | cr3studioo/v3-P3-33-ops | settings applied, backup on D: |
-| P5-01 | Capabilities for P5 | P5 | opus | none | docs/spec/capabilities.md | ready | 0 |  |  |
-| P5-02 | Mesh: the phone link and its wire | P5 | opus | none | alexia-mesh/{src/types.rs, src/lib.rs, src/phone.rs (new), src/link.rs, tests/phone.rs} | ready | 0 |  |  |
+| P5-01 | Capabilities for P5 | P5 | sonnet | none | docs/spec/capabilities.md | running | 0 | cr3studioo/v3-P5-01 | ctx_8786cc292ce6 fast |
+| P5-02 | Mesh: the phone link and its wire | P5 | opus | none | alexia-mesh/{src/types.rs, src/lib.rs, src/phone.rs (new), src/link.rs, tests/phone.rs} | running | 0 | cr3studioo/v3-P5-02 | ctx_83f48062c9f9 fast |
 | P5-03 | Gateway: one conversation on every channel | P5 | opus | none | alexia-gateway/{src/gateway.rs, src/lib.rs, tests/one_conversation.rs}, alexia-api/src/... | ready | 0 |  |  |
 | P5-04 | Telegram: rich replies | P5 | opus | none | alexia-gateway/{src/channels/telegram/html.rs (new), src/channels/telegram/api.rs, src/... | ready | 0 |  |  |
 | P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | todo | 0 |  |  |

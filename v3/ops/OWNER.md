@@ -221,3 +221,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 ## A-31 · 2026-11-28 23:00 · answered (standing rule: sonnet for more)
 **What I need:** (owner, in the CEO chat, after asking why the build takes so long) "sonnet for more tasks"
 **Answer:** Builders default to Sonnet, whatever the spec's Model line says. Opus only for: INTERFACES.md / shared types tasks, and security-critical work (kill switch, pairing, trust, secrets, guest/permission rules). Fixers and the final reviewers stay Opus. Remaining P4: P4-36 and P4-40 -> sonnet; P4-39 (kill switch, guest commands) stays opus. P5: CEO picks per this rule at dispatch.
+
+## A-32 · 2026-11-29 01:55 · open
+**What I need:** Eight short answers about the iPhone app (P5), listed in `v3/specs/P5/PHASE.md` under "Owner needs": iOS version, SideStore set up, Xcode on the Mac, Tailscale on the phone, permissions, how long to keep location history (proposed 365 days), silent local location/photo indexing, and one conversation everywhere by default.
+**Why:** Nothing waits on them until P5-22 (you installing the app), so the defaults go ahead.
+**How:** Write under Answer, or reply on Telegram starting with A-32. "defaults OK" is a full answer.
+**Until then:** All P5 building goes ahead with the proposed defaults; only P5-22 needs you.
+**Answer:**
