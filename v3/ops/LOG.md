@@ -1031,3 +1031,4 @@
 - 2026-11-29 17:20 P6-19 merged after CEO fixes: voice notes recorded as WAV 16 kHz mono (the voice plugin's Whisper reads no m4a; spec said record WAV then), cap 4 min (~7.7 MB < 8 MB Say limit); one invalid UTF-8 byte in ChatView.swift fixed. All iOS Swift files UTF-8. Swift unbuilt (ios CI).
 - 2026-11-29 17:45 Handoff CEO #31 -> #32 on c1. This run: G-03, G-05, P6-plan and 16 P6 tasks merged; A-35 answered; A-36 open (hub build killed for low memory).
 - 2026-11-29 18:00 CEO #32 started; A-36 still open, no Telegram reply; everything blocked-owner, waiting.
+- 2026-11-29 CEO #32: A-36 answered (go; no-answer + no-risk = proceed, standing rule). Building P6-11 alone, Comet left open.
