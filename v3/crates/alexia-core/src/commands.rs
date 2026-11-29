@@ -1266,7 +1266,7 @@ pub fn guest_add(store: &Store, name: &str, now: Ms) -> Result<String, String> {
     }
     let code = guest_code();
     store
-        .guest_add(name, GUEST_CHANNEL, &sha256_hex(&code), now)
+        .guest_add(name, GUEST_CHANNEL, &guest_code_hash(&code), now)
         .map_err(|e| format!("The guest could not be saved ({e})."))?;
     // ponytail: the bot's @username is not stored anywhere yet, so the bot is not named.
     Ok(format!(
@@ -1310,8 +1310,8 @@ pub fn guest_remove(store: &Store, id: &str, now: Ms) -> Result<String, String> 
     }
 }
 
-/// As Telegram's guest check hashes what it is sent.
-fn sha256_hex(s: &str) -> String {
+/// A guest code as the store keeps it: its sha256 in lowercase hex, as Telegram checks it.
+pub fn guest_code_hash(s: &str) -> String {
     Sha256::digest(s.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -1917,12 +1917,12 @@ mod tests {
         assert!(list.contains("Sam") && !list.contains(&code), "{list}");
         let store = w.agent.store();
         let got = store
-            .guest_claim("telegram", &sha256_hex(&code), "77")
+            .guest_claim("telegram", &guest_code_hash(&code), "77")
             .unwrap()
             .expect("the code claims the guest");
         assert_eq!(got.name, "Sam");
         assert!(store
-            .guest_claim("telegram", &sha256_hex(&code), "78")
+            .guest_claim("telegram", &guest_code_hash(&code), "78")
             .unwrap()
             .is_none());
         assert_eq!(
