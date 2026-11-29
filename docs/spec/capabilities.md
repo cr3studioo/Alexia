@@ -552,6 +552,61 @@ every limb serves next to its plugins' tools.
 - Annotations: `readOnlyHint: true`, `openWorldHint: false`.
 - Absent (a device that is not a limb, or offline): the hub treats it as not present; nothing is said.
 
+### P5: the phone
+
+Added for v3's phase P5 (`v3/specs/P5/PHASE.md`). **These names are final.** The hub calls
+`location.record` and `photos.index` itself with batches the owner's iPhone sends (P5-08,
+D-P5-5); a model has no reason to call them (see *Hidden from the model* below). Field names
+are camelCase.
+
+| Name | Contract | First provided by |
+|---|---|---|
+| `location.record` | a batch of points the phone recorded in; how many were new out | P5-05 (`plugins/place-log`) |
+| `location.history` | a time range in; where the owner was out (visits and points). Read-only | P5-05 |
+| `photos.index` | a batch of photo rows made on the phone in; how many were new out | P5-05 (`plugins/photo-finder`) |
+| `photos.search` | words and an optional date range in; matching photos out. Read-only | P5-05 |
+
+#### The shapes
+
+**`location.record`** — place-log.
+- In: `{ items: [{ at: number, lat: number, lon: number, accuracy: number, kind: "point" | "arrive" | "leave", device?: string }] }`,
+  at most 500 items. `at` Unix ms; `accuracy` metres; `arrive`/`leave` are iOS visits.
+- Out: `structuredContent: { added: integer, skipped: integer }`. A point with the same `at` and
+  `kind` as one already kept is skipped (the phone resends after a lost link).
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- Absent: the hub drops the batch and logs one line (no sentence: no person asked).
+
+**`location.history`** — place-log.
+- In: `{ from: number, to: number, limit?: integer 1..500 (default 100) }`, Unix ms, `to - from`
+  at most 31 days.
+- Out: `structuredContent: { visits: [{ from: number, to?: number, lat: number, lon: number }], points: [{ at, lat, lon, accuracy }] }`,
+  oldest first. `text`: one line per visit, "12:05–13:40 near 50.087, 14.421". No reverse
+  geocoding (it would leave the devices); the model may pass coordinates to a maps capability.
+- Annotations: `readOnlyHint: true`, `openWorldHint: false`.
+- Absent: "I don't keep a location history."
+
+**`photos.index`** — photo-finder.
+- In: `{ items: [{ id: string, takenAt: number, labels: [string], text?: string, lat?: number, lon?: number, kind: "photo" | "screenshot" | "video" }] }`,
+  at most 200 items. `id` is the phone's `PHAsset.localIdentifier`; `labels` at most 10, each at
+  most 40 chars; `text` at most 500 chars; `lat`/`lon` rounded to 3 decimals by the phone.
+- Out: `structuredContent: { added: integer, updated: integer }`. Same `id` = an update.
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- Absent: the hub drops the batch and logs one line.
+
+**`photos.search`** — photo-finder.
+- In: `{ query: string, from?: number, to?: number, limit?: integer 1..20 (default 8) }`.
+- Out: `structuredContent: { items: [{ id: string, takenAt: number, labels: [string], text?: string, url: string }] }`,
+  best first; `url` is `alexia://photo/<id percent-encoded>`. `text`: one line per photo with its
+  date, labels and the `url` as a Markdown link `[photo](alexia://photo/…)`, so a phone reply shows
+  the picture (CH-18).
+- Annotations: `readOnlyHint: true`, `openWorldHint: false`.
+- Absent: "I haven't indexed your photos."
+
+**Hidden from the model.** `location.record` and `photos.index` are fed by the hub, not chosen by
+a model: their tools declare `annotations.readOnlyHint: false` and the plugin marks them
+`_meta: { "alexia/provides": [...], "alexia/hub-only": true }`. A host that does not know
+`alexia/hub-only` still works: the model would merely see two tools it has no reason to call.
+
 ---
 
 ## Adding a name
