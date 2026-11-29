@@ -91,7 +91,13 @@ async fn hub_and_device(platform: &str) -> (Arc<Node>, Arc<Node>) {
     let device_hints = loopback_hints(&device).await;
     let hub_hints = loopback_hints(&hub).await;
     hub_store
-        .device_put(&row("d", &device.endpoint().0, "limb", platform, device_hints))
+        .device_put(&row(
+            "d",
+            &device.endpoint().0,
+            "limb",
+            platform,
+            device_hints,
+        ))
         .unwrap();
     device_store
         .device_put(&row("h", &hub.endpoint().0, "hub", "test", hub_hints))
@@ -142,7 +148,11 @@ async fn dial(device: &Node, accepted: &mut Accepted) -> (Link, Link) {
         .await
         .expect("the hub gets the device in time")
         .expect("a link");
-    assert_eq!(from, DeviceId("d".into()), "the hub names the device by its row");
+    assert_eq!(
+        from,
+        DeviceId("d".into()),
+        "the hub names the device by its row"
+    );
     (d, hub_end)
 }
 
@@ -162,9 +172,18 @@ fn hello() -> VoiceUp {
 #[test]
 fn lines_match_the_wire() {
     let ups = [
-        (hello(), r#"{"t":"hello","mic":true,"speaker":false,"appVersion":"1.2"}"#),
-        (VoiceUp::Audio { pcm: "AAAA".into() }, r#"{"t":"audio","pcm":"AAAA"}"#),
-        (VoiceUp::Played { id: "u-1".into() }, r#"{"t":"played","id":"u-1"}"#),
+        (
+            hello(),
+            r#"{"t":"hello","mic":true,"speaker":false,"appVersion":"1.2"}"#,
+        ),
+        (
+            VoiceUp::Audio { pcm: "AAAA".into() },
+            r#"{"t":"audio","pcm":"AAAA"}"#,
+        ),
+        (
+            VoiceUp::Played { id: "u-1".into() },
+            r#"{"t":"played","id":"u-1"}"#,
+        ),
         (VoiceUp::Call { on: true }, r#"{"t":"call","on":true}"#),
     ];
     for (up, wire) in ups {
@@ -365,5 +384,8 @@ async fn phone_link_unchanged() {
     let (d, mut hub_end) = dial(&mac, &mut voices).await;
     d.tx.send(encode(&hello())).await.unwrap();
     assert_eq!(parse_up(&recv(&mut hub_end).await), Some(hello()));
-    assert!(phones.try_recv().is_err(), "a voice line is not a phone line");
+    assert!(
+        phones.try_recv().is_err(),
+        "a voice line is not a phone line"
+    );
 }
