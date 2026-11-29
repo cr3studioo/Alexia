@@ -297,13 +297,13 @@
 | P6-11 | Hub: the engine session and the PC's own mic | P6 | opus | P6-02, P6-03, P6-04 | alexia-hub/{src/listen.rs (new), src/main.rs, Cargo.toml}, v3/Cargo.lock | merged | 1 | cr3studioo/v3-P6-11 | merged ba3751df |
 | P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | merged | 4 | cr3studioo/v3-P6-12 | merged 1b1ad197 after fixer x2 |
 | P6-13 | Window: live captions stream and page | P6 | sonnet |  | alexia-api/{src/captions.rs (new), src/lib.rs, tests/captions.rs} | merged | 0 | cr3studioo/v3-P6-13 | vm gate (lib + captions tests) |
-| P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | running | 1 | cr3studioo/v3-P6-14 | fast sonnet |
+| P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | merged | 1 | cr3studioo/v3-P6-14 | merged 5cc25343; notices off in calls |
 | P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | merged | 0 | cr3studioo/v3-P6-15 | vm gate; CLI renamed speech |
 | P6-16 | Gateway: voice notes to text | P6 | sonnet |  | alexia-gateway/{src/voice.rs, src/gateway.rs, tests/voice_notes.rs} | merged | 1 | cr3studioo/v3-P6-16 | fix round; vm gate |
 | P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | merged | 0 | cr3studioo/v3-P6-17 | vm gate; events renamed speech |
 | P6-18 | iOS: call her like a phone | P6 | sonnet | P6-17 | apps/ios/Alexia/{Voice/CallView.swift, Voice/CallAudio.swift, Intents/CallAlexiaIntent.swi | merged | 0 | cr3studioo/v3-P6-18 | paths ok; Swift unbuilt (ios CI) |
 | P6-19 | iOS: voice notes from the phone | P6 | sonnet | P6-18 | apps/ios/Alexia/{Voice/Recorder.swift, Views/ChatView.swift}, apps/ios/AlexiaKit/{Sources/ | merged | 0 | cr3studioo/v3-P6-19 | CEO: WAV not m4a; UTF-8 fix |
-| P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | todo | 0 |  |  |
-| P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | todo | 0 |  |  |
+| P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | running | 1 | cr3studioo/v3-P6-20 | ctx_d2462f1a3a7a opus c1 |
+| P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | running | 1 | cr3studioo/v3-P6-21 | ctx_cb7405308673 sonnet c1 |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
 | G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | merged | 1 | cr3studioo/v3-G-05 | test only: held job fires once after resume |

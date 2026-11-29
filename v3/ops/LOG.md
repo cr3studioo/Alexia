@@ -1040,3 +1040,5 @@
 - 2026-11-29 CEO #32: P6-12 merged 1b1ad197 (102 hub tests).
 - LATER: P6-12 speaking flag can blink off between sentences of a reply still drafting; steered answer said whole at send.
 - 2026-11-29 CEO #32: P6-14 dispatched sonnet c1 ctx_b662d4d6c075.
+- 2026-11-29 CEO #32: P6-14 merged 5cc25343. CEO fixes: notices not spoken while in_call (spec: nothing unprompted into cable), clippy type alias, test word hello -> good morning (plugin id).
+- 2026-11-29 CEO #32: P6-20 opus ctx_d2462f1a3a7a, P6-21 sonnet ctx_cb7405308673 dispatched.
