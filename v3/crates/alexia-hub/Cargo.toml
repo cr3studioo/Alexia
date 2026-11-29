@@ -18,6 +18,8 @@ alexia-scheduler = { path = "../alexia-scheduler" }
 alexia-api = { path = "../alexia-api" }
 # The owner's devices: the mesh node, their links, presence and pairing (P4-37).
 alexia-mesh = { path = "../alexia-mesh" }
+# (P6-11) the speech engine's session, the PC's mic and speaker.
+alexia-voice = { path = "../alexia-voice" }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
