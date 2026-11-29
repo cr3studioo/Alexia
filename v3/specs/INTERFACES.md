@@ -3144,6 +3144,7 @@ passed through untouched in both directions, so a newer plugin loses nothing on 
 | `alexia/final`, `alexia/timing`, `alexia/card` | `CallToolResult._meta` | V3-2 (agent loop) |
 | `alexia/undo` `{tool, arguments, summary}` | `CallToolResult._meta` | **read** (V3-2, P2-18, P2-28): how to reverse this call; kept on the audit row for `/undo`. v3-only: v2 ignores it, and `docs/spec/` does not change this phase |
 | `alexia/preview`, `alexia/stages`, `alexia/plan`, `alexia/controls`, `alexia/research` | progress plugin → core | passed to the trace / dashboard; V3-2 |
+| `alexia/hub-only` `true` | `Tool._meta` | (P5) informational: the hub feeds this tool itself (`location.record`, `photos.index`, §3.7); v3 does not read it, and the tool's `readOnlyHint: false` is what a model sees |
 
 ### 3.6 (P3) Capabilities the proactivity engine and the daily plugins use
 
@@ -3196,6 +3197,25 @@ sees it (§2.2, P4-12). Without it the hub picks (D-P4-9): for the interactive p
 (`computer.*`, `screen.*`, `cursor.*`, `clipboard.*`, `notify.*`, `browser.*`, `window.*`) the
 device where the owner is; else the hub's own plugin; else any online device. A named device that
 is offline or does not offer it is `-32050`, like any other absence.
+
+### 3.7 (P5) Capabilities the phone feeds
+
+(P5, P5-01, D-P5-5) `docs/spec/capabilities.md` *P5: the phone* is normative. Unlike §3.6's
+snake_case arguments, **these arguments are camelCase** (`takenAt`), like their results. The hub
+calls `location.record` and `photos.index` itself with the batches a phone's `Sense` lines carry
+(P5-08); they are marked `"alexia/hub-only": true` (§3.5). An absent provider for those two means
+the batch is dropped with one log line. The others are ordinary read-only tools for the model.
+Times are Unix ms.
+
+| Capability | Arguments | `structuredContent` | Notes |
+|---|---|---|---|
+| `location.record` | `{items: [{at, lat, lon, accuracy, kind: "point" \| "arrive" \| "leave", device?}]}`, ≤ 500 items | `{added, skipped}` | `accuracy` metres; `arrive`/`leave` are iOS visits; same `at` and `kind` as a kept point = skipped. `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`; hub-only |
+| `location.history` | `{from, to, limit?: 1..500 (default 100)}`, `to - from` ≤ 31 days | `{visits: [{from, to?, lat, lon}], points: [{at, lat, lon, accuracy}]}`, oldest first | read-only; text one line per visit, no reverse geocoding. Absent: "I don't keep a location history." |
+| `photos.index` | `{items: [{id, takenAt, labels: [string], text?, lat?, lon?, kind: "photo" \| "screenshot" \| "video"}]}`, ≤ 200 items | `{added, updated}` | `id` is the phone's `PHAsset.localIdentifier` (same id = update); labels ≤ 10 of ≤ 40 chars, `text` ≤ 500 chars, `lat`/`lon` to 3 decimals. `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`; hub-only |
+| `photos.search` | `{query, from?, to?, limit?: 1..20 (default 8)}` | `{items: [{id, takenAt, labels, text?, url}]}`, best first | read-only; `url` = `alexia://photo/<id percent-encoded>`, and the text links it as `[photo](alexia://…)` (CH-18). Absent: "I haven't indexed your photos." |
+
+First provided by P5-05: `location.*` by `plugins/place-log`, `photos.*` by `plugins/photo-finder`.
+No v3 source names either plugin.
 
 ---
 
@@ -3605,6 +3625,8 @@ Run in CI on `windows-latest`, every push to `cr3studioo/v3` and every task bran
 | 8 | **no over-claiming strings** | v2's word list, over v3 user-facing strings. |
 | 9 | **memory budget** | `alexia-hub run` with plugins enabled but idle: hub < 60 MB working set (a first target, tightened once measured); zero plugin processes for `lazy` plugins. |
 | 11 | **no v2 core** (V3-2, P2-38) | `node v3/ci/invariants.mjs`: fails on any `V2Bridge`, `ALEXIA_V2_ROOT`, `ALEXIA_V2_URL` or `/api/chat` in `v3/crates/*/src`. |
+| 12 | **crate edges** (§1.1; P5, P5-06) | `node v3/ci/invariants.mjs` (`ALLOWED`, normal and dev edges alike) fails on any internal edge not in §1.1's table. P5 adds `alexia-phone → {alexia-store, alexia-mesh}` and `alexia-hub → alexia-phone` (a dev-dependency only, P5-21). |
+| 13 | **the iOS job stays local** (P5, P5-10) | `.github/workflows/ios.yml` never signs, uploads or releases anything and never references Alexia Dev: `grep -nE "secrets\.\|upload\|release\|dev-app\|ALEXIA_DEV" .github/workflows/ios.yml` prints nothing (P5-10's done-when; not in `invariants.mjs`). |
 | V2 | **v2 plugins conformance** (separate job, not part of 2) | `pnpm install && pnpm build`, then `alexia-hub tools` with `ALEXIA_PLUGINS_DIR=<repo>\plugins` lists `hello`'s tools; a `hello` → `capability/call` round trip; `crasher` and `vanisher` behave as 3 and 4. |
 
 **The fixture.** `alexia-mcp` has `src/bin/mcp-fixture.rs`, a ~150-line MCP server in Rust,
