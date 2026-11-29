@@ -1,0 +1,4 @@
+module AlexiaPhoneFFI {
+    header "alexia_phone.h"
+    export *
+}
