@@ -170,6 +170,11 @@ pub const OP_KILL: &str = "/alexia/kill/1";
 pub const OP_PRESENCE: &str = "/alexia/presence/1";
 /// Hub operation, POST `{"text","replyTo"?,"data"?}`.
 pub const OP_FACE: &str = "/alexia/face/1";
+/// Phone operation on the hub, POST, duplex ndjson (D-P5-2).
+pub const PHONE_PATH: &str = "/alexia/phone/1";
+/// `Hello.platform` of an iPhone. A limb with this platform is a phone: it dials, it is never dialled.
+pub const PLATFORM_IOS: &str = "ios";
 pub const KEEPALIVE_MS: u64 = 5_000;
 pub const KEYCHAIN_HUB: &str = "dev.alexia.hub.mesh";
 pub const KEYCHAIN_LIMB: &str = "dev.alexia.limb.mesh";
+pub const KEYCHAIN_PHONE: &str = "dev.alexia.phone.mesh";

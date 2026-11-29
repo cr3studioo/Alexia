@@ -7,6 +7,7 @@ pub mod link;
 pub mod node;
 pub mod ops;
 pub mod pair;
+pub mod phone;
 pub mod presence;
 pub mod qr;
 mod types;
