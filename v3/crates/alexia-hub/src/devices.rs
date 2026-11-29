@@ -485,9 +485,22 @@ fn on_op(presence: &Presence, bus: &Bus, face: &DeviceChannel, op: HubOp) {
 }
 
 /// `row`'s server, added if absent, trusted (the owner paired it) and enabled. None when it
-/// could not be added.
+/// could not be added, or when the id is someone else's: a plugin, or a server that is not
+/// this device's mesh server (G-04: never trust a server this did not add).
 async fn register(host: &McpHost, row: &DeviceRow) -> Option<PluginId> {
     let id = PluginId(row.id.clone());
+    match host.servers().iter().find(|s| s.id == row.id) {
+        Some(s) if s.run == MESH && s.args == std::slice::from_ref(&row.endpoint) => {}
+        Some(_) => {
+            tracing::warn!(device = %row.id, "a server the owner added has this device's id; the device is not registered");
+            return None;
+        }
+        None if host.plugins().iter().any(|p| p.id == id) => {
+            tracing::warn!(device = %row.id, "a plugin has this device's id; the device is not registered");
+            return None;
+        }
+        None => {}
+    }
     if !host.servers().iter().any(|s| s.id == row.id) {
         if let Err(e) = host
             .add_server(

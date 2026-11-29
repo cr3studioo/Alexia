@@ -15,7 +15,8 @@ const ID_MAX: usize = 32;
 pub struct DeviceId(pub String);
 
 impl DeviceId {
-    /// The id for a device called `name`, unlike every id in `taken`. Accents fold to ASCII,
+    /// The id for a device called `name`, unlike every id in `taken` (pairing passes the
+    /// devices', added servers' and plugins' ids: `pair::taken_ids`). Accents fold to ASCII,
     /// apostrophes vanish, every other run of non-alphanumerics becomes one `-`. A name that
     /// starts with a digit (or has nothing usable) gets `device` in front, because a plugin id
     /// starts with a letter.

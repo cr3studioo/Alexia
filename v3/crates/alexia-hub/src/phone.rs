@@ -7,8 +7,8 @@
 //! logged.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -26,6 +26,7 @@ use alexia_mesh::DeviceId;
 use alexia_store::{now_ms, Content, Ms, Role, Store};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -45,6 +46,14 @@ const HISTORY_MAX: u32 = 100;
 const NOTICES_MAX: u32 = 50;
 /// The longest id or file name part kept in a file name.
 const NAME_MAX: usize = 100;
+/// Inbound turns waiting for the gateway; past this a phone's line is dropped (and logged).
+const INBOX_MAX: usize = 256;
+/// Sense batches a device may have waiting behind the one being kept; past this one is dropped
+/// with no Took, so the phone sends it again.
+const SENSE_WAITING_MAX: usize = 4;
+/// A phone's files in `<cache>/phone/` older than this go in the daily prune: the turn that
+/// read them is long over.
+pub const FILES_KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 pub struct PhoneChannel {
     store: Arc<Store>,
@@ -53,14 +62,23 @@ pub struct PhoneChannel {
     presence: Arc<Presence>,
     links: Mutex<HashMap<String, Live>>,
     inbox: (
-        mpsc::UnboundedSender<Inbound>,
-        tokio::sync::Mutex<mpsc::UnboundedReceiver<Inbound>>,
+        mpsc::Sender<Inbound>,
+        tokio::sync::Mutex<mpsc::Receiver<Inbound>>,
     ),
     asks: Mutex<HashMap<String, oneshot::Sender<bool>>>,
-    took: Mutex<HashMap<String, Ms>>,
+    took: Arc<Mutex<HashMap<String, Ms>>>,
+    /// One Sense batch at a time per device.
+    sensing: Mutex<HashMap<String, Arc<SenseSlot>>>,
     seq: AtomicU64,
     /// P5-08: set once by `main` (the channel exists before the host is wired).
     feed: OnceLock<Arc<PhoneFeed>>,
+}
+
+/// A device's Sense batches: one is kept at a time, a few wait.
+#[derive(Default)]
+struct SenseSlot {
+    one: tokio::sync::Mutex<()>,
+    waiting: AtomicUsize,
 }
 
 #[derive(Clone)]
@@ -83,7 +101,7 @@ impl PhoneChannel {
         cache: PathBuf,
         presence: Arc<Presence>,
     ) -> Arc<PhoneChannel> {
-        let (tx, rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::channel(INBOX_MAX);
         Arc::new(PhoneChannel {
             store,
             bus,
@@ -92,7 +110,8 @@ impl PhoneChannel {
             links: Mutex::default(),
             inbox: (tx, tokio::sync::Mutex::new(rx)),
             asks: Mutex::default(),
-            took: Mutex::default(),
+            took: Arc::default(),
+            sensing: Mutex::default(),
             seq: AtomicU64::new(0),
             feed: OnceLock::new(),
         })
@@ -258,14 +277,14 @@ impl PhoneChannel {
                 files,
                 reply_to,
             } => {
-                if self.take(&id) {
+                if take(&self.took, &id) {
                     let files = self.write_files(&id, &files).await;
                     self.inbound(device, &id, Content::Text(text), files, None, reply_to);
                 }
                 live.put(&PhoneDown::Took { id }).await;
             }
             PhoneUp::Button { id, data } => {
-                if self.take(&id) {
+                if take(&self.took, &id) {
                     let text = Content::Text(String::new());
                     self.inbound(device, &id, text, vec![], Some(data), None);
                 }
@@ -277,7 +296,7 @@ impl PhoneChannel {
                 }
             }
             PhoneUp::Stop => {
-                let _ = self.inbox.0.send(Inbound {
+                self.queue(Inbound {
                     chat: ChatRef {
                         chat: device.to_owned(),
                     },
@@ -303,13 +322,53 @@ impl PhoneChannel {
                     });
                 }
             }
-            PhoneUp::Sense { id, cap, items } => {
-                // Spawned: a slow plugin never blocks the line reader. No Took until it is kept.
-                if let Some(feed) = self.feed.get().cloned() {
-                    let device = device.to_owned();
-                    tokio::spawn(async move { feed.sense(&device, &id, &cap, items).await });
+            PhoneUp::Sense { id, cap, items } => self.sense(device, live, id, cap, items),
+        }
+    }
+
+    /// Spawned: a slow plugin never blocks the line reader. One batch per device at a time;
+    /// an id already kept gets Took and no second write (the phone resends one whose Took it
+    /// missed). No Took until a batch is kept, and one that was not kept may come again.
+    fn sense(&self, device: &str, live: &Live, id: String, cap: String, items: Vec<Value>) {
+        let Some(feed) = self.feed.get().cloned() else {
+            return;
+        };
+        let slot = lock(&self.sensing)
+            .entry(device.to_owned())
+            .or_default()
+            .clone();
+        if slot.waiting.fetch_add(1, Ordering::SeqCst) > SENSE_WAITING_MAX {
+            slot.waiting.fetch_sub(1, Ordering::SeqCst);
+            tracing::warn!(
+                device,
+                "phone: a sense batch was dropped, too many are waiting"
+            );
+            return;
+        }
+        let (device, live, took) = (device.to_owned(), live.clone(), self.took.clone());
+        tokio::spawn(async move {
+            let one = slot.one.lock().await;
+            if take(&took, &id) {
+                if !feed.sense(&device, &id, &cap, items).await {
+                    lock(&took).remove(&id);
                 }
+            } else {
+                live.put(&PhoneDown::Took { id }).await;
             }
+            drop(one);
+            slot.waiting.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+
+    /// Into the gateway's inbox; dropped (and logged) when it is full.
+    fn queue(&self, m: Inbound) {
+        match self.inbox.0.try_send(m) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(m)) => {
+                tracing::warn!(device = %m.chat.chat, "phone: the inbox is full, a line was dropped")
+            }
+            // The receiver lives as long as `self`.
+            Err(mpsc::error::TrySendError::Closed(_)) => {}
         }
     }
 
@@ -323,8 +382,7 @@ impl PhoneChannel {
         button: Option<String>,
         reply_to: Option<String>,
     ) {
-        // The receiver lives as long as `self`.
-        let _ = self.inbox.0.send(Inbound {
+        self.queue(Inbound {
             chat: ChatRef {
                 chat: device.to_owned(),
             },
@@ -337,28 +395,6 @@ impl PhoneChannel {
             button,
             reply_to: reply_to.map(|id| MsgRef { id }),
         });
-    }
-
-    /// true the first time `id` is seen in 24 h. At most `TOOK_MAX` ids are kept, oldest out.
-    fn take(&self, id: &str) -> bool {
-        let now = now_ms();
-        let mut took = lock(&self.took);
-        took.retain(|_, at| now.saturating_sub(*at) < TOOK_FOR_MS);
-        if took.contains_key(id) {
-            return false;
-        }
-        while took.len() >= TOOK_MAX {
-            let Some(oldest) = took
-                .iter()
-                .min_by_key(|(_, at)| **at)
-                .map(|(k, _)| k.clone())
-            else {
-                break;
-            };
-            took.remove(&oldest);
-        }
-        took.insert(id.to_owned(), now);
-        true
     }
 
     /// Each file at `<cache>/phone/<id>-<n>-<name>`, id and name reduced to `[A-Za-z0-9._-]`.
@@ -390,6 +426,53 @@ impl PhoneChannel {
         }
         out
     }
+}
+
+/// true the first time `id` is seen in 24 h. At most `TOOK_MAX` ids are kept, oldest out.
+fn take(took: &Mutex<HashMap<String, Ms>>, id: &str) -> bool {
+    let now = now_ms();
+    let mut took = lock(took);
+    took.retain(|_, at| now.saturating_sub(*at) < TOOK_FOR_MS);
+    if took.contains_key(id) {
+        return false;
+    }
+    while took.len() >= TOOK_MAX {
+        let Some(oldest) = took
+            .iter()
+            .min_by_key(|(_, at)| **at)
+            .map(|(k, _)| k.clone())
+        else {
+            break;
+        };
+        took.remove(&oldest);
+    }
+    took.insert(id.to_owned(), now);
+    true
+}
+
+/// The daily prune: the phone's files in `<cache>/phone/` last changed more than `keep` ago
+/// are deleted. The number deleted.
+pub fn prune_files(cache: &Path, keep: Duration) -> usize {
+    let Ok(dir) = std::fs::read_dir(cache.join("phone")) else {
+        return 0;
+    };
+    let mut gone = 0;
+    for entry in dir.flatten() {
+        let old = entry
+            .metadata()
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > keep);
+        if old {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => gone += 1,
+                Err(e) => tracing::warn!("an old phone file was not deleted: {e}"),
+            }
+        }
+    }
+    gone
 }
 
 /// Only `[A-Za-z0-9._-]` survive, each other char becomes `_`; at most `NAME_MAX` chars.
@@ -470,8 +553,22 @@ impl Channel for PhoneChannel {
         };
         let (mut text, mut files, mut total) = (out.text.clone(), vec![], 0usize);
         for f in &out.files {
-            let fits = match tokio::fs::read(&f.path).await {
-                Ok(bytes) if total + bytes.len() <= SAY_BYTES_MAX => {
+            // The size first: a file too big to send is never read into memory.
+            let size = match tokio::fs::metadata(&f.path).await {
+                Ok(m) => usize::try_from(m.len()).unwrap_or(usize::MAX),
+                Err(e) => {
+                    tracing::warn!("a reply's file was not read: {e}");
+                    text.push_str(&format!("\n(file: {})", f.name));
+                    continue;
+                }
+            };
+            let read = if total.saturating_add(size) <= SAY_BYTES_MAX {
+                tokio::fs::read(&f.path).await.map(Some)
+            } else {
+                Ok(None)
+            };
+            let fits = match read {
+                Ok(Some(bytes)) if total + bytes.len() <= SAY_BYTES_MAX => {
                     total += bytes.len();
                     files.push(PhoneFile {
                         name: f.name.clone(),
@@ -828,6 +925,78 @@ mod tests {
         assert_eq!(file.path, dir.join("f1-0-.._.._evil.txt"));
         assert_eq!(file.path.parent(), Some(dir.as_path()));
         assert_eq!(std::fs::read(&file.path).unwrap(), b"hi");
+        let _ = std::fs::remove_dir_all(&env.cache);
+    }
+
+    /// G-04: the daily prune deletes the phone's files older than `keep`, and only those.
+    #[test]
+    fn old_phone_files_are_pruned() {
+        let cache = cache_dir("prune");
+        let dir = cache.join("phone");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, new) = (dir.join("old-0-a.jpg"), dir.join("new-0-b.jpg"));
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&new, b"new").unwrap();
+        let eight_days = Duration::from_secs(8 * 24 * 60 * 60);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - eight_days)
+            .unwrap();
+        assert_eq!(prune_files(&cache, FILES_KEEP), 1);
+        assert!(!old.exists(), "the old file went");
+        assert!(new.exists(), "today's file stayed");
+        // No folder yet is nothing to do.
+        assert_eq!(prune_files(&cache.join("nowhere"), FILES_KEEP), 0);
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+
+    /// G-04: the gateway's inbox is bounded: past `INBOX_MAX` waiting turns a line is dropped,
+    /// and the phone's link keeps being read.
+    #[tokio::test]
+    async fn inbox_is_bounded() {
+        let env = env("bounded");
+        let mut p = connected(&env).await;
+        for n in 0..INBOX_MAX + 5 {
+            let id = format!("s{n}");
+            p.say(&PhoneUp::Say {
+                id: id.clone(),
+                text: "hi".into(),
+                files: vec![],
+                reply_to: None,
+            })
+            .await;
+            assert_eq!(p.read().await, PhoneDown::Took { id });
+        }
+        assert_eq!(next(&env.phone).await.len(), INBOX_MAX);
+        let _ = std::fs::remove_dir_all(&env.cache);
+    }
+
+    /// G-04: a reply's file too big for the phone is named in the text, never sent.
+    #[tokio::test]
+    async fn big_reply_file_is_named_not_sent() {
+        let env = env("bigfile");
+        let mut p = connected(&env).await;
+        let path = env.cache.join("big.bin");
+        std::fs::write(&path, vec![0u8; SAY_BYTES_MAX + 1]).unwrap();
+        let out = Outbound {
+            text: "here".into(),
+            files: vec![alexia_core::OutFile {
+                name: "big.bin".into(),
+                mime: "application/octet-stream".into(),
+                path,
+            }],
+            voice: false,
+        };
+        env.phone.send(&chat(), &out).await.unwrap();
+        match p.read().await {
+            PhoneDown::Reply { text, files, .. } => {
+                assert!(files.is_empty());
+                assert_eq!(text, "here\n(file: big.bin)");
+            }
+            other => panic!("a Reply, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(&env.cache);
     }
 

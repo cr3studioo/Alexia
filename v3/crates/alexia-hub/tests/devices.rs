@@ -814,6 +814,65 @@ async fn dial_refuses_a_server_that_is_not_a_device() {
     env.done().await;
 }
 
+/// kv `_core`/`unreviewed`: the plugins whose tools are asked about.
+fn unreviewed(store: &Store) -> Vec<String> {
+    store
+        .kv_get("_core", "unreviewed")
+        .unwrap()
+        .map(|v| serde_json::from_value(v).unwrap())
+        .unwrap_or_default()
+}
+
+/// G-04: a device whose id is an owner-added server's never takes that server's trust, and
+/// its row never turns the server into a mesh server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn device_never_trusts_a_server_it_did_not_add() {
+    let env = env("owner-server", false).await;
+    env.host
+        .add_server(LAPTOP, "The owner's own", "npx", &["some-server".into()])
+        .await
+        .unwrap();
+    assert!(unreviewed(&env.hub_store).contains(&LAPTOP.to_string()));
+    // A row with that id, as an older pairing could have written it.
+    env.hub_store.device_put(&env.laptop).unwrap();
+    // `sync` runs every second; give it several.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let server = env
+        .host
+        .servers()
+        .into_iter()
+        .find(|s| s.id == LAPTOP)
+        .unwrap();
+    assert_eq!(server.run, "npx", "the owner's server is untouched");
+    assert!(
+        unreviewed(&env.hub_store).contains(&LAPTOP.to_string()),
+        "the owner's server is still unreviewed"
+    );
+    assert_eq!(env.host.servers().len(), 1, "no second server");
+    env.done().await;
+}
+
+/// G-04: a device whose id is a plugin's is not registered, and the plugin is not trusted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn device_named_like_a_plugin_is_not_registered() {
+    let env = env("plugin-id", false).await;
+    let before = unreviewed(&env.hub_store).contains(&INTRUDER.to_string());
+    env.hub_store
+        .device_put(&row(INTRUDER, &env.laptop.endpoint, "limb", json!({})))
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(
+        !env.host.servers().iter().any(|s| s.id == INTRUDER),
+        "no server for it"
+    );
+    assert_eq!(
+        unreviewed(&env.hub_store).contains(&INTRUDER.to_string()),
+        before,
+        "the plugin's review is untouched"
+    );
+    env.done().await;
+}
+
 /// P4-11 review: a dial that hangs is `Offline` after the bound, so it never holds the
 /// server's spawn lock for long.
 #[tokio::test]

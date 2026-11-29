@@ -738,11 +738,12 @@ async fn serve(
     every(tracker, root, Duration::from_secs(600), move || {
         invalidate.invalidate()
     });
-    let prune = store.clone();
+    let (prune, cache) = (store.clone(), layout.cache());
     let prune = move || {
         if let Err(e) = prune.prune_spans(now_ms().saturating_sub(30 * DAY_MS)) {
             tracing::warn!("pruning old spans failed: {e}");
         }
+        phone::prune_files(&cache, phone::FILES_KEEP);
     };
     prune();
     every(tracker, root, Duration::from_millis(DAY_MS as u64), prune);

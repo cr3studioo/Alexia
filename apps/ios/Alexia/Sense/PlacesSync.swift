@@ -25,7 +25,8 @@ import Foundation
         while let batch = buffer.batch(max: PlaceBuffer.batchMax), Core.shared.link == .online {
             let up = PhoneUp.sense(id: batch.id, cap: "location.record", items: PlaceBuffer.items(batch.points))
             do { try await Core.shared.send(up) } catch { return }
-            guard await Core.shared.waitTook(id: batch.id, timeout: 15) else { return }
+            // Longer than the hub gives a plugin (SENSE_WITHIN, 30 s), so a slow one is not sent the batch twice.
+            guard await Core.shared.waitTook(id: batch.id, timeout: 45) else { return }
             buffer.drop(batch: batch.id)
             UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: lastKey)
         }

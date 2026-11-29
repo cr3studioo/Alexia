@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::pair::{
-    pair_uri, parse_pair_uri, PairUri, NOBODY_WAITING, NOT_A_LIMB, WRONG_CODE,
+    pair_uri, parse_pair_uri, taken_ids, PairUri, NOBODY_WAITING, NOT_A_LIMB, WRONG_CODE,
 };
 use alexia_mesh::qr::{qr_svg, qr_text};
 use alexia_mesh::{DeviceId, EndpointId, Hello, MeshEvent, Role, KEYCHAIN_HUB, KEYCHAIN_LIMB};
 use alexia_store::Store;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 /// Generous: a loaded Windows machine dialling over loopback, and a join's own 60 s.
@@ -325,4 +325,59 @@ async fn limb_cannot_pair_as_hub() {
 
     hub.close().await;
     impostor.close().await;
+}
+
+/// (G-04) A device id never equals an added server's or a plugin's id: the device's server
+/// would take that server's trust, or never be registered beside the plugin.
+#[test]
+fn taken_ids_hold_servers_and_plugins() {
+    let store = Store::open_in_memory().expect("store");
+    store
+        .kv_set(
+            "_core",
+            "servers",
+            &json!([{ "id": "laptop", "name": "Laptop", "run": "npx", "args": [] }]),
+        )
+        .unwrap();
+    store
+        .kv_set("_core", "known_plugins", &json!(["calendar", "laptop"]))
+        .unwrap();
+    let taken = taken_ids(&store).unwrap();
+    assert!(taken.contains(&DeviceId("laptop".into())));
+    assert!(taken.contains(&DeviceId("calendar".into())));
+    assert_eq!(DeviceId::from_name("Laptop", &taken).0, "laptop-2");
+    assert_eq!(DeviceId::from_name("Calendar", &taken).0, "calendar-2");
+    assert_eq!(DeviceId::from_name("Desk", &taken).0, "desk");
+}
+
+/// (G-04) Pairing a device named like an owner-added server gives it a fresh id.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pairing_never_takes_a_server_id() {
+    let (hub, hub_store) = start(Role::Hub, "Studio PC").await;
+    let (limb, _limb_store) = start(Role::Limb, "Václav's MacBook").await;
+    hub_store
+        .kv_set(
+            "_core",
+            "servers",
+            &json!([{ "id": "vaclavs-macbook", "name": "Mine", "run": "npx", "args": [] }]),
+        )
+        .unwrap();
+    let offer = hub.pair_offer(&hello(Role::Hub)).await.expect("offer");
+    let uri = with_loopback(&hub, &offer.uri).await;
+    let waiting = {
+        let hub = hub.clone();
+        tokio::spawn(async move { hub.pair_wait(&offer).await })
+    };
+    tokio::time::timeout(WAIT, limb.pair_join(&uri, &hello(Role::Limb)))
+        .await
+        .expect("join settles")
+        .expect("limb pairs");
+    let limb_row = tokio::time::timeout(WAIT, waiting)
+        .await
+        .expect("wait settles")
+        .unwrap()
+        .expect("hub pairs");
+    assert_eq!(limb_row.id, "vaclavs-macbook-2");
+    hub.close().await;
+    limb.close().await;
 }

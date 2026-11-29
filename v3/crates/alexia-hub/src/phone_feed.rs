@@ -7,6 +7,7 @@
 //! Location points and photo text are private: only counts and the capability name are logged.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,7 +29,8 @@ pub const SENSE_CAPS: [(&str, usize); 2] = [("location.record", 500), ("photos.i
 
 /// One Status push per this at most.
 const STATUS_EVERY: Duration = Duration::from_secs(1);
-/// A sense batch is given this long.
+/// A sense batch is given this long. The phone waits longer for its Took (45 s), so a slow
+/// plugin is never sent the same batch while it still works on it.
 const SENSE_WITHIN: Duration = Duration::from_secs(30);
 const SUMMARY_MAX: usize = 120;
 const NEXT_PROMPT_MAX: usize = 40;
@@ -43,6 +45,8 @@ pub struct PhoneFeed {
     last: Mutex<Option<PhoneStatus>>,
     /// Runs of the owner's conversation that a phone has been told about.
     runs: Mutex<HashSet<String>>,
+    /// Sense batches handed to a provider since start.
+    handed: AtomicUsize,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -71,6 +75,7 @@ impl PhoneFeed {
             host,
             last: Mutex::new(None),
             runs: Mutex::default(),
+            handed: AtomicUsize::new(0),
         })
     }
 
@@ -201,11 +206,11 @@ impl PhoneFeed {
     }
 
     /// P5-07's `sense`: a batch for the capability that owns it, acknowledged with `Took` once
-    /// it is kept, or can never be.
-    pub async fn sense(&self, device: &str, id: &str, cap: &str, items: Vec<Value>) {
+    /// it is kept, or can never be. true when Took was sent.
+    pub async fn sense(&self, device: &str, id: &str, cap: &str, items: Vec<Value>) -> bool {
         let Some(&(cap, limit)) = SENSE_CAPS.iter().find(|(c, _)| *c == cap) else {
             tracing::debug!(device, cap, "phone: sense refused");
-            return;
+            return false;
         };
         let counted = items.len();
         let items = cut(items, limit);
@@ -232,13 +237,18 @@ impl PhoneFeed {
             cancel,
             ..CallCtx::default()
         };
+        self.handed.fetch_add(1, Ordering::SeqCst);
         let result = self.host.call_capability(cap, args, ctx).await;
         timer.abort();
         match result {
-            Ok(r) if r.is_error != Some(true) => self.took(device, id),
+            Ok(r) if r.is_error != Some(true) => {
+                self.took(device, id);
+                return true;
+            }
             Err(CallError::Off { .. }) => {
                 tracing::info!(device, cap, "phone: no provider for {cap}, batch dropped");
                 self.took(device, id);
+                return true;
             }
             Ok(_) => tracing::warn!(device, cap, "phone: the provider refused a sense batch"),
             Err(e) => {
@@ -251,6 +261,13 @@ impl PhoneFeed {
                 tracing::warn!(device, cap, kind, "phone: a sense batch was not kept");
             }
         }
+        false
+    }
+
+    /// How many sense batches went to a provider since start (a duplicate never does).
+    #[cfg(test)]
+    pub fn batches_handed(&self) -> usize {
+        self.handed.load(Ordering::SeqCst)
     }
 
     fn took(&self, device: &str, id: &str) {
@@ -706,6 +723,51 @@ mod tests {
         let mut r = rig("refused", Some("files.read")).await;
         r.phone.say(&sense_line("batch-3", "files.read", 3)).await;
         assert_eq!(r.phone.maybe(Duration::from_secs(1)).await, None);
+    }
+
+    /// G-04: a batch sent again (its Took was missed) gets Took, and is not written twice.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sense_sent_twice_is_kept_once() {
+        let mut r = rig("dedup", Some("location.record")).await;
+        let took = PhoneDown::Took {
+            id: "batch-d".into(),
+        };
+        r.phone
+            .say(&sense_line("batch-d", "location.record", 3))
+            .await;
+        assert_eq!(r.phone.read().await, took);
+        r.phone
+            .say(&sense_line("batch-d", "location.record", 3))
+            .await;
+        assert_eq!(r.phone.read().await, took);
+        assert_eq!(r.feed.batches_handed(), 1, "the provider got it once");
+        // A new id is written as usual.
+        r.phone
+            .say(&sense_line("batch-e", "location.record", 3))
+            .await;
+        assert_eq!(
+            r.phone.read().await,
+            PhoneDown::Took {
+                id: "batch-e".into()
+            }
+        );
+        assert_eq!(r.feed.batches_handed(), 2);
+    }
+
+    /// G-04: both sent at once (the phone gave up waiting while the first was still kept):
+    /// one write, both answered with Took.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sense_resent_while_in_flight_is_kept_once() {
+        let mut r = rig("inflight", Some("location.record")).await;
+        let line = sense_line("batch-f", "location.record", 3);
+        r.phone.say(&line).await;
+        r.phone.say(&line).await;
+        let took = PhoneDown::Took {
+            id: "batch-f".into(),
+        };
+        assert_eq!(r.phone.read().await, took);
+        assert_eq!(r.phone.read().await, took);
+        assert_eq!(r.feed.batches_handed(), 1, "the provider got it once");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
