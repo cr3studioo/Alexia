@@ -37,6 +37,8 @@ const SPOKEN: usize = 64;
 const ASK_FOLLOW_MS: u64 = 15_000;
 /// One try at a spoken question: saying it, then the follow-up.
 const ASK_WAIT: Duration = Duration::from_secs(45);
+/// The shortest overlap that marks a reply's text as the one she was cut off in.
+const OVERLAP_MIN: usize = 16;
 const FILES_NOTE: &str = "I've put it in the chat.";
 const ELSEWHERE: &str = "I'll ask on your phone.";
 /// The chime: two 60 ms tones at the wire's rate.
@@ -92,8 +94,11 @@ struct Utterance {
     lines: Vec<Line>,
     /// `send` came: nothing more will be added.
     finished: bool,
-    /// Its first audio played.
-    speaking: bool,
+    /// The last draft.
+    drafted: String,
+    /// It was interrupted with this drafted: that part, and the rest of the step it was in, is not
+    /// said; a reply after it is.
+    cut: Option<String>,
     /// Read once, when it starts.
     volume: f32,
     /// A question: listen this long without the wake word once it has played.
@@ -114,8 +119,8 @@ struct Inner {
     utterances: Vec<Utterance>,
     /// A spoken question waits on this chat for the owner's next words.
     asking: HashMap<String, mpsc::UnboundedSender<String>>,
-    /// Chats whose reply was interrupted: the rest of it (drafts, and its send) is not said.
-    hushed: HashSet<String>,
+    /// Chats where she is speaking, whichever utterance it is: one state per chat for `Turns`.
+    speaking: HashSet<String>,
 }
 
 pub struct SpeechChannel {
@@ -156,7 +161,7 @@ impl SpeechChannel {
                 langs: HashMap::new(),
                 utterances: Vec::new(),
                 asking: HashMap::new(),
-                hushed: HashSet::new(),
+                speaking: HashSet::new(),
             }),
             seq: AtomicU64::new(0),
             handled: AtomicU64::new(0),
@@ -322,20 +327,26 @@ impl SpeechChannel {
                 Out::Ignored { .. } => {}
                 Out::StopPlayback { src } => {
                     self.ears.stop(&src, None);
-                    let (gone, kept): (Vec<Utterance>, Vec<Utterance>) =
-                        inner.utterances.drain(..).partition(|u| u.chat == src);
-                    inner.utterances = kept;
-                    // The gateway goes on writing the reply: the rest of it stays unsaid.
-                    if gone.iter().any(|u| !u.finished) {
-                        inner.hushed.insert(src.clone());
-                    }
-                    for u in &gone {
-                        for l in &u.lines {
-                            self.ears.send(EngineUp::Hush {
-                                id: Some(l.id.clone()),
-                            });
+                    inner.speaking.remove(&src);
+                    let mut kept = Vec::new();
+                    for mut u in std::mem::take(&mut inner.utterances) {
+                        if u.chat != src {
+                            kept.push(u);
+                            continue;
+                        }
+                        let said = !u.lines.is_empty();
+                        for l in u.lines.drain(..) {
+                            self.ears.send(EngineUp::Hush { id: Some(l.id) });
+                        }
+                        // The gateway goes on writing the reply: what it had is not said again.
+                        if !u.finished {
+                            if said && u.cut.is_none() {
+                                u.cut = Some(u.drafted.trim_end().to_owned());
+                            }
+                            kept.push(u);
                         }
                     }
+                    inner.utterances = kept;
                 }
                 // A question waiting on this chat keeps its follow-up open.
                 Out::Follow { src, ms: 0 } if inner.asking.contains_key(&src) => {}
@@ -362,10 +373,9 @@ impl SpeechChannel {
             tracing::warn!("speech: the engine sent sound that is not PCM");
             return;
         };
-        let u = &mut inner.utterances[at];
+        let u = &inner.utterances[at];
         let (chat, volume) = (u.chat.clone(), u.volume);
-        let first = !u.speaking;
-        u.speaking = true;
+        let first = inner.speaking.insert(chat.clone());
         if !self.ears.play(&chat, id, &samples, rate, volume) {
             // Nowhere to play it: it will never be played, so it is done.
             self.mark(inner, id, |l| l.played = true);
@@ -405,9 +415,18 @@ impl SpeechChannel {
         }
     }
 
-    /// An utterance is over: `Turns` hears she stopped, and a question listens for its answer.
+    /// An utterance is over: `Turns` hears she stopped, and a question listens for its answer,
+    /// once nothing else in the chat is still to be played.
     fn ended(&self, inner: &mut Inner, u: Utterance) {
-        if u.speaking {
+        if let Some(o) = inner
+            .utterances
+            .iter_mut()
+            .find(|o| o.chat == u.chat && o.lines.iter().any(|l| !l.played))
+        {
+            o.then_follow = o.then_follow.max(u.then_follow);
+            return;
+        }
+        if inner.speaking.remove(&u.chat) {
             let cfg = self.config(inner.enrolled);
             inner.turns.set_config(cfg);
             let outs = inner.turns.step(
@@ -447,7 +466,8 @@ impl SpeechChannel {
             k: 0,
             lines: Vec::new(),
             finished: false,
-            speaking: false,
+            drafted: String::new(),
+            cut: None,
             volume,
             then_follow: None,
         });
@@ -552,6 +572,21 @@ impl SpeechChannel {
     }
 }
 
+/// Is `text` (a reply's last step) the step that was drafted as `cut` when she was stopped? It
+/// goes on from it, or starts with how `cut` ends.
+fn same_step(cut: &str, text: &str) -> bool {
+    if text.starts_with(cut) {
+        return true;
+    }
+    // ponytail: a long enough overlap is taken as the same text, a short one as chance.
+    let k = text
+        .char_indices()
+        .map(|(i, c)| i + c.len_utf8())
+        .rfind(|&k| cut.ends_with(&text[..k]))
+        .unwrap_or(0);
+    k > 0 && k >= OVERLAP_MIN.min(text.len())
+}
+
 /// The owner's spoken yes or no; None when it is neither.
 fn yes_no(heard: &str) -> Option<bool> {
     let cleaned: String = heard
@@ -645,13 +680,19 @@ impl Channel for SpeechChannel {
 
     async fn send(&self, chat: &ChatRef, out: &Outbound) -> Result<MsgRef> {
         let mut inner = self.inner();
-        // An interrupted reply ends here, unsaid.
-        if inner.hushed.remove(&chat.chat) {
-            return Ok(MsgRef {
-                id: format!("{}.{}", chat.chat, self.next_n()),
-            });
-        }
         let at = self.current(&mut inner, &chat.chat);
+        let u = &mut inner.utterances[at];
+        if let Some(cut) = u.cut.take() {
+            if same_step(&cut, &out.text) {
+                // All of it is the reply she was stopped in: it ends here, unsaid.
+                u.finished = true;
+                let id = u.id.clone();
+                self.end_if_done(&mut inner, at);
+                return Ok(MsgRef { id });
+            }
+            // A later step (the answer to a steer): said whole, none of it was said yet.
+            u.sentences = Sentences::new();
+        }
         let next = inner.utterances[at].sentences.finish(&out.text);
         self.speak(&mut inner, at, next);
         // Files are not spoken.
@@ -676,13 +717,29 @@ impl Channel for SpeechChannel {
     }
 
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()> {
-        let Some(text) = text else { return Ok(()) };
         let mut inner = self.inner();
-        if inner.hushed.contains(&chat.chat) {
+        let Some(text) = text else {
+            // The turn is over: an interrupted reply it never sent ends with it.
+            inner
+                .utterances
+                .retain(|u| u.chat != chat.chat || u.finished || u.cut.is_none());
             return Ok(());
-        }
+        };
         let at = self.current(&mut inner, &chat.chat);
-        let next = inner.utterances[at].sentences.draft(text);
+        let u = &mut inner.utterances[at];
+        if let Some(cut) = &u.cut {
+            if text.starts_with(cut.as_str()) {
+                // ponytail: the interrupted step and a steered one look alike in a draft, so the
+                // steered answer is said whole on `send`, not sentence by sentence.
+                u.drafted = text.to_owned();
+                return Ok(());
+            }
+            // A different reply (the turn started over): it is said.
+            u.cut = None;
+            u.sentences = Sentences::new();
+        }
+        u.drafted = text.to_owned();
+        let next = u.sentences.draft(text);
         self.speak(&mut inner, at, next);
         Ok(())
     }
@@ -965,9 +1022,13 @@ mod tests {
         })
         .await;
         r.hear("hub", "order a pizza", "en", Speaker::Other).await;
-        r.hear("hub", "hello", "en", Speaker::Owner).await;
+        r.hear("hub", "good morning", "en", Speaker::Owner).await;
         let i = r.next().await;
-        assert_eq!(text(&i), "hello", "the stranger's words were not a turn");
+        assert_eq!(
+            text(&i),
+            "good morning",
+            "the stranger's words were not a turn"
+        );
     }
 
     #[tokio::test]
@@ -1142,6 +1203,135 @@ mod tests {
         r.speech.send(&chat("hub"), &out("Sure.")).await.unwrap();
         let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
         assert_eq!(texts, ["Sure."]);
+    }
+
+    fn said(r: &Rig) -> Vec<String> {
+        r.says().into_iter().map(|s| s.1).collect()
+    }
+
+    fn id_of(r: &Rig, text: &str) -> String {
+        r.says().into_iter().find(|s| s.1 == text).expect(text).0
+    }
+
+    fn playing_off(r: &Rig) -> usize {
+        let off = Act::Send(EngineUp::Playing {
+            src: "hub".into(),
+            on: false,
+        });
+        r.acts().iter().filter(|a| **a == off).count()
+    }
+
+    #[tokio::test]
+    async fn barge_then_steer_answer_is_spoken() {
+        let r = Rig::new();
+        r.speech
+            .draft(&chat("hub"), Some("A long answer. Still going"))
+            .await
+            .unwrap();
+        let id = r.says()[0].0.clone();
+        r.engine(audio(&id)).await;
+        r.engine(EngineDown::Barge { src: "hub".into() }).await;
+        r.engine(EngineDown::Heard {
+            src: "hub".into(),
+            text: "what about tomorrow".into(),
+            lang: "en".into(),
+            speaker: Speaker::Unknown,
+        })
+        .await;
+        assert_eq!(text(&r.next().await), "what about tomorrow");
+        r.clear();
+        // It steers into the running turn: the old step runs out, then the answer is written.
+        r.speech
+            .draft(
+                &chat("hub"),
+                Some("A long answer. Still going on. More.Tomorrow is"),
+            )
+            .await
+            .unwrap();
+        r.speech
+            .send(&chat("hub"), &out("Tomorrow is sunny. Take a hat."))
+            .await
+            .unwrap();
+        assert_eq!(said(&r), ["Tomorrow is sunny.", "Take a hat."]);
+    }
+
+    #[tokio::test]
+    async fn cancelled_without_send_then_new_reply_is_spoken() {
+        let r = Rig::new();
+        r.speech.send(&chat("hub"), &out("Done.")).await.unwrap();
+        r.engine(audio(&r.says()[0].0)).await;
+        // The next turn shows only its status when the owner talks over her (CH-09): it is
+        // cancelled, never sends, and starts over.
+        r.speech
+            .draft(&chat("hub"), Some("Thinking…"))
+            .await
+            .unwrap();
+        r.engine(EngineDown::Barge { src: "hub".into() }).await;
+        // A reply cut in its first sentence, then started over without a send, too.
+        r.speech
+            .draft(&chat("hub"), Some("One moment. Checking"))
+            .await
+            .unwrap();
+        r.engine(audio(&id_of(&r, "One moment."))).await;
+        r.engine(EngineDown::Barge { src: "hub".into() }).await;
+        r.clear();
+        r.speech
+            .draft(&chat("hub"), Some("Sure. Let"))
+            .await
+            .unwrap();
+        r.speech
+            .send(&chat("hub"), &out("Sure. Let me look."))
+            .await
+            .unwrap();
+        assert_eq!(said(&r), ["Sure.", "Let me look."]);
+    }
+
+    #[tokio::test]
+    async fn notice_during_reply_keeps_speaking() {
+        let r = Rig::new();
+        VoiceSettings {
+            speak_notices: true,
+            ..VoiceSettings::default()
+        }
+        .save(&r.store)
+        .unwrap();
+        r.speech
+            .draft(&chat("hub"), Some("Hello there. How are"))
+            .await
+            .unwrap();
+        let hello = id_of(&r, "Hello there.");
+        r.engine(audio(&hello)).await;
+        r.speech
+            .notify(&chat("hub"), "The build finished.", &[])
+            .await
+            .unwrap();
+        r.render("hub", &id_of(&r, "The build finished.")).await;
+        assert_eq!(playing_off(&r), 0, "the reply still plays: {:?}", r.acts());
+        r.render("hub", &hello).await;
+        r.speech
+            .send(&chat("hub"), &out("Hello there. How are you?"))
+            .await
+            .unwrap();
+        assert_eq!(playing_off(&r), 0, "{:?}", r.acts());
+        r.render("hub", &id_of(&r, "How are you?")).await;
+        assert_eq!(playing_off(&r), 1, "off once both ended: {:?}", r.acts());
+        // A notice that ends first leaves the barge working.
+        r.speech
+            .draft(&chat("hub"), Some("Next one. And"))
+            .await
+            .unwrap();
+        let next = id_of(&r, "Next one.");
+        r.engine(audio(&next)).await;
+        r.speech
+            .notify(&chat("hub"), "Mail came.", &[])
+            .await
+            .unwrap();
+        r.render("hub", &id_of(&r, "Mail came.")).await;
+        r.clear();
+        r.engine(EngineDown::Barge { src: "hub".into() }).await;
+        let acts = r.acts();
+        assert!(acts.contains(&Act::Stop("hub".into(), None)), "{acts:?}");
+        assert!(acts.contains(&Act::Send(EngineUp::Hush { id: Some(next) })));
     }
 
     #[tokio::test]
