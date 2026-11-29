@@ -1,0 +1,124 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "live-voice",
+  "name": "Live voice",
+  "summary": "Hears you say “Hey Alexia” and answers out loud, on this PC, in a voice of your choosing.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "net.listen",
+      "why": "To take the sound your PC and Mac hear from Alexia on this PC only (127.0.0.1), never from the network."
+    },
+    {
+      "cap": "fs.own_dir",
+      "why": "To keep the speech models in a folder of its own."
+    },
+    {
+      "cap": "net.download",
+      "why": "To fetch whisper.cpp and sherpa-onnx's models once from GitHub, and Whisper and voice models once from Hugging Face."
+    },
+    {
+      "cap": "proc.spawn",
+      "why": "To run whisper-server, which turns speech into text on this PC's graphics card."
+    },
+    {
+      "cap": "voice.render",
+      "why": "To speak in the voice you chose in Voice, when you pick that."
+    }
+  ],
+  "provides": [
+    "voice.session"
+  ],
+  "settings": [
+    {
+      "type": "choice",
+      "key": "speaker",
+      "label": "Speak with",
+      "default": "local",
+      "options": [
+        { "value": "local", "label": "A voice on this PC", "hint": "Kokoro for English, Piper for Czech. Nothing to set up." },
+        { "value": "chosen", "label": "The voice chosen in Voice", "hint": "Whatever you picked on the Voice page." }
+      ]
+    },
+    {
+      "type": "text",
+      "key": "wake_phrase",
+      "label": "Wake phrase",
+      "default": "hey alexia"
+    },
+    {
+      "type": "number",
+      "key": "wake_threshold",
+      "label": "Wake sensitivity threshold",
+      "min": 0.05,
+      "max": 0.9,
+      "step": 0.05,
+      "default": 0.25,
+      "hint": "Lower wakes more easily, and more by mistake."
+    },
+    {
+      "type": "toggle",
+      "key": "only_owner_wakes",
+      "label": "Only my voice wakes her",
+      "default": false,
+      "hint": "Needs your voice learned first."
+    },
+    {
+      "type": "number",
+      "key": "speed",
+      "label": "Speaking speed",
+      "min": 0.5,
+      "max": 2.0,
+      "step": 0.1,
+      "default": 1.0
+    },
+    {
+      "type": "text",
+      "key": "voice_en",
+      "label": "English voice",
+      "default": "af_heart"
+    },
+    {
+      "type": "text",
+      "key": "voice_cs",
+      "label": "Czech voice",
+      "default": "cs_CZ-jirka-medium"
+    },
+    {
+      "type": "choice",
+      "key": "stt_model",
+      "label": "Hearing model",
+      "default": "large-v3-turbo",
+      "options": [
+        { "value": "large-v3-turbo", "label": "Large v3 turbo", "hint": "Best, about 574 MB, wants a graphics card." },
+        { "value": "small", "label": "Small", "hint": "About 488 MB." },
+        { "value": "base", "label": "Base", "hint": "About 148 MB, the fastest and least accurate." }
+      ]
+    }
+  ],
+  "storage": {
+    "namespace": "live_voice",
+    "tables": [
+      "prints"
+    ],
+    "dir": true
+  },
+  "panel": {
+    "label": "Live voice",
+    "widgets": [
+      { "type": "status", "key": "ready", "label": "State" },
+      { "type": "progress", "key": "fetching", "label": "Downloading" },
+      { "type": "action", "key": "install", "label": "Download now", "tool": "install", "hint": "Downloads the speech models now rather than on first use." }
+    ]
+  }
+}
