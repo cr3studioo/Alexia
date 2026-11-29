@@ -710,13 +710,13 @@ mod tests {
     #[test]
     fn no_watchers_no_work() {
         let r = rig(true, 0);
-        r.calls.on_engine(&partial("hub", "hello"));
-        r.calls.on_engine(&heard("hub", "hello"));
+        r.calls.on_engine(&partial("hub", "good morning"));
+        r.calls.on_engine(&heard("hub", "good morning"));
         r.calls.on_spoken("hub", "s1".into(), "Hi.".into());
         assert!(r.pushed().is_empty());
         // The moment someone watches, the same lines are captions.
         *r.feed.watchers.lock().unwrap() = 1;
-        r.calls.on_engine(&heard("hub", "hello"));
+        r.calls.on_engine(&heard("hub", "good morning"));
         assert_eq!(r.pushed().len(), 1);
     }
 
