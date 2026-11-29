@@ -1,13 +1,14 @@
-RUNNING: CEO #31 (starts on c1 at ~11:25 after the c1 reset; CEO #30 handed off at 10:35, both accounts full). Owner asleep (A-33): keep going without waiting. Rules: A-30 fast mode, A-31/A-33 Sonnet by default.
-
-Live workers: G-03 ctx_859ee6772412 (opus, c2; c2 week at 98%, may stop at the limit). G-01, G-02, G-04 merged. After G-03: the full gate alone, then the owner notice and plan P6. See HANDOFF.md.
+RUNNING: CEO #31 on c1 (started 11:25). c2 week full until 12-02 03:00: everything on c1. Owner asleep/away (A-33): keep going.
+P4+P5 code merged incl. review-8 fixes G-01..G-04. Full gate 12:40: one real failure (hub mesh_day limb kill) -> G-05 running. Then owner notice P4+P5.
+P6 (Voice) planned: 22 tasks, owner ask A-34 (defaults go ahead). Running: P6-02, P6-13, P6-16 (fast mode). Ready next: P6-01, P6-03 (opus).
+Live workers: G-05 ctx_36fed6ad675c, P6-02 ctx_c12791bcb0a9, P6-13 ctx_0f7c48521f5f, P6-16 ctx_925ac1fb8e3e (all c1).
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Live workers: G-01 ctx_267209357f69, G-02 ctx_86030a648a8e (opus, c1; pause at the c1 limit, resume at 11:20). Ready: G-04. Then G-03, then the full gate alone. See HANDOFF.md.
 P0-P3 done. P4: 43 of 46 merged (P4-43/44 owner, Mac). P5: 21 of 22 (P5-22 owner). Gate fixes FIX-hub/mesh/core merged; review 8 fixes G-01..G-04 in progress.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 - START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.
-Open owner asks: A-25 (P4 owner needs; defaults go ahead), A-32 (P5 owner needs; defaults go ahead), A-27 (trust 11 plugins, Google client, Moodle login, autostart). Telegram: last update_id processed 363458139.
+Open owner asks: A-34 (P6 voice choices; defaults go ahead), A-25 (P4 owner needs; defaults go ahead), A-32 (P5 owner needs; defaults go ahead), A-27 (trust 11 plugins, Google client, Moodle login, autostart). Telegram: last update_id processed 363458139.
 New flakes 11-28 (LATER): gateway notice_buttons.rs, alexia-api local_models token_not_echoed (shared Credential Manager entry), wasm slow_compile. All pass alone.
 
 Helpers in C:\dev\Alexia-wt (source them in the Bash tool):
