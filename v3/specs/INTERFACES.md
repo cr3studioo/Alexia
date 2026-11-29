@@ -2400,6 +2400,7 @@ reach each other on the home network or over Tailscale (`NodeConfig.extra_addres
 pub use alexia_store::Ms;
 pub mod control;   // connect's loopback API client; everything in it is pub(crate)
 pub mod link; pub mod node; pub mod ops; pub mod pair; pub mod presence; pub mod qr; pub mod wol;
+pub mod phone;     // (P5, P5-02) the phone link's lines, below
 
 // ---- types.rs (P4-02), re-exported at the crate root ----
 /// A paired device's id: lowercase `a-z0-9-`, 1..=32 chars, made from its name at pairing
@@ -2437,9 +2438,14 @@ pub const LINK_PATH: &str = "/alexia/mcp/1";        // limb operation, POST, dup
 pub const OP_KILL: &str = "/alexia/kill/1";         // hub operation, POST {}
 pub const OP_PRESENCE: &str = "/alexia/presence/1"; // hub operation, POST {"idleMs","locked"}
 pub const OP_FACE: &str = "/alexia/face/1";         // hub operation, POST {"text","replyTo"?,"data"?}
+/// (P5, P5-02) Phone operation on the hub, POST, duplex ndjson (D-P5-2).
+pub const PHONE_PATH: &str = "/alexia/phone/1";
+/// (P5) `Hello.platform` of an iPhone. A limb with this platform is a phone: it dials, it is never dialled.
+pub const PLATFORM_IOS: &str = "ios";
 pub const KEEPALIVE_MS: u64 = 5_000;
 pub const KEYCHAIN_HUB: &str = "dev.alexia.hub.mesh";    // never v2's dev.alexia.connect
 pub const KEYCHAIN_LIMB: &str = "dev.alexia.limb.mesh";
+pub const KEYCHAIN_PHONE: &str = "dev.alexia.phone.mesh";   // (P5) alexia-phone's identity
 
 // ---- error.rs (P4-02): every message is a sentence the owner can read ----
 #[derive(Debug, thiserror::Error)]
@@ -2456,7 +2462,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 // ---- node.rs (P4-04) ----
 pub struct NodeConfig {
-    pub keychain: String,                        // KEYCHAIN_HUB or KEYCHAIN_LIMB
+    pub keychain: String,                        // KEYCHAIN_HUB, KEYCHAIN_LIMB or (P5) KEYCHAIN_PHONE
     pub name: String,                            // shown on the other device
     pub role: Role,
     pub ephemeral: bool,                         // tests: a fresh key in memory, no keychain
@@ -2532,6 +2538,13 @@ impl Node {
     /// (`PUT /v1/host`, operation `link` POST LINK_PATH, with a host secret) and hand each
     /// accepted link to `on_link`. A request whose `x-alexia-peer` is not a paired *hub* gets 403.
     pub async fn accept_links(self: &Arc<Self>, on_link: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
+    /// (P5, P5-02) Phone → hub: POST {bridge}/{hub endpoint}{PHONE_PATH}, streaming both ways. The same
+    /// errors as `dial`: NotPaired, Unreachable within 15 s, Refused on connect's codes.
+    pub async fn dial_hub(&self, hub: &DeviceId) -> Result<Link>;
+    /// (P5, P5-02) Hub: register the `phone` operation (POST PHONE_PATH) and hand each accepted link to
+    /// `on_phone`. 403 `{"error":"not a phone"}` unless the peer's row is role "limb" and
+    /// platform PLATFORM_IOS.
+    pub async fn accept_phones(self: &Arc<Self>, on_phone: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
 }
 /// The same two ends as OS pipes typed as tokio's `ChildStdin`/`ChildStdout`, for `McpHost`'s
 /// `Dial` (§2.2). Pumps run until either side closes.
@@ -2575,7 +2588,95 @@ pub fn magic_packet(mac: [u8; 6]) -> [u8; 102];    // 6 × 0xFF, then the MAC 16
 /// UDP broadcast to 255.255.255.255:9 and :7, three times 100 ms apart.
 pub async fn wake(macs: &[[u8; 6]]) -> Result<()>;
 pub async fn own_macs() -> Vec<String>;            // "aa:bb:cc:dd:ee:ff"; empty if unknown
+
+// ---- phone.rs (P5, P5-02, D-P5-2): what the iPhone and its hub say on the phone link ----
+// One JSON object per line, tagged by "t", field names in camelCase. Phone → hub (PhoneUp):
+// hello, say, button, answer, stop, presence, sense. Hub → phone (PhoneDown): history, notices,
+// draft, reply, notice, ask, took, run, status. apps/ios/AlexiaKit/Sources/AlexiaKit/Wire.swift
+// copies them exactly.
+/// Limits both ends enforce.
+pub const SAY_FILES_MAX: usize = 4;
+/// Raw bytes, all files of one Say together (base64 is 4/3 of it, under the link's 16 MiB line).
+pub const SAY_BYTES_MAX: usize = 8 * 1024 * 1024;
+pub const SENSE_ITEMS_MAX: usize = 500;
+// (private) const TEXT_MAX: usize = 16_384;   // the longest `Say.text`, in chars
+
+/// Phone → hub. One JSON object per line, tagged by "t".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PhoneUp {
+    /// The first line. `after`: the newest message id the phone holds (0 = none). `noticesSince`: Unix ms.
+    Hello { after: i64, notices_since: Ms, app_version: String },
+    /// The owner wrote: in the app, the share sheet, a Shortcut, a notification's reply. `id` is the
+    /// phone's own UUID; the hub takes each id once.
+    Say { id: String, text: String, #[serde(default)] files: Vec<PhoneFile>,
+          #[serde(default)] reply_to: Option<String> },
+    /// A notice's button (`n:<notice id>:<verb>`, the gateway's own data), pressed in the app or on a notification.
+    Button { id: String, data: String },
+    /// The answer to a `PhoneDown::Ask`.
+    Answer { ask: String, yes: bool },
+    /// Stop the answer being written.
+    Stop,
+    /// The app came to the front (`idleMs: 0`) or left it (`idleMs` large); `locked` from protected-data state.
+    Presence { idle_ms: u64, locked: bool },
+    /// A batch for one capability (only `location.record`, `photos.index` are taken, P5-08).
+    /// `id` is the phone's UUID for the batch; the hub answers `Took { id }` once the batch is
+    /// kept (or can never be), so the phone drops it only then.
+    Sense { id: String, cap: String, items: Vec<serde_json::Value> },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneFile { pub name: String, pub mime: String, /** base64 */ pub data: String }
+
+/// Hub → phone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PhoneDown {
+    /// After Hello: the owner's conversation's messages newer than `after`, oldest first, at most 100.
+    History { session: i64, messages: Vec<PhoneMessage> },
+    /// After Hello: notices touched since `noticesSince`, newest first, at most 50.
+    Notices { items: Vec<PhoneNotice> },
+    /// The answer as it is written; `None` clears it.
+    Draft { text: Option<String> },
+    /// A finished reply, or (same `id`) its replacement.
+    Reply { id: String, text: String, #[serde(default)] files: Vec<PhoneFile> },
+    /// Something said unprompted, while the phone is connected.
+    Notice { notice: PhoneNotice },
+    /// A yes/no question (an approval). Answer with `PhoneUp::Answer`.
+    Ask { ask: String, text: String },
+    /// The hub took the `Say`, `Button` or `Sense` with this id (a turn now, kept, or a duplicate).
+    Took { id: String },
+    /// A run in the owner's conversation (Live Activity, P5-19).
+    Run { run: String, state: RunState, step: u32, summary: String },
+    /// For the widget (P5-19).
+    Status { status: PhoneStatus },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneMessage { pub id: i64, /** "user" | "assistant" */ pub role: String, pub text: String, pub at: Ms }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneNotice { pub id: Option<i64>, pub text: String, /** low|normal|high|urgent */ pub urgency: String,
+                         pub at: Ms, #[serde(default)] pub buttons: Vec<PhoneButton>, #[serde(default)] pub seen: bool }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneButton { pub label: String, pub data: String }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum RunState { Started, Step, Done, Stopped, Failed }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneStatus { pub running: u32, pub next: Option<String>, pub unread: u32,
+                         pub last_reply: Option<String>, pub at: Ms }
+
+/// One line, without its `\n`.
+pub fn encode<T: Serialize>(line: &T) -> String;
+/// A phone's line, or `None` for anything malformed or over a limit above (a `Say` over
+/// `TEXT_MAX` chars or `SAY_FILES_MAX` files, or whose files are not base64 or decode to more
+/// than `SAY_BYTES_MAX` bytes; a `Sense` over `SENSE_ITEMS_MAX` items).
+pub fn parse_up(line: &str) -> Option<PhoneUp>;
+/// A hub's line, or `None` for anything malformed.
+pub fn parse_down(line: &str) -> Option<PhoneDown>;
 ```
+
+(P5, D-P5-2) The phone link is the same duplex ndjson stream as the limb link, the other way
+round: the phone `dial_hub`s `PHONE_PATH` and the hub `accept_phones`. Its lines are
+`alexia_mesh::phone`'s, never JSON-RPC, and the hub never adds a phone as an MCP server.
+`alexia-mesh` uses the workspace's `base64` for `parse_up`'s byte limit.
 
 The link (D-P4-5): one long `POST /alexia/mcp/1` from hub to limb through connect's bridge,
 newline-delimited JSON-RPC both ways (request body up, response body down). Each side writes a
