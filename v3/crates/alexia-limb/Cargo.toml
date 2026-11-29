@@ -15,6 +15,7 @@ alexia-mcp = { path = "../alexia-mcp" }
 alexia-core = { path = "../alexia-core" }
 alexia-gateway = { path = "../alexia-gateway" }
 alexia-mesh = { path = "../alexia-mesh" }
+alexia-voice = { path = "../alexia-voice" }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 serde = { workspace = true }

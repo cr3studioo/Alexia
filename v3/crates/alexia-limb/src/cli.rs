@@ -24,6 +24,8 @@ use crate::service;
 #[path = "upcalls.rs"]
 mod upcalls;
 use upcalls::Forward;
+#[path = "voice.rs"]
+mod voice;
 
 const USAGE: &str = "\
 usage:
@@ -36,6 +38,7 @@ usage:
   alexia-limb install | uninstall         start the limb with this device, or stop that
   alexia-limb kill                        stop everything, on this device and the hub
   alexia-limb resume                      let this device serve the hub again (after /resume)
+  alexia-limb voice on|off|devices        stream this device's microphone to the hub, or not; list sound devices
   alexia-limb secret set|clear <key>      store (value asked, never shown) or remove a key for
                                           the fallback: _core.telegram_bot_token, provider_<id>";
 
@@ -84,6 +87,9 @@ pub async fn main(args: &[String]) -> ExitCode {
         ["uninstall"] => service::uninstall(),
         ["kill"] => kill().await,
         ["resume"] => resume(),
+        ["voice", "on"] => set_voice(true),
+        ["voice", "off"] => set_voice(false),
+        ["voice", "devices"] => voice_devices(),
         ["secret", "set", key] => secret_set(key),
         ["secret", "clear", key] => secret_clear(key),
         _ => {
@@ -465,6 +471,51 @@ async fn sync_enabled(host: &McpHost, store: &Store) {
     }
 }
 
+/// `voice on|off`: kv `_limb`/`voice`.`on`, keeping the chosen devices.
+fn set_voice(on: bool) -> Res<()> {
+    let store = open_store(&layout())?;
+    let mut v = store
+        .kv_get(KV_NS, voice::KV_VOICE)
+        .ok()
+        .flatten()
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["on"] = on.into();
+    store
+        .kv_set(KV_NS, voice::KV_VOICE, &v)
+        .map_err(|e| format!("The voice setting could not be saved ({e})."))?;
+    println!(
+        "{}",
+        if on {
+            "This device's voice is on: its microphone streams to the hub while you use it."
+        } else {
+            "This device's voice is off."
+        }
+    );
+    Ok(())
+}
+
+fn voice_devices() -> Res<()> {
+    let devices = alexia_voice::device::devices();
+    if devices.is_empty() {
+        println!("This device has no microphones or speakers.");
+    }
+    for d in devices {
+        let kind = match (d.input, d.output) {
+            (true, true) => "microphone and speaker",
+            (true, false) => "microphone",
+            _ => "speaker",
+        };
+        let default = if d.default_input || d.default_output {
+            " (default)"
+        } else {
+            ""
+        };
+        println!("{}: {kind}{default}", d.name);
+    }
+    Ok(())
+}
+
 async fn run() -> Res<()> {
     service::rotate_log();
     let layout = layout();
@@ -517,6 +568,13 @@ async fn run() -> Res<()> {
         host.shutdown().await;
         return Err(e.to_string());
     }
+    // The voice dials the hub itself and only streams while the hub is reached directly, so it
+    // is off by itself while the hub is lost and the fallback brain runs.
+    let stop_voice = CancellationToken::new();
+    let voice_task = hubs(&store).ok().and_then(|h| h.into_iter().next()).map(|hub| {
+        let voice = voice::LimbVoice::new(node.clone(), DeviceId(hub.id.clone()), store.clone());
+        tokio::spawn(voice.run(stop_voice.clone()))
+    });
     println!(
         "The limb is running as {}. Press Ctrl+C to stop.",
         node.name()
@@ -554,6 +612,10 @@ async fn run() -> Res<()> {
     }
     if let Some((_, closed)) = lock(&current).take() {
         closed.cancel();
+    }
+    stop_voice.cancel();
+    if let Some(task) = voice_task {
+        let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
     }
     forward.detach();
     node.close().await;
