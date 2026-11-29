@@ -1,4 +1,4 @@
-RUNNING: CEO #31 on c1. PAUSED on A-35: Claude Code killed two builds for low memory and says restart only when the owner asks. Check OWNER.md/Telegram every 15 min.
+RUNNING: CEO #31 on c1. A-35 answered: builds restarted one at a time.
 P4+P5 done and green (G-05 merged); owner notice sent. P6 (Voice): 12 of 22 merged (P6-01..10, 13, 16).
 Written, waiting for a CEO build (vm in C:/dev/Alexia-wt/vb.sh): P6-15 (limb), P6-17 (phone), P6-11 (hub, heaviest: build alone). Then dispatch P6-12, P6-18, P6-14 etc.
 Live workers: none.

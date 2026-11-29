@@ -240,9 +240,9 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **Until then:** P6 builds on the defaults. Only P6-22 (trying it on your devices) waits for you.
 **Answer:**
 
-## A-35 · 2026-11-29 15:35 · open
+## A-35 · 2026-11-29 15:35 · answered
 **What I need:** Say "go" (chat or Telegram "A-35 go") so I may restart the Rust builds that Claude Code stopped for low memory.
 **Why:** Claude Code stopped my P6-15 and P6-17 builds because the PC ran critically low on memory, and it tells me not to restart them unless you ask. Every next voice step needs a build.
 **How:** Reply "go". Optional, so it stops happening: close what you don't need on the PC, or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 set (then I run one build at a time, CARGO_BUILD_JOBS=1).
 **Until then:** Nothing is lost: P6-11, P6-15, P6-17 are written and wait in their worktrees; 12 of 22 P6 tasks are merged.
-**Answer:**
+**Answer:** (chat) Option 2: close everything except Tailscale and Orca, then go. CEO closed 51 stuck PickerHost (Windows Security, 4.1 GB), iCloud, Apple Photos, Cross-Device, PowerToys; kept system processes, Defender, Orca, Claude, Tailscale. Builds restart one at a time.
