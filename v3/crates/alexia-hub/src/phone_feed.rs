@@ -142,20 +142,18 @@ impl PhoneFeed {
                     });
                 }
             }
-            Event::RunEnded { run, outcome, .. } => {
-                if lock(&self.runs).remove(&run.0) {
-                    let state = match outcome {
-                        RunOutcome::Done => RunState::Done,
-                        RunOutcome::Failed => RunState::Failed,
-                        RunOutcome::Stopped | RunOutcome::Limit => RunState::Stopped,
-                    };
-                    self.to_all(&PhoneDown::Run {
-                        run: run.0.clone(),
-                        state,
-                        step: 0,
-                        summary: String::new(),
-                    });
-                }
+            Event::RunEnded { run, outcome, .. } if lock(&self.runs).remove(&run.0) => {
+                let state = match outcome {
+                    RunOutcome::Done => RunState::Done,
+                    RunOutcome::Failed => RunState::Failed,
+                    RunOutcome::Stopped | RunOutcome::Limit => RunState::Stopped,
+                };
+                self.to_all(&PhoneDown::Run {
+                    run: run.0.clone(),
+                    state,
+                    step: 0,
+                    summary: String::new(),
+                });
             }
             _ => {}
         }

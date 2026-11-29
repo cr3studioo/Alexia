@@ -20,7 +20,7 @@ use tokio_util::task::TaskTracker;
 /// kv `_core` key: the clipboard follows the owner (bool, default false).
 const FOLLOWS: &str = "clipboard_follows";
 /// A copy older than this is not carried.
-const FRESH_MS: u64 = 120_000;
+const FRESH_MS: i64 = 120_000;
 /// The piece size of a file moved between devices.
 const CHUNK: u64 = 1024 * 1024;
 const HUB: &str = "hub";
@@ -130,8 +130,12 @@ impl Carry {
                 tokio::select! {
                     () = cancel.cancelled() => return,
                     e = rx.recv() => match e {
-                        Ok(Event::Active { via, .. }) => me.on_active(&via).await,
-                        Ok(_) | Err(RecvError::Lagged(_)) => {}
+                        Ok(e) => {
+                            if let Event::Active { via, .. } = &*e {
+                                me.on_active(via).await;
+                            }
+                        }
+                        Err(RecvError::Lagged(_)) => {}
                         Err(RecvError::Closed) => return,
                     },
                 }
@@ -172,7 +176,7 @@ impl Carry {
             (Some(t), Some(Value::String(k))) if k == "text" && !t.is_empty() => t,
             _ => return,
         };
-        let at = a.get("at").and_then(Value::as_u64).unwrap_or(0);
+        let at = a.get("at").and_then(Value::as_i64).unwrap_or(0);
         if a.get("sensitive") == Some(&Value::Bool(true)) || now_ms().saturating_sub(at) > FRESH_MS
         {
             return;

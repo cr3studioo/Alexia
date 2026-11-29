@@ -490,7 +490,7 @@ async fn register(host: &McpHost, row: &DeviceRow) -> Option<PluginId> {
     let id = PluginId(row.id.clone());
     if !host.servers().iter().any(|s| s.id == row.id) {
         if let Err(e) = host
-            .add_server(&row.id, &row.name, MESH, &[row.endpoint.clone()])
+            .add_server(&row.id, &row.name, MESH, std::slice::from_ref(&row.endpoint))
             .await
         {
             tracing::warn!(device = %row.id, "the device's server was not added: {e}");

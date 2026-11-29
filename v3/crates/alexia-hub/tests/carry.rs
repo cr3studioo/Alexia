@@ -59,7 +59,7 @@ impl Fake {
         Fake::new(vec![], "x", "x")
     }
 
-    fn copy(&self, device: &str, text: &str, kind: &str, at: u64, sensitive: bool) {
+    fn copy(&self, device: &str, text: &str, kind: &str, at: i64, sensitive: bool) {
         let mut a = Obj::new();
         if !sensitive && kind == "text" {
             a.insert("text".into(), json!(text));
