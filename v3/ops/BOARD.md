@@ -298,7 +298,7 @@
 | P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | todo | 0 |  |  |
 | P6-13 | Window: live captions stream and page | P6 | sonnet |  | alexia-api/{src/captions.rs (new), src/lib.rs, tests/captions.rs} | merged | 0 | cr3studioo/v3-P6-13 | vm gate (lib + captions tests) |
 | P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | todo | 0 |  |  |
-| P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | review | 0 | cr3studioo/v3-P6-15 | CEO build (restart after A-35) |
+| P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | merged | 0 | cr3studioo/v3-P6-15 | vm gate; CLI renamed speech |
 | P6-16 | Gateway: voice notes to text | P6 | sonnet |  | alexia-gateway/{src/voice.rs, src/gateway.rs, tests/voice_notes.rs} | merged | 1 | cr3studioo/v3-P6-16 | fix round; vm gate |
 | P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | review | 0 | cr3studioo/v3-P6-17 | CEO build queued |
 | P6-18 | iOS: call her like a phone | P6 | sonnet | P6-17 | apps/ios/Alexia/{Voice/CallView.swift, Voice/CallAudio.swift, Intents/CallAlexiaIntent.swi | todo | 0 |  |  |
