@@ -176,7 +176,12 @@ impl Fallback {
             .append(session, role, None, &plain(text))
             .map_err(|e| e.to_string())?;
         self.store
-            .fallback_mark(device, remote, local.0, turn["at"].as_i64().unwrap_or_else(now_ms))
+            .fallback_mark(
+                device,
+                remote,
+                local.0,
+                turn["at"].as_i64().unwrap_or_else(now_ms),
+            )
             .map_err(|e| e.to_string())?;
         Ok(assistant)
     }
@@ -230,7 +235,11 @@ impl Fallback {
 
     /// The tool's answer as JSON, or None (logged without its content) when it failed.
     async fn call(&self, id: &PluginId, tool: &str, args: Map<String, Value>) -> Option<Value> {
-        match self.host.call_tool(id, tool, args, CallCtx::default()).await {
+        match self
+            .host
+            .call_tool(id, tool, args, CallCtx::default())
+            .await
+        {
             Ok(r) if r.is_error != Some(true) => Some(match r.structured_content {
                 Some(m) => Value::Object(m),
                 None => r

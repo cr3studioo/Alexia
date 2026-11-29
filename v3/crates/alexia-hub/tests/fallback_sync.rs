@@ -238,10 +238,8 @@ struct Env {
 
 /// Two nodes that know each other, the Mac paired at boot, and its fallback tools reachable.
 async fn env(tag: &str) -> Env {
-    let root = std::env::temp_dir().join(format!(
-        "alexia-hub-fallback-{tag}-{}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("alexia-hub-fallback-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let root = Root(root);
@@ -349,7 +347,10 @@ where
 {
     let end = tokio::time::Instant::now() + WAIT;
     while !check().await {
-        assert!(tokio::time::Instant::now() < end, "timed out waiting for {what}");
+        assert!(
+            tokio::time::Instant::now() < end,
+            "timed out waiting for {what}"
+        );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
@@ -563,11 +564,9 @@ async fn say_only_when_something_synced() {
     }
     assert_eq!(
         all,
-        vec![
-            "While the PC was off I answered 2 messages from the Mac. \
+        vec!["While the PC was off I answered 2 messages from the Mac. \
              They're in your conversation now."
-                .to_string()
-        ]
+            .to_string()]
     );
 
     // Coming online again with everything collected says nothing more.

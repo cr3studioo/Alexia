@@ -53,7 +53,10 @@ pub(crate) fn to_html(md: &str) -> String {
             } else {
                 String::new()
             };
-            out.push(format!("<pre><code{class}>{}</code></pre>", body.join("\n")));
+            out.push(format!(
+                "<pre><code{class}>{}</code></pre>",
+                body.join("\n")
+            ));
         } else if t.starts_with('|') {
             let mut rows = Vec::new();
             while i < lines.len() && lines[i].trim_start().starts_with('|') {
@@ -118,7 +121,11 @@ fn link(c: &[char], i: usize) -> Option<(String, String, usize)> {
     let end = close + 2 + c[close + 2..].iter().position(|&x| x == ')')?;
     Some((
         c[i + 1..close].iter().collect(),
-        c[close + 2..end].iter().collect::<String>().trim().to_owned(),
+        c[close + 2..end]
+            .iter()
+            .collect::<String>()
+            .trim()
+            .to_owned(),
         end,
     ))
 }
@@ -183,14 +190,19 @@ fn inline(s: &str) -> String {
                 if is_open && prev.is_some_and(|p| !p.is_whitespace()) && !(intra && word(next)) {
                     let at = open.iter().rposition(|t| *t == name).unwrap_or(0);
                     let above = open.split_off(at + 1);
-                    above.iter().rev().for_each(|t| out.push_str(&tag(t, false)));
+                    above
+                        .iter()
+                        .rev()
+                        .for_each(|t| out.push_str(&tag(t, false)));
                     open.pop();
                     out.push_str(&tag(name, false));
                     for t in above {
                         out.push_str(&tag(t, true));
                         open.push(t);
                     }
-                } else if !is_open && next.is_some_and(|n| !n.is_whitespace()) && !(intra && word(prev))
+                } else if !is_open
+                    && next.is_some_and(|n| !n.is_whitespace())
+                    && !(intra && word(prev))
                 {
                     open.push(name);
                     out.push_str(&tag(name, true));
@@ -219,10 +231,7 @@ mod tests {
 
     #[test]
     fn bold_italic_code() {
-        assert_eq!(
-            to_html("**a** _b_ `c`"),
-            "<b>a</b> <i>b</i> <code>c</code>"
-        );
+        assert_eq!(to_html("**a** _b_ `c`"), "<b>a</b> <i>b</i> <code>c</code>");
         assert_eq!(to_html("__a__ *b* ~~c~~"), "<b>a</b> <i>b</i> <s>c</s>");
     }
 
@@ -257,10 +266,7 @@ mod tests {
 
     #[test]
     fn links() {
-        assert_eq!(
-            to_html("[x](https://a.b)"),
-            "<a href=\"https://a.b\">x</a>"
-        );
+        assert_eq!(to_html("[x](https://a.b)"), "<a href=\"https://a.b\">x</a>");
         assert_eq!(to_html("[x](javascript:1)"), "x");
         assert_eq!(
             to_html("[x](https://a.b/?q=\"1\"&r=2)"),

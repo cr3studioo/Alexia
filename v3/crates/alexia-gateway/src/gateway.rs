@@ -1110,10 +1110,10 @@ impl Actor {
         if self.one() {
             let kept = self.g.store.kv_get(CORE, CONVERSATION);
             if !matches!(&kept, Ok(Some(v)) if v.as_i64() == Some(session.0)) {
-                if let Err(e) = self
-                    .g
-                    .store
-                    .kv_set(CORE, CONVERSATION, &serde_json::json!(session.0))
+                if let Err(e) =
+                    self.g
+                        .store
+                        .kv_set(CORE, CONVERSATION, &serde_json::json!(session.0))
                 {
                     tracing::error!("gateway: keeping the conversation: {e}");
                 }

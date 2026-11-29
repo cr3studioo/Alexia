@@ -123,9 +123,11 @@ async fn sample_reaches_hub_and_answers() {
         .await;
     assert_eq!(hub.served().await["method"], "ping");
 
-    hub.send(json!({ "jsonrpc": "2.0", "method": "notifications/progress",
-        "params": { "progressToken": token, "progress": 1, "message": "thinking" } }))
-        .await;
+    hub.send(
+        json!({ "jsonrpc": "2.0", "method": "notifications/progress",
+        "params": { "progressToken": token, "progress": 1, "message": "thinking" } }),
+    )
+    .await;
     let frame = tokio::time::timeout(WAIT, frames.recv())
         .await
         .expect("a frame in time")
@@ -204,8 +206,13 @@ async fn capability_call_forwarded() {
     // The hub's error comes back as it is.
     let f = forward.clone();
     let asked = tokio::spawn(async move {
-        f.host_call(&plugin(), "nobody.has", Map::new(), CancellationToken::new())
-            .await
+        f.host_call(
+            &plugin(),
+            "nobody.has",
+            Map::new(),
+            CancellationToken::new(),
+        )
+        .await
     });
     let req = hub.next().await;
     hub.send(json!({ "jsonrpc": "2.0", "id": req["id"],
@@ -234,7 +241,12 @@ async fn no_link_sentence() {
         .expect_err("no link");
     assert_unreachable(&e);
     let e = forward
-        .host_call(&plugin(), "weather.now", Map::new(), CancellationToken::new())
+        .host_call(
+            &plugin(),
+            "weather.now",
+            Map::new(),
+            CancellationToken::new(),
+        )
         .await
         .expect("forwarded even with no link")
         .expect_err("no link");
@@ -366,11 +378,13 @@ async fn offers_and_facts_from_hub() {
     assert!(matches!(facts.privacy_mode, PrivacyMode::Local));
 
     let mut hub = Hub::new(&forward);
-    hub.send(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+    hub.send(
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-11-25",
         "clientInfo": { "name": "alexia", "version": "3.0.0" },
-        "capabilities": { "roots": {}, "sampling": {} } } }))
-        .await;
+        "capabilities": { "roots": {}, "sampling": {} } } }),
+    )
+    .await;
     // `serve` still answers initialize.
     assert_eq!(hub.served().await["method"], "initialize");
     hub.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))

@@ -463,12 +463,7 @@ mod tests {
         host.start(&on).await.expect("the host starts");
 
         let bus = Bus::new(64);
-        let channel = PhoneChannel::new(
-            store.clone(),
-            bus.clone(),
-            root.clone(),
-            Arc::default(),
-        );
+        let channel = PhoneChannel::new(store.clone(), bus.clone(), root.clone(), Arc::default());
         let feed = PhoneFeed::new(channel.clone(), store.clone(), host);
         channel.set_feed(feed.clone());
         let cancel = CancellationToken::new();
@@ -661,7 +656,14 @@ mod tests {
             .unwrap();
         let in_an_hour = now_ms() + 3_600_000;
         r.store
-            .job_add("at", "water the plants", "normal", "desktop", Some(in_an_hour), 1)
+            .job_add(
+                "at",
+                "water the plants",
+                "normal",
+                "desktop",
+                Some(in_an_hour),
+                1,
+            )
             .unwrap();
 
         let s = r.feed.status();
@@ -676,7 +678,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn sense_reaches_the_provider_and_is_took() {
         let mut r = rig("sense", Some("location.record")).await;
-        r.phone.say(&sense_line("batch-1", "location.record", 3)).await;
+        r.phone
+            .say(&sense_line("batch-1", "location.record", 3))
+            .await;
         assert_eq!(
             r.phone.read().await,
             PhoneDown::Took {

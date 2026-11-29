@@ -173,8 +173,7 @@ impl Carry {
             _ => return,
         };
         let at = a.get("at").and_then(Value::as_u64).unwrap_or(0);
-        if a.get("sensitive") == Some(&Value::Bool(true))
-            || now_ms().saturating_sub(at) > FRESH_MS
+        if a.get("sensitive") == Some(&Value::Bool(true)) || now_ms().saturating_sub(at) > FRESH_MS
         {
             return;
         }
@@ -359,16 +358,17 @@ async fn send(
             let _ = tx.try_send(ToolProgress {
                 progress: offset as f64,
                 total: Some(size as f64),
-                message: Some(format!("Sending {name}: {} of {}", human(offset), human(size))),
+                message: Some(format!(
+                    "Sending {name}: {} of {}",
+                    human(offset),
+                    human(size)
+                )),
                 ..ToolProgress::default()
             });
         }
         if last {
             let path = done.get("path").and_then(Value::as_str).unwrap_or("");
-            return Ok(format!(
-                "Sent {name} ({}) to {to}: {path}",
-                human(size)
-            ));
+            return Ok(format!("Sent {name} ({}) to {to}: {path}", human(size)));
         }
     }
 }

@@ -131,7 +131,8 @@ impl Fake {
     fn channel(&self, test: &str) -> Telegram {
         static N: AtomicUsize = AtomicUsize::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("alexia-p5-04-{test}-{}-{n}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("alexia-p5-04-{test}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         Telegram::new(
             Api::new(&self.base, token()),

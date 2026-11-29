@@ -103,14 +103,18 @@ impl DeviceCalls for Fake {
                 let length = args["length"].as_u64().unwrap() as usize;
                 assert!(length <= MIB, "a piece over 1 MiB was asked for");
                 let end = (offset + length).min(self.file.len());
-                let data = base64::engine::general_purpose::STANDARD.encode(&self.file[offset..end]);
+                let data =
+                    base64::engine::general_purpose::STANDARD.encode(&self.file[offset..end]);
                 Ok(obj(json!({ "data": data, "eof": end >= self.file.len() })))
             }
             "file.write_chunk" => {
                 self.writes.lock().unwrap().push(args.clone());
                 let offset = args["offset"].as_u64().unwrap() as usize;
                 if offset == 0 {
-                    assert!(args.get("transfer").is_none(), "the first piece named a transfer");
+                    assert!(
+                        args.get("transfer").is_none(),
+                        "the first piece named a transfer"
+                    );
                 } else if args.get("transfer").and_then(Value::as_str) != Some("t1") {
                     return Err("Send the transfer id that came back with the first piece.".into());
                 }
@@ -160,16 +164,28 @@ async fn clipboard_moves_on_switch() {
     let bus = Bus::new(64);
     let (tracker, cancel) = (TaskTracker::new(), CancellationToken::new());
     carry(&fake, Some(true)).start(&bus, &tracker, &cancel);
-    bus.publish(Event::Active { at: now_ms(), via: "mac".into() });
-    bus.publish(Event::Active { at: now_ms(), via: "pc".into() });
+    bus.publish(Event::Active {
+        at: now_ms(),
+        via: "mac".into(),
+    });
+    bus.publish(Event::Active {
+        at: now_ms(),
+        via: "pc".into(),
+    });
     let start = std::time::Instant::now();
     while fake.sets().is_empty() {
-        assert!(start.elapsed() < WAIT, "the clipboard was never carried over");
+        assert!(
+            start.elapsed() < WAIT,
+            "the clipboard was never carried over"
+        );
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     assert_eq!(fake.sets(), vec![("pc".to_owned(), "buy milk".to_owned())]);
     // The same device again, and the same text already there: nothing more.
-    bus.publish(Event::Active { at: now_ms(), via: "pc".into() });
+    bus.publish(Event::Active {
+        at: now_ms(),
+        via: "pc".into(),
+    });
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(fake.sets().len(), 1);
     cancel.cancel();
@@ -269,7 +285,10 @@ async fn file_round_trip_3_chunks() {
     assert_eq!(out.text, format!("Sent report.pdf (2.0 MiB) to pc: {PATH}"));
     assert_eq!(*fake.got.lock().unwrap(), file);
     let writes = fake.writes.lock().unwrap();
-    let last: Vec<bool> = writes.iter().map(|w| w["last"].as_bool().unwrap()).collect();
+    let last: Vec<bool> = writes
+        .iter()
+        .map(|w| w["last"].as_bool().unwrap())
+        .collect();
     assert_eq!(last, [false, false, true]);
     assert!(writes.iter().all(|w| w["sha256"] == "abc"));
     assert!(writes[1..].iter().all(|w| w["transfer"] == "t1"));
@@ -281,7 +300,10 @@ async fn folder_goes_to_the_receiver() {
     let fake = Fake::new(vec![1, 2, 3], "abc", "abc");
     let mut a = args();
     a.insert("folder".into(), json!("D:/Work"));
-    let out = SendFile(fake.clone()).call(SEND_FILE, &a, &ctx(None)).await.unwrap();
+    let out = SendFile(fake.clone())
+        .call(SEND_FILE, &a, &ctx(None))
+        .await
+        .unwrap();
     assert!(out.ok, "{}", out.text);
     assert_eq!(fake.writes.lock().unwrap()[0]["folder"], "D:/Work");
     assert!(out.text.starts_with("Sent report.pdf (3 bytes) to pc"));
