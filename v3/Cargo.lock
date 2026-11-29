@@ -168,6 +168,7 @@ dependencies = [
  "alexia-core",
  "alexia-gateway",
  "alexia-mcp",
+ "alexia-mesh",
  "alexia-scheduler",
  "alexia-store",
  "async-trait",

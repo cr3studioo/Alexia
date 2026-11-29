@@ -3,6 +3,8 @@
 //!
 //! The hub never names a plugin: ids come from manifests at runtime.
 
+mod devices;
+mod face;
 mod latency;
 mod media;
 mod proactive;
@@ -74,7 +76,11 @@ const USAGE: &str = "usage:
   alexia-hub brief --now [morning|evening|weekly]  ask the running hub for a brief
   alexia-hub silent list | allow <tool id> | remove <tool id>
                                                    what she may do on her own without asking
-  alexia-hub mute list | remove <id>               the sources of notices you muted";
+  alexia-hub mute list | remove <id>               the sources of notices you muted
+  alexia-hub devices                               paired devices: id, name, platform, reach, last seen, plugins
+  alexia-hub devices pair                          show a pairing code (QR, text, <data>/pair.svg); waits 5 min
+  alexia-hub devices revoke <id>                   unpair a device and remove its server
+  alexia-hub devices wake <id|hub>                 send Wake-on-LAN to a computer's network cards";
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -145,6 +151,10 @@ async fn main() -> ExitCode {
             store().and_then(|s| say(commands::mute_list(&s, now_ms())))
         }
         ([Some("mute"), Some("remove"), Some(id)], _) => mute_remove(id),
+        ([Some("devices")], _) => devices_list(),
+        ([Some("devices"), Some("pair")], _) => devices_pair().await,
+        ([Some("devices"), Some("revoke"), Some(id)], _) => devices_revoke(id).await,
+        ([Some("devices"), Some("wake"), Some(id)], _) => devices_wake(id).await,
         ([Some("import-v2"), Some("--files-only"), _], [_, _, folder]) => import(folder, true),
         ([Some("import-v2"), w], [_, folder]) if *w != Some("--files-only") => {
             import(folder, false)
@@ -187,6 +197,8 @@ struct Hub {
     store: Arc<Store>,
     host: McpHost,
     bus: Bus,
+    /// The host's dialer; `run` gives it the mesh node (P4-37).
+    dial: Arc<devices::MeshDial>,
 }
 
 /// Logs every plugin event at info, from the moment the bus exists.
@@ -226,15 +238,25 @@ fn open(layout: &Layout) -> Res<(Hub, Vec<PluginId>)> {
         let bus = bus.clone();
         Arc::new(move |e| bus.publish(Event::Plugin(e)))
     };
+    // Without a node (every verb but `run`) a device's server is offline, never refused.
+    let dial = devices::MeshDial::new(store.clone(), devices::DIAL_WITHIN);
     let cfg = HostConfig {
         layout: Layout::new(layout.root.clone()),
         plugin_dirs: dirs,
         node: node(),
         timings: Timings::default(),
-        dial: None,
+        dial: Some(dial.clone()),
     };
     let host = McpHost::new(cfg, store.clone(), Arc::new(NoUpcalls), sink);
-    Ok((Hub { store, host, bus }, enabled))
+    Ok((
+        Hub {
+            store,
+            host,
+            bus,
+            dial,
+        },
+        enabled,
+    ))
 }
 
 /// `open` → `start`, for the verbs that only look at plugins (`tools`, `plugins`).
@@ -471,9 +493,22 @@ async fn serve(
     );
     tooling.add_builtin(scheduler.tools());
 
+    // P4-37: the mesh node and a server per paired device, before `host.start` enables them.
+    let mesh = devices::Mesh::start(&store, &host, &hub.dial).await;
+    let enabled = mesh
+        .as_ref()
+        .map_or_else(|| enabled.to_vec(), |m| m.enabled(enabled));
+
     // 7. Residents spawned from here on get the agent's offers.
     host.set_upcalls(agent.clone());
-    host.start(enabled).await?;
+    host.start(&enabled).await?;
+    if let Some(m) = &mesh {
+        m.attach(&host, &bus, tracker, root, devices::Options::default())
+            .await;
+        host.set_prefer(m.prefer());
+        tooling.set_prefer(m.prefer());
+        channels.add(m.face.clone());
+    }
 
     // 8. Skills: the data folder's and each enabled plugin's declared folders (filled by `start`).
     let mut skill_dirs = vec![layout.skills()];
@@ -539,6 +574,9 @@ async fn serve(
     let window = Arc::new(alexia_api::WindowChannel::new(&bus));
     channels.add(window.clone());
     let handoff = gateway.clone();
+    if let Some(m) = &mesh {
+        gateway.set_follow(m.follow());
+    }
     for (channel, code) in channels::pairing_codes(&store)? {
         println!("Send {code} to the {channel} bot to pair it.");
     }
@@ -654,6 +692,9 @@ async fn serve(
 
     println!("Alexia hub is running. Press Ctrl+C to stop.");
     root.cancelled().await;
+    if let Some(m) = mesh {
+        m.node.close().await;
+    }
     Ok(())
 }
 
@@ -1301,6 +1342,140 @@ fn mute_remove(id: &str) -> Res<()> {
         return Err("There is no mute with that number.".into());
     }
     println!("Removed.");
+    Ok(())
+}
+
+// ---- the device verbs (P4-37) ----
+
+/// One line per paired device. Reach and plugins are what the running hub last saw; with no
+/// hub running every device is offline.
+fn devices_list() -> Res<()> {
+    let store = store()?;
+    let rows = store.devices()?;
+    if rows.is_empty() {
+        println!("No device is paired. `alexia-hub devices pair` pairs one.");
+    }
+    let live = store.kv_get("_core", devices::LIVE)?.unwrap_or_default();
+    for d in rows {
+        let now = &live[d.id.as_str()];
+        let reach = now["reach"].as_str().unwrap_or("offline");
+        let plugins: Vec<&str> = now["plugins"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str())
+            .collect();
+        let seen = d.last_seen.map_or_else(|| "never".to_owned(), utc);
+        println!(
+            "{}\t{}\t{}\t{reach}\t{seen}\t{}",
+            d.id,
+            d.name,
+            d.platform,
+            plugins.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// The longest `devices pair` waits for a device to join: the code's own 5 minutes, unless
+/// `ALEXIA_PAIR_WAIT_MS` says less (tests).
+fn pair_wait() -> Duration {
+    std::env::var("ALEXIA_PAIR_WAIT_MS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .map_or(Duration::from_secs(300), Duration::from_millis)
+}
+
+/// HB-18: a pairing offer as a QR in the terminal, as text and as `<data>/pair.svg`, then the
+/// wait for a device to join it.
+async fn devices_pair() -> Res<()> {
+    let layout = Layout::new(data_dir());
+    let store = Arc::new(Store::open(&layout.db())?);
+    let node = alexia_mesh::node::Node::start(
+        alexia_mesh::node::NodeConfig {
+            keychain: alexia_mesh::KEYCHAIN_HUB.into(),
+            name: devices::computer_name(),
+            role: alexia_mesh::Role::Hub,
+            ephemeral: secrets::in_memory(),
+            extra_addresses: vec![],
+        },
+        store,
+    )
+    .await?;
+    let result = pair_on(&node, &layout).await;
+    node.close().await;
+    result
+}
+
+async fn pair_on(node: &alexia_mesh::node::Node, layout: &Layout) -> Res<()> {
+    let offer = node.pair_offer(&devices::hello().await).await?;
+    let svg = layout.root.join("pair.svg");
+    std::fs::create_dir_all(&layout.root)?;
+    std::fs::write(&svg, &offer.qr_svg)?;
+    println!("{}", offer.qr_text);
+    println!("On the other computer, scan this or run `alexia-limb pair` with:");
+    println!("{}", offer.uri);
+    println!(
+        "The code is {}. The QR is also in {}.",
+        offer.code,
+        svg.display()
+    );
+    match tokio::time::timeout(pair_wait(), node.pair_wait(&offer)).await {
+        Ok(Ok(row)) => {
+            println!("Paired with {} ({}).", row.name, row.id);
+            Ok(())
+        }
+        Ok(Err(e)) => Err(e.into()),
+        Err(_) => {
+            let _ = node.pair_cancel(&offer).await;
+            Err("No device joined in time. Nothing was paired.".into())
+        }
+    }
+}
+
+/// Unpairs `id` and removes its server. A running hub drops its link within 30 s.
+async fn devices_revoke(id: &str) -> Res<()> {
+    let layout = Layout::new(data_dir());
+    let (hub, _) = open(&layout)?;
+    if !hub.store.device_revoke(id, now_ms())? {
+        return Err("No paired device has that id. `alexia-hub devices` lists them.".into());
+    }
+    // Nothing enabled: the servers are loaded so one can be removed, and none is started.
+    hub.host.start(&[]).await?;
+    let pid = PluginId(id.to_owned());
+    if hub.host.servers().iter().any(|s| s.id == id) {
+        hub.host.remove(&pid).await?;
+    }
+    hub.host.shutdown().await;
+    println!("Revoked. {id} can no longer reach this hub.");
+    Ok(())
+}
+
+/// Wake-on-LAN to the MACs a device sent in its Hello (`hub`: this PC's own).
+async fn devices_wake(id: &str) -> Res<()> {
+    let macs: Vec<String> = if id == devices::HUB {
+        alexia_mesh::wol::own_macs().await
+    } else {
+        let row = store()?
+            .device(id)?
+            .filter(|d| d.revoked_at.is_none())
+            .ok_or("No paired device has that id. `alexia-hub devices` lists them.")?;
+        row.hello["wake"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m.as_str().map(str::to_owned))
+            .collect()
+    };
+    let macs: Vec<[u8; 6]> = macs
+        .iter()
+        .filter_map(|m| alexia_mesh::wol::parse_mac(m))
+        .collect();
+    if macs.is_empty() {
+        return Err("No network card is known for it, so it can't be woken.".into());
+    }
+    alexia_mesh::wol::wake(&macs).await?;
+    println!("Wake sent to {} network card(s).", macs.len());
     Ok(())
 }
 

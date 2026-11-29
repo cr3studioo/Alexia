@@ -16,6 +16,8 @@ alexia-core = { path = "../alexia-core" }
 alexia-gateway = { path = "../alexia-gateway" }
 alexia-scheduler = { path = "../alexia-scheduler" }
 alexia-api = { path = "../alexia-api" }
+# The owner's devices: the mesh node, their links, presence and pairing (P4-37).
+alexia-mesh = { path = "../alexia-mesh" }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
