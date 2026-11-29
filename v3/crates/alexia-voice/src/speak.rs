@@ -136,9 +136,12 @@ fn pieces(raw: &str) -> Vec<String> {
     let mut s = spoken.as_str();
     let mut out = Vec::new();
     while s.chars().count() > SENTENCE_MAX {
-        let limit = s.char_indices().nth(SENTENCE_MAX).map_or(s.len(), |(i, _)| i);
+        let limit = s
+            .char_indices()
+            .nth(SENTENCE_MAX)
+            .map_or(s.len(), |(i, _)| i);
         let at = s[..limit]
-            .rfind(|c: char| matches!(c, ',' | ';' | ' '))
+            .rfind([',', ';', ' '])
             .map_or(limit, |i| i + 1);
         let head = s[..at].trim();
         if !head.is_empty() {
@@ -197,7 +200,11 @@ pub fn speakable(markdown: &str) -> String {
         }
         lines.push(inline(t));
     }
-    lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+    lines
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Inline markdown inside one line.
@@ -290,6 +297,9 @@ fn url_word(word: &str) -> String {
     if !(bare.starts_with("http://") || bare.starts_with("https://") || bare.starts_with("www.")) {
         return word.to_string();
     }
-    let trail = bare.len() - bare.trim_end_matches(['.', ',', ';', ':', '!', '?', ')']).len();
+    let trail = bare.len()
+        - bare
+            .trim_end_matches(['.', ',', ';', ':', '!', '?', ')'])
+            .len();
     format!("a link{}", &bare[bare.len() - trail..])
 }

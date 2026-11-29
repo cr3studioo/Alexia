@@ -59,7 +59,10 @@ fn restart_is_noticed() {
         Next::Restarted(vec!["Howdy.".to_string(), "Fine, thanks.".to_string()])
     );
     // After the restart it carries on from the new text.
-    assert_eq!(s.draft("Howdy. Fine, thanks. And you? "), say(&["And you?"]));
+    assert_eq!(
+        s.draft("Howdy. Fine, thanks. And you? "),
+        say(&["And you?"])
+    );
 }
 
 #[test]
