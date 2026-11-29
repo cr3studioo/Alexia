@@ -29,6 +29,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }   #
 # means writing a router.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
 tokio-stream = "0.1"       # (P2D-01) `ReceiverStream` for `axum::response::Sse`
+cpal = "0.16"              # (V3-6) microphones, speakers and loopback on Windows and macOS
 
 [workspace.lints.rust]
 unsafe_code = "deny"     # alexia-mcp's Job Object code opts out with a module-level allow
