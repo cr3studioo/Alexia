@@ -34,7 +34,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::node::Node;
 use crate::ops::{self, HubOp};
-use crate::{DeviceId, Error, Result, KEEPALIVE_MS, LINK_PATH, OP_FACE, OP_KILL, OP_PRESENCE};
+use crate::{
+    DeviceId, Error, Result, KEEPALIVE_MS, LINK_PATH, OP_FACE, OP_KILL, OP_PRESENCE, PHONE_PATH,
+    PLATFORM_IOS,
+};
 
 /// How long the hub waits for the limb's answer to a dial: connect's own dial timeout.
 const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -60,6 +63,17 @@ impl Node {
     /// Hub → limb: POST {bridge}/{endpoint}{LINK_PATH}, streaming body both ways. Err(Unreachable)
     /// within 15 s if the peer cannot be reached; Err(Refused) on connect's refusal codes.
     pub async fn dial(&self, device: &DeviceId) -> Result<Link> {
+        self.dial_path(device, LINK_PATH).await
+    }
+
+    /// Phone → hub: POST {bridge}/{hub endpoint}{PHONE_PATH}, streaming both ways. The same
+    /// errors as `dial`: NotPaired, Unreachable within 15 s, Refused on connect's codes.
+    pub async fn dial_hub(&self, hub: &DeviceId) -> Result<Link> {
+        self.dial_path(hub, PHONE_PATH).await
+    }
+
+    /// A duplex line stream to `device`'s operation at `path`.
+    async fn dial_path(&self, device: &DeviceId, path: &str) -> Result<Link> {
         let row = self
             .store()
             .device(&device.0)?
@@ -75,7 +89,7 @@ impl Node {
         // Until the link is handed out, failing anywhere drops the connection with it.
         let guard = closed.clone().drop_guard();
         let (body_tx, body) = out_body();
-        let request = Request::post(format!("/bridge/{}{LINK_PATH}", row.endpoint))
+        let request = Request::post(format!("/bridge/{}{path}", row.endpoint))
             .header(HOST, format!("127.0.0.1:{port}"))
             .header(AUTHORIZATION, format!("Bearer {secret}"))
             .header(CONTENT_TYPE, "application/x-ndjson")
@@ -122,6 +136,18 @@ impl Node {
     ) -> Result<()> {
         let host = host_service(self)?;
         *lock(&host.on_link) = Some(Arc::new(on_link));
+        register(self, &host).await
+    }
+
+    /// Hub: register the `phone` operation (POST PHONE_PATH) and hand each accepted link to
+    /// `on_phone`. 403 `{"error":"not a phone"}` unless the peer's row is role "limb" and
+    /// platform PLATFORM_IOS.
+    pub async fn accept_phones(
+        self: &Arc<Self>,
+        on_phone: impl Fn(DeviceId, Link) + Send + Sync + 'static,
+    ) -> Result<()> {
+        let host = host_service(self)?;
+        *lock(&host.on_phone) = Some(Arc::new(on_phone));
         register(self, &host).await
     }
 }
@@ -307,6 +333,7 @@ struct Host {
     port: u16,
     secret: String,
     on_link: Mutex<Option<OnLink>>,
+    on_phone: Mutex<Option<OnLink>>,
     on_op: Mutex<Option<OnOp>>,
 }
 
@@ -338,6 +365,7 @@ fn host_service(node: &Arc<Node>) -> Result<Arc<Host>> {
         port: listener.local_addr()?.port(),
         secret,
         on_link: Mutex::new(None),
+        on_phone: Mutex::new(None),
         on_op: Mutex::new(None),
     });
     tokio::spawn(accept(listener, Arc::downgrade(node), host.clone()));
@@ -350,6 +378,9 @@ async fn register(node: &Node, host: &Host) -> Result<()> {
     let mut operations = Vec::new();
     if lock(&host.on_link).is_some() {
         operations.push(json!({ "name": "link", "method": "POST", "path": LINK_PATH }));
+    }
+    if lock(&host.on_phone).is_some() {
+        operations.push(json!({ "name": "phone", "method": "POST", "path": PHONE_PATH }));
     }
     if lock(&host.on_op).is_some() {
         for (name, path) in [
@@ -456,15 +487,17 @@ async fn serve(node: &Weak<Node>, host: &Host, request: Request<Incoming>) -> Re
         if peer.role != "hub" {
             return answer(StatusCode::FORBIDDEN, r#"{"error":"not a hub"}"#);
         }
-        let (body_tx, body) = out_body();
-        let link = join(request.into_body(), body_tx, CancellationToken::new());
-        on_link(device, link);
-        let mut response = Response::new(body.boxed());
-        response.headers_mut().insert(
-            CONTENT_TYPE,
-            "application/x-ndjson".parse().expect("a header value"),
-        );
-        return response;
+        return linked(request, device, &*on_link);
+    }
+    if path == PHONE_PATH {
+        let Some(on_phone) = lock(&host.on_phone).clone() else {
+            return answer(StatusCode::NOT_FOUND, r#"{"error":"not found"}"#);
+        };
+        // The hub takes a phone line from its paired iPhones, and from nothing else.
+        if peer.role != "limb" || peer.platform != PLATFORM_IOS {
+            return answer(StatusCode::FORBIDDEN, r#"{"error":"not a phone"}"#);
+        }
+        return linked(request, device, &*on_phone);
     }
     if [OP_KILL, OP_PRESENCE, OP_FACE].contains(&path.as_str()) {
         let Some(on_op) = lock(&host.on_op).clone() else {
@@ -477,6 +510,23 @@ async fn serve(node: &Weak<Node>, host: &Host, request: Request<Incoming>) -> Re
         return ops::serve(device, &path, request.into_body(), &*on_op).await;
     }
     answer(StatusCode::NOT_FOUND, r#"{"error":"not found"}"#)
+}
+
+/// Accept a duplex link on `request`: hand it to `on_link` and stream this side's half back.
+fn linked(
+    request: Request<Incoming>,
+    device: DeviceId,
+    on_link: &(dyn Fn(DeviceId, Link) + Send + Sync),
+) -> Response<Out> {
+    let (body_tx, body) = out_body();
+    let link = join(request.into_body(), body_tx, CancellationToken::new());
+    on_link(device, link);
+    let mut response = Response::new(body.boxed());
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        "application/x-ndjson".parse().expect("a header value"),
+    );
+    response
 }
 
 #[cfg(test)]

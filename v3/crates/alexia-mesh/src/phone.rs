@@ -6,6 +6,7 @@
 //! phone ([`PhoneDown`]): `history`, `notices`, `draft`, `reply`, `notice`, `ask`, `took`, `run`,
 //! `status`. `apps/ios/AlexiaKit/Sources/AlexiaKit/Wire.swift` copies them exactly.
 
+use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
@@ -169,10 +170,7 @@ pub fn parse_up(line: &str) -> Option<PhoneUp> {
             }
             let mut bytes = 0;
             for file in files {
-                bytes += base64::engine::general_purpose::STANDARD
-                    .decode(&file.data)
-                    .ok()?
-                    .len();
+                bytes += STANDARD.decode(&file.data).ok()?.len();
                 if bytes > SAY_BYTES_MAX {
                     return None;
                 }
