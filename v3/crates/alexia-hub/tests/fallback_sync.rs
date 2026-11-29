@@ -546,6 +546,8 @@ async fn switch_pushed_when_it_changes() {
             fake.contexts.lock().unwrap()[n - 1].clone()
         }
     };
+    // Let the watch take its first look (this runtime is single-threaded).
+    tokio::time::sleep(Duration::from_millis(500)).await;
     // Written by another process: only the hub's look sees it.
     commands::set_killed(&env.store, "pc", now_ms()).unwrap();
     let p = pushed(1).await;

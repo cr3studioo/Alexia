@@ -844,16 +844,16 @@ fn barred_machine_never_starts_and_stops_a_running_one() {
     m.step(t0, false, false);
     assert_eq!(m.step(t0 + sec(30), false, false), [Action::Wake]);
     assert!(m.step(t0 + sec(30 + 120), false, false).is_empty());
-    assert!(m.step(t0 + sec(1000), false, false).is_empty());
+    assert!(m.step(t0 + sec(400), false, false).is_empty());
     // Cleared: the outage's wait is already over, so it starts.
     m.bar(false);
-    assert_eq!(m.step(t0 + sec(1005), false, false), [Action::Start]);
-    m.started(t0 + sec(1005), true);
+    assert_eq!(m.step(t0 + sec(405), false, false), [Action::Start]);
+    m.started(t0 + sec(405), true);
     // Set again while running: stopped, and not started again.
     m.bar(true);
-    assert_eq!(m.step(t0 + sec(1010), false, false), [Action::Stop]);
+    assert_eq!(m.step(t0 + sec(410), false, false), [Action::Stop]);
     m.stopped();
-    assert!(m.step(t0 + sec(1015), false, false).is_empty());
+    assert!(m.step(t0 + sec(415), false, false).is_empty());
 }
 
 #[test]
