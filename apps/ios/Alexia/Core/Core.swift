@@ -16,11 +16,13 @@ enum CoreError: Error, LocalizedError {
     }
 }
 
-/// The FFI handle. Only ever touched on `Core.queue`.
+/// The FFI handle. Only ever used on `Core.queue` and `Core.voiceQueue`; the library takes calls
+/// from both at once.
 private struct Handle: @unchecked Sendable { let p: OpaquePointer }
 
-/// The phone's Rust core (D-P5-3), as observable state. Every FFI call runs on one serial queue,
-/// never on the main thread (they block). Never logs the pairing URI or message text.
+/// The phone's Rust core (D-P5-3), as observable state. Every FFI call runs on a serial queue,
+/// never on the main thread (they block): the voice link's on one of their own, so a call's sound
+/// never waits behind `next`. Never logs the pairing URI, message text or audio.
 @MainActor @Observable final class Core {
     static let shared = Core()
 
@@ -45,6 +47,19 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
     @ObservationIgnored private var pump: Task<Void, Never>?
     @ObservationIgnored private var taps: [UUID: (PhoneDown?) -> Bool] = [:]
     @ObservationIgnored private var tookSeen: [String] = [] // newest last, bounded
+
+    /// The open call's sound: every voice event goes to it.
+    @ObservationIgnored var voiceCall: CallAudio?
+    @ObservationIgnored private let voiceQueue = DispatchQueue(label: "dev.alexia.phone.core.voice")
+    /// A voice link is open or opening, and its `speechClosed` has not been read: the pump runs.
+    @ObservationIgnored private var voiceUp = false
+    @ObservationIgnored private var voiceClosing: Task<Void, Never>?
+    /// Bumped by every `voiceClose`, so an open it overtook never happens.
+    @ObservationIgnored private var voiceEpoch = 0
+    /// Audio lines handed to `voiceQueue` and not yet sent.
+    @ObservationIgnored private var voicePending = 0
+    /// 3 s of 100 ms lines: past this the link is stalled and old sound is worth nothing.
+    private static let voiceBacklog = 30
 
     private init() {}
 
@@ -108,7 +123,7 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
     func connect() async {
         await ensureStarted()
         guard link != .unpaired, link != .connecting, link != .online else { return }
-        await stopPump()
+        if !voiceUp { await stopPump() } // a call's events must keep coming
         link = .connecting
         do {
             _ = try await request(["op": "connect", "after": after, "noticesSince": noticesSince])
@@ -117,7 +132,7 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
             return
         }
         link = .online
-        pump = Task { await self.runPump() }
+        startPump()
         await sendOutbox()
     }
 
@@ -148,9 +163,10 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
         }
     }
 
+    /// The phone link only: a call goes on, and so does the pump that feeds it.
     func disconnect() async {
         await ensureStarted()
-        await stopPump()
+        if !voiceUp { await stopPump() }
         _ = try? await request(["op": "disconnect"])
         if link != .unpaired { link = .offline("Not connected") }
         finishTaps()
@@ -158,6 +174,8 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
 
     func unpair() async {
         await ensureStarted()
+        voiceCall?.receive(.speechClosed)
+        await voiceClose()
         await stopPump()
         _ = try? await request(["op": "unpair"])
         link = .unpaired
@@ -165,6 +183,86 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
         after = 0
         noticesSince = 0
         finishTaps()
+    }
+
+    // MARK: the voice link (D-P6-15)
+
+    /// Opens the voice link and says the call is on. Set `voiceCall` first: events may arrive
+    /// before this returns. Throws the core's sentence, or `CancellationError` when `voiceClose`
+    /// was called meanwhile.
+    func voiceOpen() async throws {
+        let epoch = voiceEpoch
+        await ensureStarted()
+        await voiceClosing?.value
+        guard epoch == voiceEpoch else { throw CancellationError() }
+        guard handle != nil else { throw CoreError.notConnected }
+        voiceUp = true
+        startPump()
+        do {
+            try await voiceRequest(["op": "voice.open"])
+        } catch {
+            voiceUp = false // no link was made, so no `speechClosed` will come
+            if link != .online { await stopPump() }
+            throw error
+        }
+    }
+
+    /// 100 ms of the microphone, base64. Sent in order, without waiting; dropped when no call is
+    /// open or the link is far behind.
+    func voiceAudio(_ pcm: String) {
+        guard voiceCall != nil, voiceUp, voicePending < Self.voiceBacklog else { return }
+        voicePending += 1
+        voiceSend(["op": "voice.audio", "pcm": pcm]) { self.voicePending -= 1 }
+    }
+
+    /// The utterance `id` has been heard (or stopped).
+    func voicePlayed(_ id: String) {
+        guard voiceCall != nil, voiceUp else { return }
+        voiceSend(["op": "voice.played", "id": id]) {}
+    }
+
+    /// Says the call is off and closes the voice link. Fine when nothing is open.
+    func voiceClose() async {
+        voiceEpoch += 1
+        voiceCall = nil
+        let before = voiceClosing
+        let task = Task {
+            await before?.value
+            await self.doVoiceClose()
+        }
+        voiceClosing = task
+        await task.value
+    }
+
+    private func doVoiceClose() async {
+        await ensureStarted()
+        _ = try? await voiceRequest(["op": "voice.close"])
+        // The link's end is one more `speechClosed`: read it now, so it can't end the next call.
+        let deadline = Date().addingTimeInterval(3)
+        while voiceUp, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        voiceUp = false
+        if link != .online { await stopPump() }
+    }
+
+    private func voiceRequest(_ body: [String: String]) async throws {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        _ = try await rawCall(String(decoding: data, as: UTF8.self), on: voiceQueue)
+    }
+
+    /// Queued at once, so lines leave in the order they were made. The answer is not read: the
+    /// only news is that the call is gone, and `speechClosed` brings that.
+    private func voiceSend(_ body: [String: String], done: @escaping @MainActor @Sendable () -> Void) {
+        guard let h = handle, let data = try? JSONSerialization.data(withJSONObject: body) else {
+            done()
+            return
+        }
+        let json = String(decoding: data, as: UTF8.self)
+        voiceQueue.async {
+            if let s = json.withCString({ alexia_phone_call(h.p, $0) }) { alexia_phone_free_string(s) }
+            Task { @MainActor in done() }
+        }
     }
 
     // MARK: the outbox (D-P5-4)
@@ -191,6 +289,11 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
         }
     }
 
+    private func startPump() {
+        if let pump, !pump.isCancelled { return }
+        pump = Task { await self.runPump() }
+    }
+
     private func stopPump() async {
         guard let task = pump else { return }
         pump = nil
@@ -200,9 +303,16 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
 
     private func dispatch(_ line: String) {
         guard let down = Wire.decode(line) else {
-            if line.contains("\"t\":\"closed\"") {
+            if let event = VoiceEvent.decode(line) {
+                voiceCall?.receive(event) // handled on the call's own queue
+                if event == .speechClosed {
+                    voiceUp = false
+                    if link != .online { pump?.cancel() }
+                }
+            } else if line.contains("\"t\":\"closed\""), link == .online {
+                // (A close we asked for finds the link already off, or about to be.)
                 link = .offline("Can't reach your PC")
-                pump?.cancel()
+                if !voiceUp { pump?.cancel() }
                 finishTaps()
             }
             return // anything else unknown (a newer hub): ignored
@@ -250,9 +360,12 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
         await startTask?.value
     }
 
-    private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { cont in
-            queue.async { cont.resume(returning: work()) }
+    private func onQueue<T: Sendable>(
+        on other: DispatchQueue? = nil, _ work: @escaping @Sendable () -> T
+    ) async -> T {
+        let target = other ?? queue
+        return await withCheckedContinuation { cont in
+            target.async { cont.resume(returning: work()) }
         }
     }
 
@@ -262,9 +375,9 @@ private struct Handle: @unchecked Sendable { let p: OpaquePointer }
     }
 
     /// `{"ok":..}` → the value; `{"error":".."}` → CoreError.bad(sentence).
-    private func rawCall(_ json: String) async throws -> Any? {
+    private func rawCall(_ json: String, on other: DispatchQueue? = nil) async throws -> Any? {
         guard let h = handle else { throw CoreError.notConnected }
-        let answer: String? = await onQueue {
+        let answer: String? = await onQueue(on: other) {
             guard let s = json.withCString({ alexia_phone_call(h.p, $0) }) else { return nil }
             defer { alexia_phone_free_string(s) }
             return String(cString: s)

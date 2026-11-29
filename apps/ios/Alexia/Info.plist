@@ -34,6 +34,8 @@
 	<string>To reach Alexia on your PC.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>To scan the pairing code on your PC.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Alexia listens while you are in a call with her, and only then.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
@@ -41,6 +43,7 @@
 		<string>location</string>
 		<string>fetch</string>
 		<string>processing</string>
+		<string>audio</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

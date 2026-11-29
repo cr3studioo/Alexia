@@ -13,5 +13,10 @@ struct AlexiaShortcuts: AppShortcutsProvider {
             phrases: ["Tell \(.applicationName)", "Note for \(.applicationName)"],
             shortTitle: "Tell Alexia",
             systemImageName: "square.and.pencil")
+        AppShortcut(
+            intent: CallAlexiaIntent(),
+            phrases: ["Call \(.applicationName)", "Talk to \(.applicationName)"],
+            shortTitle: "Call Alexia",
+            systemImageName: "phone.fill")
     }
 }
