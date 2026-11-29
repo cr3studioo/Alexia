@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use alexia_mcp::{HostConfig, McpHost, NoUpcalls, PluginId, Timings};
+use alexia_mcp::{HostConfig, McpHost, PluginId, Timings};
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::ops::HubOp;
 use alexia_mesh::pair::{parse_pair_uri, BAD_URI};
@@ -18,6 +18,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::serve::{self, Facts};
 use crate::service;
+
+// Declared here, not in main.rs, so the tests that compile this file with `#[path]` get it too.
+#[path = "upcalls.rs"]
+mod upcalls;
+use upcalls::Forward;
 
 const USAGE: &str = "\
 usage:
@@ -280,8 +285,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The host for `layout`: its plugin folders, no upcalls yet (P4-14), events to `changes`.
-pub fn host(layout: &Layout, store: Arc<Store>, changes: broadcast::Sender<()>) -> McpHost {
+/// The host for `layout`: its plugin folders, upcalls forwarded to the hub (P4-14), events to `changes`.
+pub fn host(
+    layout: &Layout,
+    store: Arc<Store>,
+    up: Arc<Forward>,
+    changes: broadcast::Sender<()>,
+) -> McpHost {
     let cfg = HostConfig {
         layout: Layout::new(layout.root.clone()),
         plugin_dirs: plugin_dirs(layout),
@@ -289,7 +299,7 @@ pub fn host(layout: &Layout, store: Arc<Store>, changes: broadcast::Sender<()>) 
         timings: Timings::default(),
         dial: None,
     };
-    McpHost::new(cfg, store, Arc::new(NoUpcalls), serve::sink(changes))
+    McpHost::new(cfg, store, up, serve::sink(changes))
 }
 
 /// Make the host's enabled plugins match kv `_limb`/`enabled` (written by `plugins enable`).
@@ -308,10 +318,12 @@ async fn sync_enabled(host: &McpHost, store: &Store) {
 }
 
 async fn run() -> Res<()> {
+    service::rotate_log();
     let layout = layout();
     let store = open_store(&layout)?;
     let (changes, _) = broadcast::channel(16);
-    let host = host(&layout, store.clone(), changes.clone());
+    let forward = Forward::new(store.clone(), device_name());
+    let host = host(&layout, store.clone(), forward.clone(), changes.clone());
     host.start(&enabled(&store)?)
         .await
         .map_err(|e| format!("The plugins could not be started ({e})."))?;
@@ -325,7 +337,12 @@ async fn run() -> Res<()> {
     // The hub the open link is from, and that link's close switch. One link at a time.
     let current: Arc<Mutex<Option<(DeviceId, CancellationToken)>>> = Arc::default();
     let accepted = {
-        let (current, host, changes) = (current.clone(), host.clone(), changes.clone());
+        let (current, host, changes, forward) = (
+            current.clone(),
+            host.clone(),
+            changes.clone(),
+            forward.clone(),
+        );
         let device_name = node.name().to_string();
         node.accept_links(move |hub, link| {
             let old = lock(&current).replace((hub, link.closed.clone()));
@@ -337,7 +354,7 @@ async fn run() -> Res<()> {
                 platform: PLATFORM,
                 changes: changes.clone(),
             };
-            tokio::spawn(serve::serve(link, host.clone(), facts));
+            tokio::spawn(serve::serve(forward.link(link), host.clone(), facts));
         })
         .await
     };
@@ -376,6 +393,7 @@ async fn run() -> Res<()> {
     if let Some((_, closed)) = lock(&current).take() {
         closed.cancel();
     }
+    forward.detach();
     node.close().await;
     host.shutdown().await;
     println!("The limb stopped.");
