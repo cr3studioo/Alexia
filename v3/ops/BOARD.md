@@ -236,10 +236,10 @@
 | P4-34 | Core: local-only and guests applied in the loop | P4 | opus | P4-30, P4-31, P3-16 | alexia-core/{src/agent.rs, tests/guest_turns.rs} | merged | 0 | cr3studioo/v3-P4-34 | fast; chat.rs guest leak in FIXUP |
 | P4-35 | INTERFACES.md for P4 | P4 | opus | P3-35, P4-01..P4-07 | v3/specs/INTERFACES.md | merged | 0 | cr3studioo/v3-P4-35 | merged 11-29 (finished before the stop) |
 | P4-36 | Limb: wake the PC, then the fallback brain | P4 | sonnet | P4-07, P4-14, P4-33, P3-16, P3-36 | alexia-limb/{src/watch.rs (new), src/fallback.rs (new), tests/fallback.rs, src/main.rs ... | merged | 0 | cr3studioo/v3-P4-36 | merged 11-29 fast |
-| P4-37 | Hub: mesh, devices, presence, notices that follow | P4 | opus | P3-31, P4-05, P4-06, P4-07, P4-11, P4-12, P4-13, P4-32 | alexia-hub/{Cargo.toml, src/main.rs, src/devices.rs (new), src/face.rs (new), tests/dev... | running | 0 | cr3studioo/v3-P4-37 | resumed ctx_770c2ddf03c2 |
-| P4-38 | Hub: the clipboard follows, files move between devices | P4 | sonnet | P4-37, P4-16, P4-17 | alexia-hub/{src/carry.rs (new), src/main.rs, tests/carry.rs} | todo | 0 |  |  |
-| P4-39 | Kill switch from any device; local-only and guest commands | P4 | opus | P4-37, P4-34, P4-33, P4-36 | alexia-hub/{src/kill.rs (new), src/main.rs, tests/kill.rs}, alexia-core/src/commands.rs... | todo | 0 |  |  |
-| P4-40 | Hub: the fallback's turns come home | P4 | sonnet | P4-37, P4-36 | alexia-hub/{src/fallback.rs (new), src/main.rs, tests/fallback_sync.rs} | todo | 0 |  |  |
+| P4-37 | Hub: mesh, devices, presence, notices that follow | P4 | opus | P3-31, P4-05, P4-06, P4-07, P4-11, P4-12, P4-13, P4-32 | alexia-hub/{Cargo.toml, src/main.rs, src/devices.rs (new), src/face.rs (new), tests/dev... | merged | 0 | cr3studioo/v3-P4-37 | merged 11-29 fast |
+| P4-38 | Hub: the clipboard follows, files move between devices | P4 | sonnet | P4-37, P4-16, P4-17 | alexia-hub/{src/carry.rs (new), src/main.rs, tests/carry.rs} | ready | 0 |  | waits: main.rs shared with P4-39 |
+| P4-39 | Kill switch from any device; local-only and guest commands | P4 | opus | P4-37, P4-34, P4-33, P4-36 | alexia-hub/{src/kill.rs (new), src/main.rs, tests/kill.rs}, alexia-core/src/commands.rs... | running | 0 | cr3studioo/v3-P4-39 | ctx_16fa9530d91e fast |
+| P4-40 | Hub: the fallback's turns come home | P4 | sonnet | P4-37, P4-36 | alexia-hub/{src/fallback.rs (new), src/main.rs, tests/fallback_sync.rs} | ready | 0 |  | waits: main.rs shared with P4-39 |
 | P4-41 | The window joins the handoff | P4 | sonnet | P3-16, P4-32, P4-46 | alexia-api/{src/chat.rs, tests/handoff.rs} | merged | 1 | cr3studioo/v3-P4-41 | approve; CEO swapped Live/BusyGuard drop order |
 | P4-42 | A day across devices, simulated | P4 | sonnet | P4-38, P4-39, P4-40, P4-41 | alexia-hub/tests/mesh_day.rs | todo | 0 |  |  |
 | P4-43 | Owner: the Mac limb, paired, the hands on both computers | P4 | sonnet | P4-42, all plugin tasks | v3/ops/reports/{P4-e2e.md, p4-mac.sh} | todo | 0 |  |  |
@@ -254,11 +254,11 @@
 | P3-42 | Missing openWorldHint counts as open world | P3 | opus | P4-30, P4-31 | alexia-core/{src/permissions.rs, tests/open_world_default.rs} | merged | 1 | cr3studioo/v3-P3-42 | CEO fix: 3 builtins openWorldHint false |
 | P3-43 | Plugin notice keys prefixed by provider; done() to owner only | P3 | opus | P3-39, P3-41 | alexia-scheduler/{src/notices.rs, src/lib.rs, tests/notice_keys.rs}, alexia-hub/src/proactive.rs | merged | 1 | cr3studioo/v3-P3-43 | approve |
 | P3-33-ops | Apply A-21 settings to the real hub data | P3 | sonnet | P3-33 | owner data folder, v3/ops/reports/P3-33-ops.md | merged | 1 | cr3studioo/v3-P3-33-ops | settings applied, backup on D: |
-| P5-01 | Capabilities for P5 | P5 | sonnet | none | docs/spec/capabilities.md | running | 0 | cr3studioo/v3-P5-01 | ctx_8786cc292ce6 fast |
+| P5-01 | Capabilities for P5 | P5 | sonnet | none | docs/spec/capabilities.md | merged | 0 | cr3studioo/v3-P5-01 | merged 11-29 fast |
 | P5-02 | Mesh: the phone link and its wire | P5 | opus | none | alexia-mesh/{src/types.rs, src/lib.rs, src/phone.rs (new), src/link.rs, tests/phone.rs} | running | 0 | cr3studioo/v3-P5-02 | ctx_83f48062c9f9 fast |
 | P5-03 | Gateway: one conversation on every channel | P5 | sonnet | none | alexia-gateway/{src/gateway.rs, src/lib.rs, tests/one_conversation.rs}, alexia-api/src/... | running | 0 | cr3studioo/v3-P5-03 | ctx_6591d6cb89d3 fast |
 | P5-04 | Telegram: rich replies | P5 | opus | none | alexia-gateway/{src/channels/telegram/html.rs (new), src/channels/telegram/api.rs, src/... | ready | 0 |  |  |
-| P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | todo | 0 |  |  |
+| P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | running | 0 | cr3studioo/v3-P5-05 | ctx_77be8343dc08 fast |
 | P5-06 | alexia-phone: the phone's core and its C ABI | P5 | opus | P5-02 | alexia-phone/{Cargo.toml, src/lib.rs, src/phone.rs, src/ffi.rs, include/alexia_phone.h,... | todo | 0 |  |  |
 | P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | todo | 0 |  |  |
 | P5-08 | Hub: runs, status and sense for the phone | P5 | opus | P5-07, P5-01 | alexia-hub/{src/phone_feed.rs (new), src/phone.rs, src/main.rs} | todo | 0 |  |  |

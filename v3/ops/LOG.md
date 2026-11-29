@@ -927,3 +927,5 @@
 - 2026-11-29 01:54 NOTE for P5-10: its spec adds an ios job in .github/workflows/; the builder prompt forbids workflow edits. Dispatch it with an explicit approval line for that one file (no Alexia Dev references, hard rule 3) and check the diff before merge.
 - 2026-11-29 02:20 P4-36 merged untested (A-30). LATER: limb tests have no paused clock (tokio test-util off); fallback builds its own McpHost and polls Telegram for 409. Nothing newly ready (P4-38/39/40 wait on P4-37).
 - 2026-11-29 02:22 P5-03 dispatched (sonnet under A-31; 2 opus live), c1 45%, ctx_6591d6cb89d3.
+- 2026-11-29 02:50 P5-01 merged (docs only). P4-37 merged untested (A-30). LATER: call_capability_on cannot reach mesh servers (add_server manifests carry no provides); face.rs calls notify.show directly. P4-38, P4-39, P4-40, P5-05 ready.
+- 2026-11-29 02:52 P4-38/39/40 share alexia-hub/src/main.rs: run one at a time. Dispatched P4-39 (opus, ctx_16fa9530d91e) and P5-05 (sonnet, ctx_77be8343dc08), c1.
