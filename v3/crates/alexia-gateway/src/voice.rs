@@ -82,7 +82,10 @@ pub(crate) fn transcript_text(transcript: &str) -> String {
         if text.chars().count() <= TRANSCRIPT_MAX_CHARS {
             return text;
         }
-        keep = keep.saturating_sub(text.chars().count() - TRANSCRIPT_MAX_CHARS + 1);
+        let overhead = text.chars().count() - body.chars().count();
+        keep = keep
+            .min(TRANSCRIPT_MAX_CHARS.saturating_sub(overhead))
+            .saturating_sub(1);
         body = cut_at_word(&body, keep);
     }
 }

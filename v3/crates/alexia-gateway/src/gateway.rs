@@ -1637,7 +1637,10 @@ impl TurnCtx {
                 voice: false,
             };
             if let Err(e) = self.ch.send(&self.chat, &quote).await {
-                tracing::warn!(channel = self.ch.name(), "gateway: sending a transcript: {e}");
+                tracing::warn!(
+                    channel = self.ch.name(),
+                    "gateway: sending a transcript: {e}"
+                );
             }
         }
 
