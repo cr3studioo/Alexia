@@ -2678,6 +2678,140 @@ round: the phone `dial_hub`s `PHONE_PATH` and the hub `accept_phones`. Its lines
 `alexia_mesh::phone`'s, never JSON-RPC, and the hub never adds a phone as an MCP server.
 `alexia-mesh` uses the workspace's `base64` for `parse_up`'s byte limit.
 
+### 2.10 `alexia-phone` (lib + staticlib, P5)
+
+(P5, P5-06, D-P5-3) The iPhone's core: the same mesh code as every other device, a limb-role
+node and a small store in one `Phone`, and a C ABI of five functions for Swift (P5-11).
+`crate-type = ["staticlib", "rlib"]`: the staticlib goes into `AlexiaCore.xcframework` for
+`aarch64-apple-ios` and `aarch64-apple-ios-sim` (P5-10); the rlib is what `cargo test --workspace`
+tests on Windows. Dependencies: `alexia-store`, `alexia-mesh`, `tokio`, `tokio-util`, `serde`,
+`serde_json`, `thiserror`, `tracing`, all from the workspace. Line contents are conversations and
+a pairing URI carries its code: neither is ever logged.
+
+```rust
+pub mod ffi;          // the C ABI below; the only #![allow(unsafe_code)] module in the crate
+pub use phone::*;     // mod phone is private; everything below is re-exported at the root
+
+pub struct PhoneConfig {
+    /// The app's Application Support folder; `phone.db` lives here. Ignored when `ephemeral`.
+    pub dir: PathBuf,
+    /// Shown on the hub: the phone's name ("Vaclav's iPhone").
+    pub name: String,
+    pub app_version: String,
+    /// Tests: an in-memory store and a fresh key, no keychain.
+    pub ephemeral: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhoneEvent {
+    Down(PhoneDown),
+    /// The link ended (either side).
+    Closed,
+}
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)] Mesh(#[from] alexia_mesh::Error),
+    #[error(transparent)] Store(#[from] alexia_store::Error),
+    #[error("This iPhone isn't paired with your PC yet.")] NotPaired,
+    #[error("Not connected to your PC right now.")] NotConnected,
+    #[error("{0}")] Bad(String),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Phone { /* node, store, app_version, the open link, a generation counter, events (256 held) */ }
+impl Phone {
+    /// Node::start with KEYCHAIN_PHONE, Role::Limb; Store::open(dir/phone.db) (open_in_memory if ephemeral).
+    pub async fn start(cfg: PhoneConfig) -> Result<Arc<Phone>>;
+    /// The store the phone keeps its hub in (tests, and the hub's phone_day test).
+    pub fn store(&self) -> &Arc<Store>;
+    /// The paired hub's row (role "hub", not revoked), if any.
+    pub fn hub(&self) -> Result<Option<DeviceRow>>;
+    /// Join the hub whose QR said `uri` (Hello { role: Limb, platform: PLATFORM_IOS, appVersion,
+    /// wake: [] }), then revoke any other hub: a phone has one PC. The old hub is revoked only once
+    /// the new one is paired, so a failed pairing loses nothing.
+    pub async fn pair(&self, uri: &str) -> Result<DeviceRow>;
+    /// dial_hub, send Hello { after, noticesSince, appVersion } as the first line, pump lines that
+    /// parse as PhoneDown into events (others dropped with a debug log), Closed when the link ends.
+    /// Connecting while connected closes the old link first; a link a newer `connect` replaced
+    /// ends without a Closed. NotPaired with no hub.
+    pub async fn connect(&self, after: i64, notices_since: Ms) -> Result<()>;
+    pub fn connected(&self) -> bool;
+    /// One line; NotConnected if no link.
+    pub async fn send(&self, up: &PhoneUp) -> Result<()>;
+    /// The next event, or None after `wait`.
+    pub async fn next(&self, wait: Duration) -> Option<PhoneEvent>;
+    pub async fn disconnect(&self);
+    /// Revoke the hub (this side only) and disconnect.
+    pub async fn unpair(&self) -> Result<()>;
+    /// Disconnect, then close the node.
+    pub async fn stop(self: Arc<Self>);
+}
+
+// ---- ffi.rs ----
+/// What `alexia_phone_start` hands out: a runtime (two worker threads) and the phone on it.
+pub struct AlexiaPhone { /* rt: tokio::runtime::Runtime, phone: Arc<Phone> */ }
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_start(config_json: *const c_char, error_out: *mut *mut c_char) -> *mut AlexiaPhone;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_call(phone: *mut AlexiaPhone, request_json: *const c_char) -> *mut c_char;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_next(phone: *mut AlexiaPhone, wait_ms: u32) -> *mut c_char;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_free_string(s: *mut c_char);
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_stop(phone: *mut AlexiaPhone);
+```
+
+`include/alexia_phone.h`, verbatim (with `include/module.modulemap`: `module AlexiaPhoneFFI {
+header "alexia_phone.h" export * }`):
+
+```c
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* alexia-phone's C ABI (v3/crates/alexia-phone/src/ffi.rs). Every string is UTF-8 JSON. */
+#ifndef ALEXIA_PHONE_H
+#define ALEXIA_PHONE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct AlexiaPhone AlexiaPhone;
+/* config_json: {"dir","name","appVersion"}. NULL on failure, with *error_out a sentence the caller frees. */
+AlexiaPhone *alexia_phone_start(const char *config_json, char **error_out);
+/* request_json → {"ok":<value>} or {"error":"<sentence>"}. Blocks; never call on the main thread. */
+char *alexia_phone_call(AlexiaPhone *phone, const char *request_json);
+/* The next PhoneDown line, or {"t":"closed"}, or NULL when nothing came within wait_ms. Blocks. */
+char *alexia_phone_next(AlexiaPhone *phone, uint32_t wait_ms);
+void alexia_phone_free_string(char *s);
+void alexia_phone_stop(AlexiaPhone *phone);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+```
+
+Every call runs on the handle's own runtime (`block_on`) inside `catch_unwind`, so a panic is an
+error answer ("Something went wrong inside Alexia."), never an abort across the boundary. A null
+handle is the answer `{"error":"Alexia isn't running on this iPhone."}`, never a dereference.
+Every string handed out is freed with `alexia_phone_free_string`. The start config is
+`{"dir","name","appVersion","ephemeral"?}` (camelCase; `ephemeral` is honoured only under
+`debug_assertions`). `alexia_phone_next` answers the next `PhoneDown` exactly as `encode` writes
+it, `{"t":"closed"}` for `PhoneEvent::Closed`, or null when nothing came within `wait_ms`.
+
+The requests `alexia_phone_call` takes, by `"op"`; each answer is `{"ok":<value>}` or
+`{"error":"<sentence>"}` (an `Error`'s `Display`):
+
+| Request | `ok` value | Errors besides the `Error` sentences |
+|---|---|---|
+| `{"op":"status"}` | `{"paired": bool, "hub": {"id","name"} \| null, "connected": bool}` | |
+| `{"op":"pair","uri":"<QR text>"}` | `{"id","name"}` of the hub | no `uri`: "Pairing needs the text of your PC's QR code." |
+| `{"op":"connect","after"?: i64,"noticesSince"?: i64}` | `{}` | (missing numbers are 0) |
+| `{"op":"send","up":<PhoneUp>}` | `{}` | `up` fails `parse_up`: "That message can't be sent to your PC." |
+| `{"op":"disconnect"}` | `{}` | |
+| `{"op":"unpair"}` | `{}` | |
+| anything else | | "Alexia doesn't know that request." |
+
+A null or non-UTF-8 request is "The request was empty."; text that is not JSON is "The request
+isn't JSON.".
+
 The link (D-P4-5): one long `POST /alexia/mcp/1` from hub to limb through connect's bridge,
 newline-delimited JSON-RPC both ways (request body up, response body down). Each side writes a
 bare `\n` every `KEEPALIVE_MS` (connect closes a connection idle for 15 s) and drops empty lines
