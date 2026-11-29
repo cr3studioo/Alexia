@@ -485,7 +485,7 @@ fn settings_defaults_and_partial_json() {
     );
 
     store
-        .kv_set("_core", "voice", &json!({ "volume": 0.5 }))
+        .kv_set("_core", "voice_settings", &json!({ "volume": 0.5 }))
         .unwrap();
     let partial = VoiceSettings::load(&store);
     assert_eq!(
@@ -496,7 +496,7 @@ fn settings_defaults_and_partial_json() {
         }
     );
 
-    store.kv_set("_core", "voice", &json!("loud")).unwrap();
+    store.kv_set("_core", "voice_settings", &json!("loud")).unwrap();
     assert_eq!(VoiceSettings::load(&store), VoiceSettings::default());
 
     let mine = VoiceSettings {
@@ -507,7 +507,7 @@ fn settings_defaults_and_partial_json() {
     };
     mine.save(&store).unwrap();
     assert_eq!(VoiceSettings::load(&store), mine);
-    let stored = store.kv_get("_core", "voice").unwrap().unwrap();
+    let stored = store.kv_get("_core", "voice_settings").unwrap().unwrap();
     assert_eq!(stored["followMs"], json!(9000));
     assert_eq!(stored["listening"], json!(false));
     assert_eq!(stored["mic"], json!("USB Mic"));

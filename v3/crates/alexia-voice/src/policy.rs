@@ -9,7 +9,7 @@ use crate::Result;
 
 const NS: &str = "_core";
 /// Two halves: the whole word quoted is a plugin id, which the plugin-name check (§7) bans.
-const KEY: &str = concat!("voi", "ce");
+const KEY: &str = "voice_settings";
 
 /// Missing keys take the defaults.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
