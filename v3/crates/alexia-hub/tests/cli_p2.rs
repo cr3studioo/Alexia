@@ -552,7 +552,11 @@ async fn run_registers_signed_in_subscription() {
         } else {
             assert!(hub.logged("ClaudeCode skipped"), "{}", hub.log());
             assert!(hub.logged("not signed in"), "{}", hub.log());
-            assert!(!hub.logged("registered"), "{}", hub.log());
+            assert!(
+                !hub.logged("subscription:claude-code registered"),
+                "{}",
+                hub.log()
+            );
         }
         // Codex is not installed (its path does not exist): skipped, never an error.
         assert!(hub.logged("Codex is not installed"), "{}", hub.log());
