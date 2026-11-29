@@ -18,7 +18,7 @@ use alexia_mesh::link::into_stdio;
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::ops::HubOp;
 use alexia_mesh::presence::{self, Here, Said, Seen};
-use alexia_mesh::{DeviceId, Hello, MeshEvent, Reach, Role, KEYCHAIN_HUB};
+use alexia_mesh::{DeviceId, Hello, MeshEvent, Reach, Role, KEYCHAIN_HUB, PLATFORM_IOS};
 use alexia_store::{now_ms, DeviceRow, Ms, Store};
 use serde_json::{json, Value};
 use tokio::process::{ChildStdin, ChildStdout};
@@ -52,6 +52,37 @@ const ACTIVE_MS: u64 = 60_000;
 /// running hub last saw of each device, for `alexia-hub devices`.
 const SERVERS: &str = "servers";
 pub const LIVE: &str = "devices.live";
+/// (P5-07) The phone's gateway channel; its chat is the device id.
+pub const PHONE: &str = "phone";
+
+/// (P5-07) The phone channel as the mesh sees it. A trait so this file builds without
+/// `phone.rs` (tests/devices.rs compiles it alone).
+pub trait Phones: Send + Sync {
+    /// The phones with a live link now.
+    fn connected(&self) -> Vec<String>;
+    /// Close `device`'s link, if it has one.
+    fn close(&self, device: &str);
+}
+
+type PhonesCell = Arc<OnceLock<Arc<dyn Phones>>>;
+
+/// (P5-07) A phone is a paired device but never a server: it dials the hub (D-P5-1).
+pub fn is_phone(row: &DeviceRow) -> bool {
+    row.platform == PLATFORM_IOS
+}
+
+/// What `alexia-hub devices` shows in the platform column.
+pub fn platform(row: &DeviceRow) -> &str {
+    if is_phone(row) {
+        PHONE
+    } else {
+        &row.platform
+    }
+}
+
+fn phone_id(store: &Store, device: &str) -> bool {
+    matches!(store.device(device), Ok(Some(row)) if is_phone(&row))
+}
 
 /// `HostConfig.dial`: opens a device's link through the mesh node, once the node is set.
 pub struct MeshDial {
@@ -159,8 +190,14 @@ impl Presence {
 
     /// D-P4-7 at `now`: the hub first, then the devices by id.
     pub fn here(&self, now: Ms) -> Option<Here> {
+        self.here_without(now, &BTreeSet::new())
+    }
+
+    /// `here` as if the devices in `skip` had never reported.
+    pub fn here_without(&self, now: Ms, skip: &BTreeSet<String>) -> Option<Here> {
         let mut seen: Vec<Seen> = lock(&self.seen)
             .iter()
+            .filter(|(d, _)| !skip.contains(*d))
             .map(|(d, (idle_ms, locked, at))| Seen {
                 device: DeviceId(d.clone()),
                 idle_ms: *idle_ms,
@@ -223,6 +260,8 @@ pub struct Mesh {
     store: Arc<Store>,
     /// The device servers, to enable at `host.start`.
     pub servers: Vec<PluginId>,
+    /// (P5-07) Set once the phone channel exists.
+    phones: PhonesCell,
 }
 
 /// How `attach` runs: tests shorten the period and leave this PC's own input out.
@@ -274,6 +313,9 @@ impl Mesh {
         let _ = store.kv_set("_core", LIVE, &json!({}));
         let mut servers = vec![];
         for row in store.devices().unwrap_or_default() {
+            if is_phone(&row) {
+                continue;
+            }
             if let Some(id) = register(host, &row).await {
                 servers.push(id);
             }
@@ -284,7 +326,14 @@ impl Mesh {
             face: DeviceChannel::new(host.clone()),
             store: store.clone(),
             servers,
+            phones: PhonesCell::default(),
         }
+    }
+
+    /// (P5-07) The phone channel: `follow` asks it which phones are connected, a revoked phone's
+    /// link is closed. A second call does nothing.
+    pub fn set_phones(&self, phones: Arc<dyn Phones>) {
+        let _ = self.phones.set(phones);
     }
 
     /// `enabled` and the device servers.
@@ -325,6 +374,8 @@ impl Mesh {
             store: self.store.clone(),
             bus: bus.clone(),
             presence: self.presence.clone(),
+            phones: self.phones.clone(),
+            known_phones: Mutex::new(phone_ids(&self.store)),
         };
         let (mut events, mut said) = (self.node.events(), bus.subscribe());
         let cancel = cancel.child_token();
@@ -372,10 +423,36 @@ impl Mesh {
         })
     }
 
-    /// Step 8: the gateway's `set_follow`.
+    /// Step 8: the gateway's `set_follow`. (P5-07) A phone the owner is at is the `phone`
+    /// channel's chat while its link is up; otherwise the answer without that phone (HB-06).
     pub fn follow(&self) -> Arc<dyn Fn() -> Option<Origin> + Send + Sync> {
-        let presence = self.presence.clone();
-        Arc::new(move || origin(presence.here(now_ms())))
+        let (presence, store, phones) = (
+            self.presence.clone(),
+            self.store.clone(),
+            self.phones.clone(),
+        );
+        Arc::new(move || {
+            let now = now_ms();
+            let mut skip = BTreeSet::new();
+            loop {
+                let here = presence.here_without(now, &skip);
+                let device = match &here {
+                    Some(Here::Device(d)) if d.0 != HUB && phone_id(&store, &d.0) => d.0.clone(),
+                    _ => return origin(here),
+                };
+                if phones
+                    .get()
+                    .is_some_and(|p| p.connected().contains(&device))
+                {
+                    return Some(Origin::Channel {
+                        channel: PHONE.into(),
+                        chat: device,
+                    });
+                }
+                // Each pass skips one more device, so this ends.
+                skip.insert(device);
+            }
+        })
     }
 }
 
@@ -432,6 +509,21 @@ struct Loop {
     store: Arc<Store>,
     bus: Bus,
     presence: Arc<Presence>,
+    phones: PhonesCell,
+    /// The paired phones `sync` last saw, so a phone paired or revoked elsewhere still moves
+    /// connect's allowlist although it never has a server.
+    known_phones: Mutex<BTreeSet<String>>,
+}
+
+/// The ids of the paired, not revoked phones.
+fn phone_ids(store: &Store) -> BTreeSet<String> {
+    store
+        .devices()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(is_phone)
+        .map(|d| d.id)
+        .collect()
 }
 
 impl Loop {
@@ -462,12 +554,20 @@ impl Loop {
                     self.add(&row).await;
                 }
             }
-            MeshEvent::Revoked { device } => self.gone(&device.0).await,
+            MeshEvent::Revoked { device } => {
+                if let Some(p) = self.phones.get() {
+                    p.close(&device.0);
+                }
+                self.gone(&device.0).await
+            }
         }
     }
 
     /// A device paired here or by `alexia-hub devices pair`: its server, enabled.
     async fn add(&self, row: &DeviceRow) {
+        if is_phone(row) {
+            return;
+        }
         if let Some(id) = register(&self.host, row).await {
             if let Err(e) = self.host.set_enabled(&id, true).await {
                 tracing::warn!(device = %row.id, "the device's server was not switched on: {e}");
@@ -492,7 +592,25 @@ impl Loop {
         let rows = self.store.devices().unwrap_or_default();
         let servers = self.host.servers();
         let mut changed = false;
-        for row in &rows {
+        let phones: BTreeSet<String> = rows
+            .iter()
+            .filter(|r| is_phone(r))
+            .map(|r| r.id.clone())
+            .collect();
+        {
+            let mut known = lock(&self.known_phones);
+            if *known != phones {
+                for gone in known.difference(&phones) {
+                    if let Some(p) = self.phones.get() {
+                        p.close(gone);
+                    }
+                    self.presence.forget(gone);
+                }
+                *known = phones;
+                changed = true;
+            }
+        }
+        for row in rows.iter().filter(|r| !is_phone(r)) {
             if !servers.iter().any(|s| s.id == row.id) {
                 self.add(row).await;
                 changed = true;
@@ -521,7 +639,7 @@ impl Loop {
             .map(|p| p.id.0)
             .collect();
         for row in self.store.devices().unwrap_or_default() {
-            if running.contains(&row.id) {
+            if running.contains(&row.id) || is_phone(&row) {
                 continue;
             }
             let device = DeviceId(row.id);
