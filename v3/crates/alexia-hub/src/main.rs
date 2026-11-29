@@ -479,6 +479,8 @@ async fn serve(
     for c in channels::configured(store.clone(), layout) {
         channels.add(switch.channel(c));
     }
+    // P1-17: "no channel" means none configured; the mesh face and the phone don't count.
+    let none_configured = channels.all().is_empty();
     let asker = Asker::with_window(
         channels.clone(),
         store.clone(),
@@ -607,7 +609,7 @@ async fn serve(
         host: host.clone(),
         cache: layout.cache(),
     });
-    if channels.all().is_empty() {
+    if none_configured {
         println!(
             "No channel is set up. Run `alexia-hub secret set <key>` with one of: {}",
             channels::secret_keys().join(", ")

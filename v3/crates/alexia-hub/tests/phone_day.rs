@@ -412,12 +412,7 @@ impl Builtin for Pd {
         vec![spec(SNAP, "take a picture"), spec(PROBE, "look around")]
     }
 
-    async fn call(
-        &self,
-        name: &str,
-        _: &Map<String, Value>,
-        _: &ToolCtx,
-    ) -> Option<ToolOutcome> {
+    async fn call(&self, name: &str, _: &Map<String, Value>, _: &ToolCtx) -> Option<ToolOutcome> {
         let files = match name {
             SNAP => {
                 std::fs::create_dir_all(&self.dir).unwrap();
@@ -855,7 +850,11 @@ async fn phone_pairs_and_is_not_a_server() {
     let id = w.phone_row.id.clone();
 
     // `alexia-hub devices`: the row, with the platform it prints.
-    let row = w.store.device(&id).unwrap().expect("the hub's row of the phone");
+    let row = w
+        .store
+        .device(&id)
+        .unwrap()
+        .expect("the hub's row of the phone");
     assert!(row.revoked_at.is_none());
     assert_eq!(row.role, "limb");
     assert!(devices::is_phone(&row));
@@ -874,7 +873,10 @@ async fn phone_pairs_and_is_not_a_server() {
         "the phone became an MCP server"
     );
     let tools = w.host.tools().await;
-    assert!(tools.iter().all(|t| t.plugin.0 != id), "a tool from the phone");
+    assert!(
+        tools.iter().all(|t| t.plugin.0 != id),
+        "a tool from the phone"
+    );
     assert!(
         tools.iter().any(|t| t.plugin.0 == PLACE_LOG),
         "the fixture's tools are not listed"
@@ -956,7 +958,11 @@ async fn rich_reply_on_telegram() {
     assert!(
         until(90, || !tg.bodies("sendPhoto").is_empty()).await,
         "no sendPhoto; the calls were {:?}",
-        lock(&w.tg.st).calls.iter().map(|(m, _)| m.clone()).collect::<Vec<_>>()
+        lock(&w.tg.st)
+            .calls
+            .iter()
+            .map(|(m, _)| m.clone())
+            .collect::<Vec<_>>()
     );
     w.done().await;
 }
@@ -1033,7 +1039,10 @@ async fn notice_follows_the_phone() {
     };
     assert_eq!(notice.text, "Your parcel is here");
     assert!(
-        notice.buttons.iter().any(|b| b.data == format!("n:{id}:useful")),
+        notice
+            .buttons
+            .iter()
+            .any(|b| b.data == format!("n:{id}:useful")),
         "{notice:?}"
     );
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1078,7 +1087,10 @@ async fn missed_notices_come_with_hello() {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 
-    w.phone.connect(0, since).await.expect("the phone reconnects");
+    w.phone
+        .connect(0, since)
+        .await
+        .expect("the phone reconnects");
     let items = wait(&w.phone, "Notices with the Hello", |d| match d {
         PhoneDown::Notices { items } => Some(items.clone()),
         _ => None,
@@ -1131,6 +1143,9 @@ async fn sense_reaches_the_capability() {
         matches!(d, PhoneDown::Took { id } if id == "s-2").then_some(())
     })
     .await;
-    assert!(took.is_none(), "a capability the phone may not feed was taken");
+    assert!(
+        took.is_none(),
+        "a capability the phone may not feed was taken"
+    );
     w.done().await;
 }

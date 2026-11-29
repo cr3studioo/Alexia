@@ -175,13 +175,15 @@ impl PhoneFeed {
     /// P5-07's `after_hello`: the current Status, then a `Run { state: Step, .. }` for each live
     /// run in the owner's session (so a Live Activity started earlier is brought up to date).
     pub fn after_hello(&self, device: &str) {
+        // The live runs are read before the status goes out: once the phone has the status,
+        // every run it does not hear about here reaches it through the bus.
+        let live = owner_session(&self.store)
+            .ok()
+            .and_then(|owner| Some((owner, self.store.live_runs().ok()?)));
         let status = self.status();
         *lock(&self.last) = Some(status.clone());
         self.phone.push(device, &PhoneDown::Status { status });
-        let Ok(owner) = owner_session(&self.store) else {
-            return;
-        };
-        let Ok(live) = self.store.live_runs() else {
+        let Some((owner, live)) = live else {
             return;
         };
         for r in live.into_iter().filter(|r| r.session == owner) {
