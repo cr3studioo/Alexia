@@ -6,14 +6,17 @@
 //! The three v2 axes (`/local` and friends) and the adult/cheap/best pins have no meaning on
 //! a free-only hub (TR-10 is V3-4), so they answer with one honest sentence.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use alexia_mcp::{CallCtx, CallError, Manifest, PluginId, PluginState};
+use alexia_mcp::{CallCtx, CallError, Manifest, McpHost, PluginId, PluginState};
 use alexia_store::{now_ms, Content, Ms, Role, Store};
 use chrono::{Datelike, Local, TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::Agent;
@@ -81,6 +84,19 @@ const BUILT_IN: &[(&str, &str)] = &[
     (
         "note",
         "Write something down: /note <text>, or start a message with \"+ \".",
+    ),
+    (
+        "kill",
+        "Stop everything on every device until you say /resume.",
+    ),
+    ("resume", "Start again after /kill."),
+    (
+        "localonly",
+        "Nothing leaves this computer: /localonly on, /localonly off.",
+    ),
+    (
+        "guest",
+        "Let someone talk to me: /guest add <name>, /guest list, /guest remove <id>.",
     ),
     ("local", NOT_YET),
     ("combined", NOT_YET),
@@ -178,7 +194,19 @@ fn owner_only(agent: &Agent, turn: &Turn) -> bool {
     let word = word.split(char::is_whitespace).next().unwrap_or_default();
     matches!(
         word,
-        "approve" | "deny" | "undo" | "brief" | "quiet" | "notices" | "silent" | "mute" | "note"
+        "approve"
+            | "deny"
+            | "undo"
+            | "brief"
+            | "quiet"
+            | "notices"
+            | "silent"
+            | "mute"
+            | "note"
+            | "kill"
+            | "resume"
+            | "localonly"
+            | "guest"
     ) || list(&manifests(agent))
         .iter()
         .any(|c| c.plugin.is_some() && (c.name == word || c.alias.as_deref() == Some(word)))
@@ -288,6 +316,10 @@ async fn answer(
         "silent" => silent(agent, rest).await,
         "mute" => mute(agent, rest),
         "note" => note(agent, turn, rest, cancel).await,
+        "kill" => kill(agent, &turn.origin).await,
+        "resume" => resume(agent).await,
+        "localonly" => local_only(agent, rest).await,
+        "guest" => guest(agent, rest),
         "local" | "combined" | "cloud" | "nsfw" | "sfw" | "cheap" | "best" => NOT_YET.into(),
         _ => {
             let manifests = manifests(agent);
@@ -1040,6 +1072,273 @@ fn mute(agent: &Agent, rest: &str) -> String {
     }))
 }
 
+// ---- the kill switch, local-only and guests (P4-39, TR-07, TR-10, TR-11) ----
+
+/// kv `_core`/`killed`: `{"at": Ms, "from": "<face>"}`; absent = not killed.
+pub const KILLED: &str = "killed";
+/// kv `_core`/`local_only`: true while nothing may leave this computer.
+pub const LOCAL_ONLY: &str = "local_only";
+/// What `/kill` says, and every turn refused while stopped.
+pub const STOPPED: &str = "Stopped. Say /resume to start again.";
+pub const RESUMED: &str = "Started again.";
+const NOT_STOPPED: &str = "Nothing is stopped.";
+/// The one message Telegram gets before local-only pauses it.
+pub const LOCAL_ONLY_ON: &str = "Local-only is on: I'll stop using Telegram until you turn it off from this PC's window or `alexia-hub localonly off`.";
+pub const LOCAL_ONLY_OFF: &str = "Local-only is off.";
+const LOCAL_ONLY_USAGE: &str = "Say /localonly on or /localonly off.";
+/// A plugin whose manifest requires one of these is held while local-only is on.
+pub const NET_CAPS: &[&str] = &["net.request", "net.download"];
+/// The longest the kill path waits for plugins to stop; they go on stopping after it.
+pub const HOLD_CAP: Duration = Duration::from_secs(2);
+/// The channel a guest's code is claimed on.
+const GUEST_CHANNEL: &str = "telegram";
+const GUEST_USAGE: &str = "Say /guest add <name>, /guest list or /guest remove <id>.";
+/// A guest code's letters: no 0/o, 1/l/i, so it can be read out.
+const CODE_LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+
+/// kv `_core`/`killed` is set. Unreadable is not killed (a broken store must not look stopped).
+pub fn is_killed(store: &Store) -> bool {
+    matches!(store.kv_get(CORE, KILLED), Ok(Some(v)) if !v.is_null())
+}
+
+/// Sets kv `_core`/`killed`; an earlier kill keeps its time and face. Stops nothing itself.
+pub fn set_killed(store: &Store, from: &str, at: Ms) -> Result<(), String> {
+    if is_killed(store) {
+        return Ok(());
+    }
+    store
+        .kv_set(CORE, KILLED, &json!({ "at": at, "from": from }))
+        .map_err(|e| format!("The stop could not be saved, so a restart would forget it ({e})."))
+}
+
+/// Clears kv `_core`/`killed`. false when nothing was stopped.
+pub fn clear_killed(store: &Store) -> Result<bool, String> {
+    if !is_killed(store) {
+        return Ok(false);
+    }
+    store
+        .kv_delete(CORE, KILLED)
+        .map_err(|e| format!("The stop could not be cleared ({e})."))?;
+    Ok(true)
+}
+
+/// kv `_core`/`local_only`.
+pub fn set_local_only(store: &Store, on: bool) -> Result<(), String> {
+    store
+        .kv_set(CORE, LOCAL_ONLY, &json!(on))
+        .map_err(|e| format!("Local-only could not be saved ({e})."))
+}
+
+/// The face a command came from, as kv `killed.from` names it.
+pub fn face(origin: &Origin) -> String {
+    match origin {
+        Origin::Channel { channel, .. } => channel.clone(),
+        Origin::Window => "window".into(),
+        Origin::Desktop => "pc".into(),
+        Origin::Scheduler { .. } => "scheduler".into(),
+    }
+}
+
+/// Every plugin the host has, the paired devices' servers too.
+pub fn all_plugins(host: &McpHost) -> Vec<PluginId> {
+    host.plugins().into_iter().map(|p| p.id).collect()
+}
+
+/// What must be held now: everything while killed; in local-only, each plugin whose manifest
+/// requires one of [`NET_CAPS`]; else nothing.
+pub fn held(store: &Store, host: &McpHost) -> Vec<PluginId> {
+    if is_killed(store) {
+        return all_plugins(host);
+    }
+    if !permissions::is_local_only(store) {
+        return Vec::new();
+    }
+    host.manifests()
+        .into_iter()
+        .filter(|d| {
+            d.manifest
+                .requires
+                .iter()
+                .any(|r| NET_CAPS.contains(&r.cap.as_str()))
+        })
+        .map(|d| PluginId(d.manifest.id))
+        .collect()
+}
+
+/// Holds each of `ids`, all at once, waiting at most [`HOLD_CAP`]. A stop still under way after
+/// the cap goes on in the background, and the host refuses to respawn a held plugin meanwhile.
+pub async fn hold_capped(host: &McpHost, ids: Vec<PluginId>) {
+    let stops: Vec<_> = ids
+        .into_iter()
+        .map(|id| {
+            let host = host.clone();
+            tokio::spawn(async move { host.hold(&[id]).await })
+        })
+        .collect();
+    let all = async {
+        for s in stops {
+            let _ = s.await;
+        }
+    };
+    // Dropping the handles detaches the stops; it does not abort them.
+    if tokio::time::timeout(HOLD_CAP, all).await.is_err() {
+        tracing::warn!("some plugins were still stopping after 2 s; they stop in the background");
+    }
+}
+
+/// `/kill`: the flag, `Killed` published, every plugin held. The hub's switch hears `Killed` and
+/// stops the runs and the scheduler; no model and no plugin is waited on.
+async fn kill(agent: &Agent, origin: &Origin) -> String {
+    let p = agent.parts();
+    let at = now_ms();
+    let saved = set_killed(&p.store, &face(origin), at);
+    p.bus.publish(Event::Killed { at });
+    hold_capped(&p.host, all_plugins(&p.host)).await;
+    match saved {
+        Ok(()) => STOPPED.into(),
+        Err(why) => format!("{STOPPED} {why}"),
+    }
+}
+
+/// `/resume`. Only the owner gets here (`owner_only`; a guest's `/…` is text).
+async fn resume(agent: &Agent) -> String {
+    let p = agent.parts();
+    match clear_killed(&p.store) {
+        Err(why) => why,
+        Ok(false) => NOT_STOPPED.into(),
+        Ok(true) => {
+            p.host.release();
+            // Local-only's holds stay.
+            hold_capped(&p.host, held(&p.store, &p.host)).await;
+            p.bus.publish(Event::Resumed { at: now_ms() });
+            RESUMED.into()
+        }
+    }
+}
+
+/// `/localonly on|off`. The hub's switch pauses Telegram once the flag is on.
+async fn local_only(agent: &Agent, rest: &str) -> String {
+    let p = agent.parts();
+    let was = permissions::is_local_only(&p.store);
+    let on = match rest {
+        "on" => true,
+        "off" => false,
+        "" if was => return "Local-only is on.".into(),
+        "" => return LOCAL_ONLY_OFF.into(),
+        _ => return LOCAL_ONLY_USAGE.into(),
+    };
+    if let Err(why) = set_local_only(&p.store, on) {
+        return why;
+    }
+    if was && !on {
+        p.host.release();
+    }
+    hold_capped(&p.host, held(&p.store, &p.host)).await;
+    p.bus.publish(Event::SettingsChanged {
+        at: now_ms(),
+        owner: CORE.into(),
+        keys: vec![LOCAL_ONLY.into()],
+    });
+    let said = if on { LOCAL_ONLY_ON } else { LOCAL_ONLY_OFF };
+    said.into()
+}
+
+/// `/guest add <name>`, `/guest list`, `/guest remove <id>`.
+fn guest(agent: &Agent, rest: &str) -> String {
+    let store = agent.store();
+    let (verb, arg) = rest
+        .split_once(char::is_whitespace)
+        .map_or((rest, ""), |(v, a)| (v, a.trim()));
+    said_or_why(match verb {
+        "add" => guest_add(store, arg, now_ms()),
+        "" | "list" => guest_list(store),
+        "remove" => guest_remove(store, arg, now_ms()),
+        _ => Err(GUEST_USAGE.into()),
+    })
+}
+
+/// A new guest and the code they send to claim their chat. Only the code's hash is kept, so
+/// this is the only time it is shown.
+pub fn guest_add(store: &Store, name: &str, now: Ms) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 64 {
+        return Err("Give the guest a short name: /guest add <name>.".into());
+    }
+    let code = guest_code();
+    store
+        .guest_add(name, GUEST_CHANNEL, &guest_code_hash(&code), now)
+        .map_err(|e| format!("The guest could not be saved ({e})."))?;
+    // ponytail: the bot's @username is not stored anywhere yet, so the bot is not named.
+    Ok(format!(
+        "Ask {name} to send this to your Telegram bot: {code}\nIt works once and is not shown again."
+    ))
+}
+
+/// The guests not removed, oldest first, with their ids.
+pub fn guest_list(store: &Store) -> Result<String, String> {
+    let rows = store
+        .guests()
+        .map_err(|e| format!("The guests could not be read ({e})."))?;
+    if rows.is_empty() {
+        return Ok("No guests. Add one with /guest add <name>.".into());
+    }
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|g| {
+            let state = if g.chat.is_some() {
+                "joined"
+            } else {
+                "has not sent the code yet"
+            };
+            format!("#{} {} — {state}", g.id, g.name)
+        })
+        .collect();
+    Ok(format!(
+        "{}\nRemove one with /guest remove <id>.",
+        lines.join("\n")
+    ))
+}
+
+pub fn guest_remove(store: &Store, id: &str, now: Ms) -> Result<String, String> {
+    let id: i64 = id.trim().trim_start_matches('#').parse().map_err(|_| {
+        "Say which guest: /guest remove <id>. /guest list shows the ids.".to_string()
+    })?;
+    match store.guest_remove(id, now) {
+        Ok(true) => Ok(format!("Guest #{id} removed.")),
+        Ok(false) => Err(format!("There is no guest #{id}.")),
+        Err(e) => Err(format!("The guest could not be removed ({e}).")),
+    }
+}
+
+/// A guest code as the store keeps it: its sha256 in lowercase hex, as Telegram checks it.
+pub fn guest_code_hash(s: &str) -> String {
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Eight of [`CODE_LETTERS`]: OS-seeded `RandomState` hashes of the clock and a counter, through
+/// SHA-256. ponytail: no rand crate in core; about 40 bits, and Telegram allows five tries an hour.
+fn guest_code() -> String {
+    let mut h = Sha256::new();
+    for i in 0..4u64 {
+        let mut s = RandomState::new().build_hasher();
+        s.write_u64(i);
+        s.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos()),
+        );
+        h.update(s.finish().to_le_bytes());
+    }
+    h.finalize()
+        .iter()
+        .take(8)
+        .map(|b| char::from(CODE_LETTERS[usize::from(*b) % CODE_LETTERS.len()]))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -1562,5 +1861,77 @@ mod tests {
         assert!(say(&w, "/mute two words").await.starts_with("Name one"));
         assert!(say(&w, "/mute").await.ends_with(" watch"));
         assert_eq!(w.agent.store().mutes(now_ms()).unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn kill_resume_localonly_and_guest_commands() {
+        let w = world("kill", &[], false).await;
+        let mut events = w.bus.subscribe();
+
+        assert_eq!(say(&w, "/resume").await, NOT_STOPPED);
+        assert_eq!(say(&w, "/kill").await, STOPPED);
+        let flag = kv(&w, KILLED).expect("the flag is set");
+        assert_eq!(flag["from"], "chat");
+        assert!(flag["at"].as_i64().is_some());
+        assert!(matches!(
+            *events.recv().await.unwrap(),
+            Event::Killed { .. }
+        ));
+        // A second kill keeps the first one's face.
+        let window = turn(&w, Origin::Window, "/kill");
+        run(&w.agent, &window, CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(kv(&w, KILLED).unwrap()["from"], "chat");
+        // Never from a scheduled prompt.
+        let job = turn(
+            &w,
+            Origin::Scheduler {
+                job: crate::JobId(1),
+            },
+            "/resume",
+        );
+        let refused = run(&w.agent, &job, CancellationToken::new()).await.unwrap();
+        assert_eq!(refused.text, OWNER_ONLY);
+        assert!(is_killed(w.agent.store()));
+        assert_eq!(say(&w, "/resume").await, RESUMED);
+        assert!(kv(&w, KILLED).is_none());
+
+        assert_eq!(say(&w, "/localonly on").await, LOCAL_ONLY_ON);
+        assert_eq!(kv(&w, LOCAL_ONLY), Some(json!(true)));
+        assert_eq!(say(&w, "/localonly").await, "Local-only is on.");
+        assert_eq!(say(&w, "/localonly maybe").await, LOCAL_ONLY_USAGE);
+        assert_eq!(say(&w, "/localonly off").await, LOCAL_ONLY_OFF);
+        assert_eq!(kv(&w, LOCAL_ONLY), Some(json!(false)));
+
+        let added = say(&w, "/guest add Sam").await;
+        let code = added
+            .lines()
+            .next()
+            .and_then(|l| l.rsplit(' ').next())
+            .unwrap()
+            .to_owned();
+        assert_eq!(code.len(), 8, "{added}");
+        assert!(added.starts_with("Ask Sam to send this to"), "{added}");
+        let list = say(&w, "/guest list").await;
+        assert!(list.contains("Sam") && !list.contains(&code), "{list}");
+        let store = w.agent.store();
+        let got = store
+            .guest_claim("telegram", &guest_code_hash(&code), "77")
+            .unwrap()
+            .expect("the code claims the guest");
+        assert_eq!(got.name, "Sam");
+        assert!(store
+            .guest_claim("telegram", &guest_code_hash(&code), "78")
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            say(&w, &format!("/guest remove {}", got.id)).await,
+            format!("Guest #{} removed.", got.id)
+        );
+        assert!(say(&w, "/guest remove 999")
+            .await
+            .starts_with("There is no guest"));
+        assert!(say(&w, "/guest add").await.starts_with("Give the guest"));
     }
 }

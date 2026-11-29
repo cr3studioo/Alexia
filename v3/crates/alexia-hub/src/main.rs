@@ -7,6 +7,7 @@ mod carry;
 mod devices;
 mod face;
 mod fallback;
+mod kill;
 mod latency;
 mod media;
 mod phone;
@@ -84,7 +85,10 @@ const USAGE: &str = "usage:
   alexia-hub devices                               paired devices: id, name, platform, reach, last seen, plugins
   alexia-hub devices pair                          show a pairing code (QR, text, <data>/pair.svg); waits 5 min
   alexia-hub devices revoke <id>                   unpair a device and remove its server
-  alexia-hub devices wake <id|hub>                 send Wake-on-LAN to a computer's network cards";
+  alexia-hub devices wake <id|hub>                 send Wake-on-LAN to a computer's network cards
+  alexia-hub kill | resume                         stop everything on every device, or start again
+  alexia-hub localonly on|off                      nothing leaves this PC (Telegram pauses), or back
+  alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram";
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -161,6 +165,16 @@ async fn main() -> ExitCode {
         ([Some("devices"), Some("wake"), Some(id)], _) => devices_wake(id).await,
         ([Some("devices"), Some("clipboard"), Some(v)], _) => {
             store().and_then(|s| say(carry::set_follows(&s, v)))
+        }
+        ([Some("kill")], _) => kill_cli(),
+        ([Some("resume")], _) => resume_cli(),
+        ([Some("localonly"), Some(w @ ("on" | "off"))], _) => local_only_cli(*w == "on"),
+        ([Some("guest"), Some("add"), Some(name)], _) => {
+            store().and_then(|s| say(commands::guest_add(&s, name, now_ms())))
+        }
+        ([Some("guest"), Some("list")], _) => store().and_then(|s| say(commands::guest_list(&s))),
+        ([Some("guest"), Some("remove"), Some(id)], _) => {
+            store().and_then(|s| say(commands::guest_remove(&s, id, now_ms())))
         }
         ([Some("import-v2"), Some("--files-only"), _], [_, _, folder]) => import(folder, true),
         ([Some("import-v2"), w], [_, folder]) if *w != Some("--files-only") => {
@@ -459,9 +473,11 @@ async fn serve(
     ));
     let router = Arc::new(Router::new(providers, catalog.clone(), store.clone()));
     register_subscriptions(&router).await;
+    // P4-39: the kill switch and local-only; Telegram goes through it so it can be paused.
+    let switch = kill::Parts::new(store.clone(), bus.clone(), host.clone(), root);
     let channels = ChannelSet::new();
     for c in channels::configured(store.clone(), layout) {
-        channels.add(c);
+        channels.add(switch.channel(c));
     }
     let asker = Asker::with_window(
         channels.clone(),
@@ -495,7 +511,7 @@ async fn serve(
     let scheduler = Scheduler::with_sources(
         store.clone(),
         bus.clone(),
-        agent.clone(),
+        kill::Killable::new(&switch, agent.clone()),
         Arc::new(HostSources::new(host.clone())),
     );
     tooling.add_builtin(scheduler.tools());
@@ -511,6 +527,8 @@ async fn serve(
     // 7. Residents spawned from here on get the agent's offers.
     host.set_upcalls(agent.clone());
     host.start(&enabled).await?;
+    // Before anything runs: a hub that was stopped stays stopped (its first look is at once).
+    switch.spawn(tracker, root.child_token());
     if let Some(m) = &mesh {
         m.attach(&host, &bus, tracker, root, devices::Options::default())
             .await;
@@ -582,7 +600,8 @@ async fn serve(
     ));
     let lanes = Arc::new(Lanes::new(fast_chat.clone(), agent.clone()));
     // DY-10: "+ buy milk" is a note before it is anything else.
-    let brain: Arc<dyn Brain> = Arc::new(QuickNotes::new(agent.clone(), lanes));
+    let brain: Arc<dyn Brain> =
+        kill::Killable::new(&switch, Arc::new(QuickNotes::new(agent.clone(), lanes)));
     let media = Arc::new(media::McpMedia {
         caps,
         host: host.clone(),
@@ -644,7 +663,12 @@ async fn serve(
         });
     }
     proactive::spawn_activity_watch(bus.clone(), root.child_token());
-    let resumed = resume::resume_all(agent.clone(), tracker, root.child_token()).await;
+    // Stopped: nothing is picked up again until `/resume`. Resumed runs die with a kill.
+    let resumed = if switch.killed() {
+        0
+    } else {
+        resume::resume_all(agent.clone(), tracker, switch.runs()).await
+    };
     if resumed > 0 {
         tracing::info!("{resumed} unfinished runs picked up again");
     }
@@ -655,6 +679,7 @@ async fn serve(
         host.clone(),
         runtime.clone(),
         jobs.clone(),
+        switch.clone(),
     );
     {
         let (bus, catalog) = (bus.clone(), catalog.clone());
@@ -758,6 +783,7 @@ fn watch_gpu(
     host: McpHost,
     runtime: Arc<Runtime>,
     jobs: Arc<LocalJobs>,
+    switch: Arc<kill::Parts>,
 ) {
     let ours: Arc<dyn Fn() -> Vec<u32> + Send + Sync> = {
         let (host, runtime) = (host.clone(), runtime.clone());
@@ -793,6 +819,8 @@ fn watch_gpu(
                 }
                 GpuEvent::GameOver => {
                     host.release();
+                    // A kill's or local-only's holds outlast the game.
+                    switch.rehold().await;
                     jobs.set_paused(false);
                 }
             }
@@ -1343,6 +1371,43 @@ fn brief_ask(kind: &str) -> Res<()> {
         &serde_json::json!({ "kind": kind, "at": now_ms() }),
     )?;
     println!("Asked: the {kind} brief comes within a minute.");
+    Ok(())
+}
+
+/// `kill`: kv `_core`/`killed`, from "pc". A running hub carries it out within a second
+/// (`kill::LOOK`); one that starts later starts stopped.
+fn kill_cli() -> Res<()> {
+    let running = hub_running(&Layout::new(data_dir()).root)?;
+    commands::set_killed(&store()?, "pc", now_ms())?;
+    println!("Stopped. Say /resume to Alexia, or run `alexia-hub resume`, to start again.");
+    if !running {
+        println!("The hub is not running; it starts stopped.");
+    }
+    Ok(())
+}
+
+/// `resume`: the PC is an owner face. A running hub starts again within a second.
+fn resume_cli() -> Res<()> {
+    if commands::clear_killed(&store()?)? {
+        println!("{}", commands::RESUMED);
+    } else {
+        println!("Nothing is stopped.");
+    }
+    Ok(())
+}
+
+/// `localonly on|off`: kv `_core`/`local_only`; a running hub holds or releases the plugins
+/// that reach the internet and pauses or resumes Telegram within a second.
+fn local_only_cli(on: bool) -> Res<()> {
+    commands::set_local_only(&store()?, on)?;
+    println!(
+        "{}",
+        if on {
+            commands::LOCAL_ONLY_ON
+        } else {
+            commands::LOCAL_ONLY_OFF
+        }
+    );
     Ok(())
 }
 
