@@ -140,9 +140,7 @@ fn pieces(raw: &str) -> Vec<String> {
             .char_indices()
             .nth(SENTENCE_MAX)
             .map_or(s.len(), |(i, _)| i);
-        let at = s[..limit]
-            .rfind([',', ';', ' '])
-            .map_or(limit, |i| i + 1);
+        let at = s[..limit].rfind([',', ';', ' ']).map_or(limit, |i| i + 1);
         let head = s[..at].trim();
         if !head.is_empty() {
             out.push(head.to_string());

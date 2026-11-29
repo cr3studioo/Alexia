@@ -288,7 +288,7 @@
 | P6-02 | alexia-voice: the crate, PCM, the engine wire, voice setting | P6 | opus |  | alexia-voice/{Cargo.toml, src/lib.rs, src/pcm.rs, src/engine.rs, src/policy.rs, src/device | merged | 0 | cr3studioo/v3-P6-02 | clippy, 15 tests, fmt by CEO |
 | P6-03 | Mesh: the voice link and its lines | P6 | opus |  | alexia-mesh/{src/types.rs, src/lib.rs, src/voice.rs (new), src/link.rs, tests/voice.rs} | merged | 0 | cr3studioo/v3-P6-03 | CEO build; op renamed speech |
 | P6-04 | alexia-voice: microphones, speakers, loopback | P6 | opus | P6-02 | alexia-voice/{src/device.rs, tests/device.rs} | review | 0 | cr3studioo/v3-P6-04 | written, not compiled |
-| P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | review | 0 | cr3studioo/v3-P6-05 | written, not compiled |
+| P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | merged | 0 | cr3studioo/v3-P6-05 | CEO build, 1 clippy fix |
 | P6-06 | alexia-voice: turn-taking, barge-in, follow-up | P6 | opus | P6-02 | alexia-voice/{src/turns.rs, tests/turns.rs} | review | 0 | cr3studioo/v3-P6-06 | written, not compiled |
 | P6-07 | live-voice: the plugin, its downloads, the session server | P6 | sonnet | P6-01 | plugins/live-voice/{plugin.json, package.json, README.md, index.js, server.js, fetch.js, w | merged | 0 | cr3studioo/v3-P6-07 | CEO fixed namespace + stub lint |
 | P6-08 | live-voice: hearing (VAD, wake word, whisper on the GPU, lan | P6 | sonnet | P6-07 | plugins/live-voice/{hear.js, vad.js, wake.js, stt.js, test/hear.test.js, test/stt.test.js} | merged | 0 | cr3studioo/v3-P6-08 | CEO JS check; sherpa API unverified |
