@@ -7,7 +7,7 @@
 //! **In a call** (D-P6-13): the PC mic and her speech are mixed into the virtual cable the call
 //! app uses as its microphone, and what the others say (the PC's output, as source `hub:call`)
 //! is captioned. Her speech goes into the cable only as the reply to something the owner asked
-//! by voice (chat `hub`); nothing unprompted is ever sent there on purpose (D214).
+//! by voice (chat `hub`); nothing unprompted is sent there: notices are not spoken while in a call (D214).
 //!
 //! Nothing heard or said is logged.
 

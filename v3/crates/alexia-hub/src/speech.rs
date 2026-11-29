@@ -724,7 +724,8 @@ impl Channel for SpeechChannel {
 
     async fn notify(&self, chat: &ChatRef, text: &str, _: &[(String, String)]) -> Result<MsgRef> {
         let settings = VoiceSettings::load(&self.store);
-        if policy::speak_unprompted(&settings, self.quiet(), false) {
+        // In a call nothing unprompted is said: it could reach the call (D214).
+        if !settings.in_call && policy::speak_unprompted(&settings, self.quiet(), false) {
             let id = self.say_whole(&chat.chat, text, None);
             return Ok(MsgRef { id });
         }
@@ -1608,6 +1609,23 @@ mod tests {
         );
         let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
         assert_eq!(texts, [ELSEWHERE]);
+    }
+
+    #[tokio::test]
+    async fn notice_not_spoken_in_a_call() {
+        let r = Rig::new();
+        VoiceSettings {
+            speak_notices: true,
+            in_call: true,
+            ..VoiceSettings::default()
+        }
+        .save(&r.store)
+        .unwrap();
+        r.speech
+            .notify(&chat("hub"), "The build finished.", &[])
+            .await
+            .unwrap();
+        assert!(r.says().is_empty());
     }
 
     #[tokio::test]
