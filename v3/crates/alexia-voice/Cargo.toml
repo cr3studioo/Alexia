@@ -1,0 +1,22 @@
+[package]
+name = "alexia-voice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+alexia-store = { path = "../alexia-store" }
+# `net`: the engine socket (TCP to 127.0.0.1). The workspace's tokio has no networking.
+tokio = { workspace = true, features = ["net"] }
+tokio-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+cpal = { workspace = true }
