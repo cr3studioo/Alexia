@@ -98,17 +98,26 @@ fn wake_then_heard_is_a_turn() {
         }]
     );
     // Back to Idle: the next utterance needs the wake word again.
-    assert_eq!(t.step(200, heard("hub", "and now")), vec![ignored("hub", "and now")]);
+    assert_eq!(
+        t.step(200, heard("hub", "and now")),
+        vec![ignored("hub", "and now")]
+    );
 }
 
 #[test]
 fn heard_without_wake_is_ignored() {
     let mut t = Turns::new(CFG);
     // Unknown source starts Idle.
-    assert_eq!(t.step(0, heard("hub", "hello")), vec![ignored("hub", "hello")]);
+    assert_eq!(
+        t.step(0, heard("hub", "hello")),
+        vec![ignored("hub", "hello")]
+    );
     // Speaking (no call): her own playback is not a turn either.
     t.step(10, speaking("hub", true));
-    assert_eq!(t.step(20, heard("hub", "hello")), vec![ignored("hub", "hello")]);
+    assert_eq!(
+        t.step(20, heard("hub", "hello")),
+        vec![ignored("hub", "hello")]
+    );
 }
 
 #[test]
@@ -116,7 +125,10 @@ fn wake_while_speaking_stops_playback() {
     let mut t = Turns::new(CFG);
     t.step(0, speaking("hub", true));
     assert_eq!(t.step(10, wake("hub")), vec![stop_playback("hub")]);
-    assert_eq!(t.step(20, heard("hub", "hi")), vec![turn("hub", "hi", false)]);
+    assert_eq!(
+        t.step(20, heard("hub", "hi")),
+        vec![turn("hub", "hi", false)]
+    );
 }
 
 #[test]
@@ -160,7 +172,10 @@ fn follow_up_after_speaking() {
         t.step(3000, heard("hub", "and tomorrow?")),
         vec![turn("hub", "and tomorrow?", false)]
     );
-    assert_eq!(t.step(3100, heard("hub", "more")), vec![ignored("hub", "more")]);
+    assert_eq!(
+        t.step(3100, heard("hub", "more")),
+        vec![ignored("hub", "more")]
+    );
 }
 
 #[test]
@@ -173,7 +188,10 @@ fn follow_up_expires_on_tick() {
     assert_eq!(t.step(7001, In::Tick), vec![follow("hub", 0)]);
     // Only once.
     assert_eq!(t.step(8000, In::Tick), vec![]);
-    assert_eq!(t.step(8100, heard("hub", "late")), vec![ignored("hub", "late")]);
+    assert_eq!(
+        t.step(8100, heard("hub", "late")),
+        vec![ignored("hub", "late")]
+    );
 }
 
 #[test]
@@ -189,16 +207,28 @@ fn woken_expires_after_8s() {
     // A tick before 8 s keeps it.
     t.step(20_000, wake("hub"));
     t.step(27_000, In::Tick);
-    assert_eq!(t.step(27_500, heard("hub", "ok")), vec![turn("hub", "ok", false)]);
+    assert_eq!(
+        t.step(27_500, heard("hub", "ok")),
+        vec![turn("hub", "ok", false)]
+    );
 }
 
 #[test]
 fn call_listens_until_it_ends() {
     let mut t = Turns::new(CFG);
-    assert_eq!(t.step(0, call("call", true)), vec![follow("call", u64::MAX)]);
+    assert_eq!(
+        t.step(0, call("call", true)),
+        vec![follow("call", u64::MAX)]
+    );
     // Every utterance is a turn, with no wake word, however long the call.
-    assert_eq!(t.step(10, heard("call", "one")), vec![turn("call", "one", false)]);
-    assert_eq!(t.step(20, heard("call", "two")), vec![turn("call", "two", false)]);
+    assert_eq!(
+        t.step(10, heard("call", "one")),
+        vec![turn("call", "one", false)]
+    );
+    assert_eq!(
+        t.step(20, heard("call", "two")),
+        vec![turn("call", "two", false)]
+    );
     t.step(1_000_000, In::Tick);
     assert_eq!(
         t.step(1_000_010, heard("call", "three")),
@@ -210,7 +240,10 @@ fn call_listens_until_it_ends() {
         t.step(1_000_030, heard("call", "four")),
         vec![turn("call", "four", false)]
     );
-    assert_eq!(t.step(1_000_040, call("call", false)), vec![follow("call", 0)]);
+    assert_eq!(
+        t.step(1_000_040, call("call", false)),
+        vec![follow("call", 0)]
+    );
     assert_eq!(
         t.step(1_000_050, heard("call", "five")),
         vec![ignored("call", "five")]
@@ -260,14 +293,30 @@ fn stranger_heard_when_not_enrolled() {
 #[test]
 fn stop_alone_is_a_stop() {
     for s in [
-        "stop", "Stop.", "  STOP!  ", "stop it", "Quiet", "be quiet", "enough", "Shut up!",
-        "cancel", "Stůj!", "stop, stop", "Přestaň.", "dost", "Ticho!", "zruš",
+        "stop",
+        "Stop.",
+        "  STOP!  ",
+        "stop it",
+        "Quiet",
+        "be quiet",
+        "enough",
+        "Shut up!",
+        "cancel",
+        "Stůj!",
+        "stop, stop",
+        "Přestaň.",
+        "dost",
+        "Ticho!",
+        "zruš",
     ] {
         assert!(is_stop(s), "{s:?} should be a stop");
     }
     let mut t = Turns::new(CFG);
     t.step(0, wake("hub"));
-    assert_eq!(t.step(10, heard("hub", "Stop!")), vec![turn("hub", "Stop!", true)]);
+    assert_eq!(
+        t.step(10, heard("hub", "Stop!")),
+        vec![turn("hub", "Stop!", true)]
+    );
 }
 
 #[test]
@@ -295,7 +344,10 @@ fn stop_in_a_sentence_is_not() {
 fn sources_are_independent() {
     let mut t = Turns::new(CFG);
     t.step(0, wake("hub"));
-    assert_eq!(t.step(10, heard("screen", "a")), vec![ignored("screen", "a")]);
+    assert_eq!(
+        t.step(10, heard("screen", "a")),
+        vec![ignored("screen", "a")]
+    );
     t.step(20, speaking("screen", true));
     // A barge on one source does not touch another.
     assert_eq!(t.step(30, In::Barge { src: "hub".into() }), vec![]);
@@ -307,8 +359,14 @@ fn sources_are_independent() {
     t.step(100, wake("hub"));
     t.step(5000, speaking("screen", false));
     assert_eq!(t.step(8200, In::Tick), vec![]);
-    assert_eq!(t.step(8200 + 1, heard("hub", "d")), vec![ignored("hub", "d")]);
-    assert_eq!(t.step(10_000, heard("screen", "e")), vec![turn("screen", "e", false)]);
+    assert_eq!(
+        t.step(8200 + 1, heard("hub", "d")),
+        vec![ignored("hub", "d")]
+    );
+    assert_eq!(
+        t.step(10_000, heard("screen", "e")),
+        vec![turn("screen", "e", false)]
+    );
 }
 
 #[test]
@@ -318,7 +376,10 @@ fn zero_follow_ms_never_follows() {
         owner_only: false,
     });
     t.step(0, speaking("hub", true));
-    assert_eq!(t.step(1000, speaking("hub", false)), vec![playing("hub", false)]);
+    assert_eq!(
+        t.step(1000, speaking("hub", false)),
+        vec![playing("hub", false)]
+    );
     assert_eq!(t.step(1000, heard("hub", "x")), vec![ignored("hub", "x")]);
     assert_eq!(t.step(1001, In::Tick), vec![]);
 }
