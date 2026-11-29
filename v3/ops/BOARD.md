@@ -300,10 +300,10 @@
 | P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | todo | 0 |  |  |
 | P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | todo | 0 |  |  |
 | P6-16 | Gateway: voice notes to text | P6 | sonnet |  | alexia-gateway/{src/voice.rs, src/gateway.rs, tests/voice_notes.rs} | review | 0 | cr3studioo/v3-P6-16 | written, not compiled; build after G-05 |
-| P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | running | 0 | cr3studioo/v3-P6-17 | ctx_dd235a64e742 c1 |
+| P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | review | 0 | cr3studioo/v3-P6-17 | written, not compiled |
 | P6-18 | iOS: call her like a phone | P6 | sonnet | P6-17 | apps/ios/Alexia/{Voice/CallView.swift, Voice/CallAudio.swift, Intents/CallAlexiaIntent.swi | todo | 0 |  |  |
 | P6-19 | iOS: voice notes from the phone | P6 | sonnet | P6-18 | apps/ios/Alexia/{Voice/Recorder.swift, Views/ChatView.swift}, apps/ios/AlexiaKit/{Sources/ | todo | 0 |  |  |
 | P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | todo | 0 |  |  |
 | P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | todo | 0 |  |  |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
-| G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | running | 1 | cr3studioo/v3-G-05 | ctx_36fed6ad675c c1 |
+| G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | merged | 1 | cr3studioo/v3-G-05 | test only: held job fires once after resume |
