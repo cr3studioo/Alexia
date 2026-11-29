@@ -222,14 +222,14 @@ pub unsafe extern "C" fn alexia_phone_next(phone: *mut AlexiaPhone, wait_ms: u32
 }
 
 /// One event as `next` hands it to Swift. A voice line is wrapped, so its tags never collide
-/// with `PhoneDown`'s: `{"t":"voice","line":<the VoiceDown JSON>}`; the voice link's end is
-/// `{"t":"voiceClosed"}`.
+/// with `PhoneDown`'s: `{"t":"speech","line":<the VoiceDown JSON>}`; the voice link's end is
+/// `{"t":"speechClosed"}`.
 pub fn event_json(event: PhoneEvent) -> String {
     match event {
         PhoneEvent::Down(down) => encode(&down),
         PhoneEvent::Closed => json!({ "t": "closed" }).to_string(),
-        PhoneEvent::Voice(line) => json!({ "t": "voice", "line": line }).to_string(),
-        PhoneEvent::VoiceClosed => json!({ "t": "voiceClosed" }).to_string(),
+        PhoneEvent::Voice(line) => json!({ "t": "speech", "line": line }).to_string(),
+        PhoneEvent::VoiceClosed => json!({ "t": "speechClosed" }).to_string(),
     }
 }
 

@@ -408,7 +408,7 @@ async fn ffi_ops_round_trip() {
     assert_eq!(
         wrapped,
         json!({
-            "t": "voice",
+            "t": "speech",
             "line": { "t": "play", "id": "u-1", "pcm": pcm(1_600), "rate": 24_000, "volume": 0.5 }
         })
     );
@@ -429,7 +429,7 @@ async fn ffi_ops_round_trip() {
     assert_eq!(recv_up(&mut h).await, VoiceUp::Call { on: false });
     let event = phone.next(WAIT).await.expect("an event");
     let closed: Value = serde_json::from_str(&event_json(event)).unwrap();
-    assert_eq!(closed, json!({ "t": "voiceClosed" }));
+    assert_eq!(closed, json!({ "t": "speechClosed" }));
     assert_eq!(
         call(&phone, &json!({ "op": "voice.close" }))
             .await
