@@ -1042,3 +1042,5 @@
 - 2026-11-29 CEO #32: P6-14 dispatched sonnet c1 ctx_b662d4d6c075.
 - 2026-11-29 CEO #32: P6-14 merged 5cc25343. CEO fixes: notices not spoken while in_call (spec: nothing unprompted into cable), clippy type alias, test word hello -> good morning (plugin id).
 - 2026-11-29 CEO #32: P6-20 opus ctx_d2462f1a3a7a, P6-21 sonnet ctx_cb7405308673 dispatched.
+- 2026-11-29 CEO #32: P6-20 merged 45b13534 (docs; spec wording drift noted in report, code wins).
+- 2026-11-29 CEO #32: P6-21 built: 8/9 voice_day tests time out; CEO fixed real bug (speech ids with '.' refused by mesh id_ok). Try 2 sonnet with compiling.
