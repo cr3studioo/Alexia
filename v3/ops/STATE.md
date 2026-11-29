@@ -1,9 +1,9 @@
 # STATE
 
-RUNNING: CEO #29 (handoff to #30 was written but never launched: c1 reset at 06:20, so #29 carries on) on c1. Owner asleep (A-33): keep going without waiting. Rules: A-30 fast mode, A-31/A-33 Sonnet by default.
+RUNNING: CEO #30 (from 11-29 08:40; CEO #29 handed off, c1 at 91%+) on c2. Owner asleep (A-33): keep going without waiting. Rules: A-30 fast mode, A-31/A-33 Sonnet by default.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Live workers: P4-39 ctx_16fa9530d91e, P5-07 ctx_0bbf18d119f0 (opus), P5-14 ctx_8786ad57b549, P5-15 ctx_5f4c08970054, P5-16 ctx_cdb6984c7f7b (sonnet). Ready: P5-17, P5-18, P5-19.
-P0-P3 done. P4: 43 of 46 merged (P4-39 running, P4-42 todo, P4-43/44 Mac). P5: 12 of 22 (P5-01..06, P5-09..13).
+Live workers: G-01 ctx_267209357f69, G-02 ctx_86030a648a8e (opus, c1; pause at the c1 limit, resume at 11:20). Ready: G-04. Then G-03, then the full gate alone. See HANDOFF.md.
+P0-P3 done. P4: 43 of 46 merged (P4-43/44 owner, Mac). P5: 21 of 22 (P5-22 owner). Gate fixes FIX-hub/mesh/core merged; review 8 fixes G-01..G-04 in progress.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 - START IT ONLY like this (PowerShell): Invoke-CimMethod Win32_Process Create with CommandLine `cmd.exe /c "set ALEXIA_PLUGINS_DIR=C:\dev\Alexia\plugins&& C:\dev\Alexia-wt\hub-binlexia-hub.exe run >>C:\dev\Alexia-wt\hub-out.log 2>>C:\dev\Alexia-wt\hub-err.log"` and ProcessStartupInformation CreateFlags 0x200|0x08000000, ShowWindow 0. To update: Stop-Process, copy release exe over hub-bin, start as above. Never two hubs.
