@@ -8,7 +8,6 @@
 //! the speech side (P6-12). Audio and heard text are never logged; only counts and errors.
 // P6-12 (speech.rs) is the user of `events`, `play`, `stop` and `state`; until it lands the
 // binary reaches only part of this module.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
