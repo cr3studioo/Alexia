@@ -195,6 +195,7 @@ dependencies = [
  "alexia-mcp",
  "alexia-mesh",
  "alexia-store",
+ "alexia-voice",
  "async-trait",
  "chrono",
  "reqwest 0.12.28",

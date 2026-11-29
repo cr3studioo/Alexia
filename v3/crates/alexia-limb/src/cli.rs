@@ -38,7 +38,7 @@ usage:
   alexia-limb install | uninstall         start the limb with this device, or stop that
   alexia-limb kill                        stop everything, on this device and the hub
   alexia-limb resume                      let this device serve the hub again (after /resume)
-  alexia-limb voice on|off|devices        stream this device's microphone to the hub, or not; list sound devices
+  alexia-limb speech on|off|devices       stream this device's microphone to the hub, or not; list sound devices
   alexia-limb secret set|clear <key>      store (value asked, never shown) or remove a key for
                                           the fallback: _core.telegram_bot_token, provider_<id>";
 
@@ -87,9 +87,9 @@ pub async fn main(args: &[String]) -> ExitCode {
         ["uninstall"] => service::uninstall(),
         ["kill"] => kill().await,
         ["resume"] => resume(),
-        ["voice", "on"] => set_voice(true),
-        ["voice", "off"] => set_voice(false),
-        ["voice", "devices"] => voice_devices(),
+        ["speech", "on"] => set_voice(true),
+        ["speech", "off"] => set_voice(false),
+        ["speech", "devices"] => voice_devices(),
         ["secret", "set", key] => secret_set(key),
         ["secret", "clear", key] => secret_clear(key),
         _ => {
@@ -471,7 +471,7 @@ async fn sync_enabled(host: &McpHost, store: &Store) {
     }
 }
 
-/// `voice on|off`: kv `_limb`/`voice`.`on`, keeping the chosen devices.
+/// `speech on|off`: kv `_limb`/`speech`.`on`, keeping the chosen devices.
 fn set_voice(on: bool) -> Res<()> {
     let store = open_store(&layout())?;
     let mut v = store
@@ -571,10 +571,14 @@ async fn run() -> Res<()> {
     // The voice dials the hub itself and only streams while the hub is reached directly, so it
     // is off by itself while the hub is lost and the fallback brain runs.
     let stop_voice = CancellationToken::new();
-    let voice_task = hubs(&store).ok().and_then(|h| h.into_iter().next()).map(|hub| {
-        let voice = voice::LimbVoice::new(node.clone(), DeviceId(hub.id.clone()), store.clone());
-        tokio::spawn(voice.run(stop_voice.clone()))
-    });
+    let voice_task = hubs(&store)
+        .ok()
+        .and_then(|h| h.into_iter().next())
+        .map(|hub| {
+            let voice =
+                voice::LimbVoice::new(node.clone(), DeviceId(hub.id.clone()), store.clone());
+            tokio::spawn(voice.run(stop_voice.clone()))
+        });
     println!(
         "The limb is running as {}. Press Ctrl+C to stop.",
         node.name()

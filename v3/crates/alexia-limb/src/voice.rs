@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 /// kv namespace and key: `{"on": bool (default true), "mic": name?, "output": name?}`.
 pub const KV_NS: &str = "_limb";
-pub const KV_VOICE: &str = "voice";
+pub const KV_VOICE: &str = "speech";
 /// One `audio` line: 100 ms at 16 kHz.
 const CHUNK: usize = (pcm::RATE / 10) as usize;
 /// A mic frame at or under this level is silence.
