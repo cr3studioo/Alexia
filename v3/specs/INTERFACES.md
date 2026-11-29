@@ -60,6 +60,7 @@ v3/
     alexia-scheduler/        lib
     alexia-api/              lib  (P2D) the window's HTTP server
     alexia-mesh/             lib  (P4) the mesh: connect in-process, pairing, the link, presence
+    alexia-phone/            lib + staticlib  (P5) the iPhone's core, linked into apps/ios
     alexia-hub/              bin  alexia-hub.exe
     alexia-limb/             bin  alexia-limb(.exe)
   specs/
@@ -82,12 +83,14 @@ Changing `connect/` itself needs a task spec that names it (CEO rule 4).
 | `alexia-scheduler` | lib | The proactivity engine: triggers, watches, do-not-disturb. | `alexia-store`, `alexia-core` |
 | `alexia-api` | lib | (P2D, D-P2D-1) The window's HTTP server: the gate, the static shell (`packages/ui`), one module per screen answering v2's `/api/*` shapes. | `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-scheduler` |
 | `alexia-mesh` | lib | (P4, P4-02..P4-07) The device mesh: connect in-process, endpoint identity, the allowlist from `devices`, pairing and its QR, the link (MCP over the mesh) and the hub's operations, presence, Wake-on-LAN (§2.9). | `alexia-store` (and `alexia-connect`, outside the workspace) |
-| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh` |
+| `alexia-phone` | lib + staticlib | (P5, D-P5-3) The iPhone's core: a limb-role node, a small store, the phone link, a C ABI of JSON strings for Swift (§2.10). | `alexia-store`, `alexia-mesh` |
+| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh`; (P5) `alexia-phone` as a dev-dependency only (tests/phone_day.rs) |
 | `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh; (P4, D-P4-6) the Mac's fallback brain. | (P4) `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-mesh` |
 
 The graph is a strict DAG: `store ← mcp ← core ← {gateway, scheduler} ← api ← hub` (P2D: `api`
 sits between the gateway/scheduler and the hub), and (P4) `store ← mesh ← {hub, limb}`,
-`{store, mcp, core, gateway} ← limb`. The mesh depends on nothing above the store, and no lib
+`{store, mcp, core, gateway} ← limb`, and (P5) `store ← mesh ← phone`: no crate depends on
+`alexia-phone` except the hub's tests (a dev-dependency, P5-21). The mesh depends on nothing above the store, and no lib
 depends on the mesh: the host reaches a limb through `alexia_mcp::Dial` (§2.2), which the hub
 implements with `alexia-mesh`. The limb never depends on `alexia-scheduler` or `alexia-api`: its
 fallback brain runs no scheduler and no window (D-P4-6). Nothing below
@@ -140,7 +143,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio-stream = "0.1"       # (P2D-01) `ReceiverStream` for `axum::response::Sse` (/api/chat)
 
 [workspace.lints.rust]
-unsafe_code = "deny"     # alexia-mcp's Job Object code opts out with a module-level allow (the only one, P2-64)
+# Two modules opt out with a module-level allow: alexia-mcp's Job Objects (P2-64) and
+# (P5, D-P5-3) alexia-phone/src/ffi.rs, the C ABI. Nothing else in alexia-phone is unsafe.
+unsafe_code = "deny"
 ```
 
 Crate-level dependencies that are not in the workspace table (refreshed by the review-6 planner
@@ -580,8 +585,9 @@ pub fn redact(line: &str, secrets: &[String]) -> String;
 /// (P2-63) A JSON key that names a secret (the env-assignment row's keywords); core's
 /// `redact_json` replaces such a key's long string value whole (P2-51).
 pub fn is_secret_key(key: &str) -> bool;
-/// (P2-64, review 5 #9) The Windows Job Object with KILL_ON_JOB_CLOSE (a no-op elsewhere), the
-/// only unsafe code in the workspace; core's managed llama.cpp reuses it.
+/// (P2-64, review 5 #9) The Windows Job Object with KILL_ON_JOB_CLOSE (a no-op elsewhere), one of
+/// the two unsafe modules in the workspace ((P5) the other is `alexia-phone/src/ffi.rs`, §2.10);
+/// core's managed llama.cpp reuses it.
 pub use job::Job;
 
 // ---- manifest (plugin.json, manifest_version 1; manifest.md is normative) ----
@@ -1742,7 +1748,12 @@ under `crates/alexia-gateway/src/channels/`. See §8 for what this means for inv
 pub use alexia_core::InFile;
 #[derive(Clone, Debug)]
 pub struct Inbound { pub chat: ChatRef, pub msg: MsgRef, /** (V3-1) */ pub kind: InKind, pub from_owner: bool,
-                     pub content: Content, /** (V3-1) */ pub files: Vec<InFile>, pub at: Ms }
+                     pub content: Content, /** (V3-1) */ pub files: Vec<InFile>, pub at: Ms,
+                     /// (P3-12; recorded by P5-20) A pressed notice button's callback data
+                     /// (`n:<notice id>:<verb>`). Such an inbound carries no text and is never a turn.
+                     pub button: Option<String>,
+                     /// (P3-12; recorded by P5-20) The message this one replies to, if the channel says so.
+                     pub reply_to: Option<MsgRef> }
 #[derive(Clone, Debug)]
 pub struct Outbound { pub text: String, pub files: Vec<OutFile>, /** (V3-1) send as a voice note */ pub voice: bool }
 
@@ -1758,6 +1769,9 @@ pub trait Channel: Send + Sync {
     async fn react(&self, chat: &ChatRef, msg: &MsgRef, emoji: &str) -> Result<()>;
     async fn typing(&self, chat: &ChatRef) -> Result<()>;
     async fn send(&self, chat: &ChatRef, out: &Outbound) -> Result<MsgRef>;
+    /// (P3-12; recorded by P5-20) A message with one row of buttons `(label, data)`. The default
+    /// sends the text without buttons, for a channel that has none.
+    async fn notify(&self, chat: &ChatRef, text: &str, _buttons: &[(String, String)]) -> Result<MsgRef> { /* self.send(..) */ }
     /// (V3-1) Show `text` as the message being written. `None` clears it. Rate limits come back
     /// as `Error::RateLimited`; the gateway paces itself.
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()>;
@@ -1856,6 +1870,17 @@ pub type Follow = Arc<dyn Fn() -> Option<Origin> + Send + Sync>;
 /// window) within this long of the last turn continues the same session; `/new` still starts fresh.
 pub const HANDOFF_MS: i64 = 30 * 60 * 1000;
 
+// (P5, P5-03, D-P5-10) Re-exported at the crate root: `pub use gateway::{notice_buttons,
+// one_conversation, owner_session, Gateway}`.
+/// kv `_core`/`one_conversation`: absent or anything but `false` = on (D-P5-10). A read error is on.
+pub fn one_conversation(store: &Store) -> bool;
+/// The owner's one conversation: kv `_core`/`conversation` (a session id) when that session still
+/// exists; else the newest session that is not a guest's chat session, written back to the kv;
+/// else a new session.
+pub fn owner_session(store: &Store) -> alexia_store::Result<SessionId>;
+/// Thanks / Not useful / Later / Why?, and Done when it is something to do (not a pattern).
+pub fn notice_buttons(store: &Store, id: i64) -> Vec<(String, String)>;
+
 pub mod channels {
     /// (V3-1) The `_core` secret keys channels read, for `alexia-hub secret set`.
     pub fn secret_keys() -> &'static [&'static str];
@@ -1869,6 +1894,13 @@ pub mod channels {
         impl Telegram {
             /// The six-digit code, created on first use and kept in kv `_core/telegram_pairing_code`.
             pub fn pairing_code(&self) -> Result<String>;
+        }
+        /// (P5, P5-04, D-P5-11) The Bot API client (`pub mod api`), new calls:
+        impl Api {
+            /// sendMessage as Telegram HTML. A 400 "can't parse entities" is the caller's to retry plain.
+            pub async fn send_html(&self, chat: i64, html: &str) -> Result<i64>;
+            /// jpeg/png/webp/gif, at most 10 MB; anything else is the caller's to send as a document.
+            pub async fn send_photo(&self, chat: i64, name: &str, mime: &str, bytes: Vec<u8>) -> Result<i64>;
         }
     }
     /// (P1-34) (v2 account, v3 `_core` key) for every channel secret v2 kept under a plugin's
@@ -1888,6 +1920,23 @@ unprompted (a `Say`, a notice) is sent to it, whoever names it.
 The owner's chat on each channel maps to one session, stored in kv `_core.channel_sessions` as
 `{"<channel>:<chat>": <session id>}` until the V3-1 migration gives it a table (§5.3).
 (V3-1) That table is migration 2's `channel_chats`, reached through `Store::channel_session`.
+
+(P5, P5-03, D-P5-10, CH-17) **One conversation.** While `one_conversation(store)` is true (the
+default), every owner face (Telegram, the window, devices, the phone) answers in
+`owner_session(store)`, with no 30-minute limit: a message from another face always takes the
+conversation with it, never back to its own chat session. kv `_core`/`one_conversation` is a bool
+(only `false` turns it off); kv `_core`/`conversation` holds the session id. `/new` on any owner
+face creates one new session, writes it to `_core`/`conversation` and makes every other face's
+chat rejoin it ("New conversation."). Guests keep their own sessions. With the flag off, `/new`
+starts a new session for that chat only and P4's handoff (`HANDOFF_MS`, D-P4-8) applies.
+`notice_buttons` is the row every channel shows under a notice (`n:<id>:useful|not|later|why|done`).
+
+(P5, P5-04, D-P5-11, CH-18) **Rich replies on Telegram.** A reply's text is Markdown: each chunk
+(3500 chars) is converted by the private `html::to_html` (Telegram's subset: `b i s code pre a
+blockquote`; every `&`, `<`, `>` escaped) and sent with `send_html`; if Telegram refuses the HTML
+("can't parse entities") or the HTML is over 4096 units, the same chunk goes again as plain text
+with `send_message`. A file whose mime is `image/jpeg|png|webp|gif` and at most 10 MB goes with
+`send_photo`; if Telegram refuses it as a picture it goes as a document. Drafts stay plain text.
 
 ### 2.5 `alexia-scheduler` (V3-2: jobs, AC-09; V3-3: watches and quiet hours)
 
@@ -2103,6 +2152,82 @@ reach, last seen, plugins on it), `devices pair` (the QR in the terminal, the pa
 `gateway.set_follow` (D-P4-8). The hub's Hello is `{role: hub, platform, appVersion, wake: own_macs()}`.
 Kill (P4-39) sets kv `_core`/`killed` = `{"at", "from"}`; `/resume` from an owner face clears it.
 
+(P5, P5-07, D-P5-1, CH-17, PH-04) **The phone channel.** The iPhone is a channel of the gateway,
+never an MCP server: it dials the hub. `devices.rs` and `phone.rs` (private modules of the binary):
+
+```rust
+// ---- devices.rs ----
+/// The phone's gateway channel; its chat is the device id.
+pub const PHONE: &str = "phone";
+/// The phone channel as the mesh sees it. A trait so this file builds without `phone.rs`
+/// (tests/devices.rs compiles it alone).
+pub trait Phones: Send + Sync {
+    /// The phones with a live link now.
+    fn connected(&self) -> Vec<String>;
+    /// Close `device`'s link, if it has one.
+    fn close(&self, device: &str);
+}
+/// A phone is a paired device but never a server: it dials the hub (D-P5-1).
+pub fn is_phone(row: &DeviceRow) -> bool;          // row.platform == PLATFORM_IOS
+/// What `alexia-hub devices` shows in the platform column ("phone" for a phone).
+pub fn platform(row: &DeviceRow) -> &str;
+impl Mesh {
+    /// The phone channel: `follow` asks it which phones are connected, a revoked phone's
+    /// link is closed. A second call does nothing.
+    pub fn set_phones(&self, phones: Arc<dyn Phones>);
+}
+
+// ---- phone.rs ----
+pub struct PhoneChannel { /* store, bus, cache, presence, links by device, inbox, asks, took ids */ }
+impl PhoneChannel {
+    /// `presence` is P4-37's (`Mesh::presence`): a phone's Presence line lands there.
+    pub fn new(store: Arc<Store>, bus: Bus, cache: PathBuf, presence: Arc<Presence>) -> Arc<PhoneChannel>;
+    /// From `accept_phones`: reads lines until the link closes. A first line that is not Hello
+    /// within 10 s closes it. A second link from the same device replaces the first.
+    pub fn attach(self: &Arc<Self>, device: DeviceId, link: Link);
+    /// For P5-08: send one line to a connected phone (false if none).
+    pub fn push(&self, device: &str, down: &PhoneDown) -> bool;
+    /// For P5-08: the devices connected now, sorted.
+    pub fn connected(&self) -> Vec<String>;
+}
+impl Phones for PhoneChannel { /* connected; close cancels the link */ }
+impl Channel for PhoneChannel { /* name "phone", Budget::CHAT; below */ }
+```
+
+Wiring in `run`, after `host.start` and only with a mesh: `PhoneChannel::new(store, bus,
+layout.cache(), mesh.presence)` → `channels.add(phone)` → `mesh.set_phones(phone)` →
+`mesh.node.accept_phones(move |d, l| phone.attach(d, l))` (a failure is one warning; the hub runs
+on). Phones are skipped as MCP servers everywhere a device row becomes one (start, `Paired`, the
+periodic sync); `Revoked` closes a phone's link. **Notices follow to a connected phone:** `follow`
+(the gateway's `set_follow`, D-P4-8) answers `Origin::Channel { channel: "phone", chat: <device
+id> }` when the device where the owner is (`presence::here`) is a phone whose link is up;
+otherwise it asks again without that phone (HB-06).
+
+Every field from the phone is untrusted; message text, notice text and file names are never
+logged. The device row is checked (paired, not revoked) after Hello and before every line.
+
+| Line from the phone | What the hub does |
+|---|---|
+| `hello` (first line only, within 10 s) | the link is kept; `History` (the `owner_session`'s user and assistant messages with id > `after`, of its newest 100, non-empty text) then `Notices` (`notices_since(noticesSince, 50)` that were said, each with `notice_buttons`, `seen`). A second `hello` is ignored |
+| `say` | first time this `id` is seen in 24 h (at most 2000 ids kept): files written to `<cache>/phone/<id>-<n>-<name>` (id and name reduced to `[A-Za-z0-9._-]`, ≤ 100 chars; a file that is not base64 or can't be written is left out), then an owner `Inbound` (chat = device id, msg = `id`, `reply_to`). Always answered `Took { id }` |
+| `button` | same once-per-id rule: an owner `Inbound` with no text and `button: Some(data)`. Always `Took { id }` |
+| `answer` | settles the open `Ask` with that `ask` id; unknown ids are ignored |
+| `stop` | an `Inbound` of kind `Stop` |
+| `presence` | `Presence::report(device, idleMs, locked, now)`; `idleMs < 60 000` also publishes `Event::Active { via: "phone" }` |
+| `sense` | (P5-07) logged and dropped with **no** `Took`, so the phone keeps the batch; P5-08 takes it |
+| anything that does not `parse_up` | dropped with a debug log |
+
+As a `Channel`: `react` and `typing` do nothing; `send` writes `Reply { id: "r<ms>-<n>" }` with
+the files that fit `SAY_BYTES_MAX` (the rest named as `(file: <name>)` lines) and is Ok even with
+no link (the reply is in the session and comes with the next `History`); `notify` writes `Notice`
+(urgency `normal`) or is `Err(Unreachable)` with no link, so the gateway delivers it the old way;
+`draft` writes `Draft`; `edit` writes `Reply` with the same id; `ask` writes `Ask { ask: "a<n>" }`
+and waits for the `answer`, `None` on cancel, link close or no link.
+
+(P5-08, not merged when P5-20 was written) **The feed** (`phone_feed.rs`: `PhoneFeed`,
+`SENSE_CAPS`, the Run/Status/Took rules) is recorded by a later INTERFACES pass; until then
+P5-08's *Interfaces* section is the contract.
+
 ### 2.7 `alexia-limb` (binary, V3-4)
 
 (P4, D-P4-4, D-P4-5) A limb is **an MCP server** (revision `2025-11-25`) for its device's
@@ -2275,6 +2400,7 @@ reach each other on the home network or over Tailscale (`NodeConfig.extra_addres
 pub use alexia_store::Ms;
 pub mod control;   // connect's loopback API client; everything in it is pub(crate)
 pub mod link; pub mod node; pub mod ops; pub mod pair; pub mod presence; pub mod qr; pub mod wol;
+pub mod phone;     // (P5, P5-02) the phone link's lines, below
 
 // ---- types.rs (P4-02), re-exported at the crate root ----
 /// A paired device's id: lowercase `a-z0-9-`, 1..=32 chars, made from its name at pairing
@@ -2312,9 +2438,14 @@ pub const LINK_PATH: &str = "/alexia/mcp/1";        // limb operation, POST, dup
 pub const OP_KILL: &str = "/alexia/kill/1";         // hub operation, POST {}
 pub const OP_PRESENCE: &str = "/alexia/presence/1"; // hub operation, POST {"idleMs","locked"}
 pub const OP_FACE: &str = "/alexia/face/1";         // hub operation, POST {"text","replyTo"?,"data"?}
+/// (P5, P5-02) Phone operation on the hub, POST, duplex ndjson (D-P5-2).
+pub const PHONE_PATH: &str = "/alexia/phone/1";
+/// (P5) `Hello.platform` of an iPhone. A limb with this platform is a phone: it dials, it is never dialled.
+pub const PLATFORM_IOS: &str = "ios";
 pub const KEEPALIVE_MS: u64 = 5_000;
 pub const KEYCHAIN_HUB: &str = "dev.alexia.hub.mesh";    // never v2's dev.alexia.connect
 pub const KEYCHAIN_LIMB: &str = "dev.alexia.limb.mesh";
+pub const KEYCHAIN_PHONE: &str = "dev.alexia.phone.mesh";   // (P5) alexia-phone's identity
 
 // ---- error.rs (P4-02): every message is a sentence the owner can read ----
 #[derive(Debug, thiserror::Error)]
@@ -2331,7 +2462,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 // ---- node.rs (P4-04) ----
 pub struct NodeConfig {
-    pub keychain: String,                        // KEYCHAIN_HUB or KEYCHAIN_LIMB
+    pub keychain: String,                        // KEYCHAIN_HUB, KEYCHAIN_LIMB or (P5) KEYCHAIN_PHONE
     pub name: String,                            // shown on the other device
     pub role: Role,
     pub ephemeral: bool,                         // tests: a fresh key in memory, no keychain
@@ -2407,6 +2538,13 @@ impl Node {
     /// (`PUT /v1/host`, operation `link` POST LINK_PATH, with a host secret) and hand each
     /// accepted link to `on_link`. A request whose `x-alexia-peer` is not a paired *hub* gets 403.
     pub async fn accept_links(self: &Arc<Self>, on_link: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
+    /// (P5, P5-02) Phone → hub: POST {bridge}/{hub endpoint}{PHONE_PATH}, streaming both ways. The same
+    /// errors as `dial`: NotPaired, Unreachable within 15 s, Refused on connect's codes.
+    pub async fn dial_hub(&self, hub: &DeviceId) -> Result<Link>;
+    /// (P5, P5-02) Hub: register the `phone` operation (POST PHONE_PATH) and hand each accepted link to
+    /// `on_phone`. 403 `{"error":"not a phone"}` unless the peer's row is role "limb" and
+    /// platform PLATFORM_IOS.
+    pub async fn accept_phones(self: &Arc<Self>, on_phone: impl Fn(DeviceId, Link) + Send + Sync + 'static) -> Result<()>;
 }
 /// The same two ends as OS pipes typed as tokio's `ChildStdin`/`ChildStdout`, for `McpHost`'s
 /// `Dial` (§2.2). Pumps run until either side closes.
@@ -2450,7 +2588,229 @@ pub fn magic_packet(mac: [u8; 6]) -> [u8; 102];    // 6 × 0xFF, then the MAC 16
 /// UDP broadcast to 255.255.255.255:9 and :7, three times 100 ms apart.
 pub async fn wake(macs: &[[u8; 6]]) -> Result<()>;
 pub async fn own_macs() -> Vec<String>;            // "aa:bb:cc:dd:ee:ff"; empty if unknown
+
+// ---- phone.rs (P5, P5-02, D-P5-2): what the iPhone and its hub say on the phone link ----
+// One JSON object per line, tagged by "t", field names in camelCase. Phone → hub (PhoneUp):
+// hello, say, button, answer, stop, presence, sense. Hub → phone (PhoneDown): history, notices,
+// draft, reply, notice, ask, took, run, status. apps/ios/AlexiaKit/Sources/AlexiaKit/Wire.swift
+// copies them exactly.
+/// Limits both ends enforce.
+pub const SAY_FILES_MAX: usize = 4;
+/// Raw bytes, all files of one Say together (base64 is 4/3 of it, under the link's 16 MiB line).
+pub const SAY_BYTES_MAX: usize = 8 * 1024 * 1024;
+pub const SENSE_ITEMS_MAX: usize = 500;
+// (private) const TEXT_MAX: usize = 16_384;   // the longest `Say.text`, in chars
+
+/// Phone → hub. One JSON object per line, tagged by "t".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PhoneUp {
+    /// The first line. `after`: the newest message id the phone holds (0 = none). `noticesSince`: Unix ms.
+    Hello { after: i64, notices_since: Ms, app_version: String },
+    /// The owner wrote: in the app, the share sheet, a Shortcut, a notification's reply. `id` is the
+    /// phone's own UUID; the hub takes each id once.
+    Say { id: String, text: String, #[serde(default)] files: Vec<PhoneFile>,
+          #[serde(default)] reply_to: Option<String> },
+    /// A notice's button (`n:<notice id>:<verb>`, the gateway's own data), pressed in the app or on a notification.
+    Button { id: String, data: String },
+    /// The answer to a `PhoneDown::Ask`.
+    Answer { ask: String, yes: bool },
+    /// Stop the answer being written.
+    Stop,
+    /// The app came to the front (`idleMs: 0`) or left it (`idleMs` large); `locked` from protected-data state.
+    Presence { idle_ms: u64, locked: bool },
+    /// A batch for one capability (only `location.record`, `photos.index` are taken, P5-08).
+    /// `id` is the phone's UUID for the batch; the hub answers `Took { id }` once the batch is
+    /// kept (or can never be), so the phone drops it only then.
+    Sense { id: String, cap: String, items: Vec<serde_json::Value> },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneFile { pub name: String, pub mime: String, /** base64 */ pub data: String }
+
+/// Hub → phone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PhoneDown {
+    /// After Hello: the owner's conversation's messages newer than `after`, oldest first, at most 100.
+    History { session: i64, messages: Vec<PhoneMessage> },
+    /// After Hello: notices touched since `noticesSince`, newest first, at most 50.
+    Notices { items: Vec<PhoneNotice> },
+    /// The answer as it is written; `None` clears it.
+    Draft { text: Option<String> },
+    /// A finished reply, or (same `id`) its replacement.
+    Reply { id: String, text: String, #[serde(default)] files: Vec<PhoneFile> },
+    /// Something said unprompted, while the phone is connected.
+    Notice { notice: PhoneNotice },
+    /// A yes/no question (an approval). Answer with `PhoneUp::Answer`.
+    Ask { ask: String, text: String },
+    /// The hub took the `Say`, `Button` or `Sense` with this id (a turn now, kept, or a duplicate).
+    Took { id: String },
+    /// A run in the owner's conversation (Live Activity, P5-19).
+    Run { run: String, state: RunState, step: u32, summary: String },
+    /// For the widget (P5-19).
+    Status { status: PhoneStatus },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneMessage { pub id: i64, /** "user" | "assistant" */ pub role: String, pub text: String, pub at: Ms }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneNotice { pub id: Option<i64>, pub text: String, /** low|normal|high|urgent */ pub urgency: String,
+                         pub at: Ms, #[serde(default)] pub buttons: Vec<PhoneButton>, #[serde(default)] pub seen: bool }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneButton { pub label: String, pub data: String }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "lowercase")]
+pub enum RunState { Started, Step, Done, Stopped, Failed }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(rename_all = "camelCase")]
+pub struct PhoneStatus { pub running: u32, pub next: Option<String>, pub unread: u32,
+                         pub last_reply: Option<String>, pub at: Ms }
+
+/// One line, without its `\n`.
+pub fn encode<T: Serialize>(line: &T) -> String;
+/// A phone's line, or `None` for anything malformed or over a limit above (a `Say` over
+/// `TEXT_MAX` chars or `SAY_FILES_MAX` files, or whose files are not base64 or decode to more
+/// than `SAY_BYTES_MAX` bytes; a `Sense` over `SENSE_ITEMS_MAX` items).
+pub fn parse_up(line: &str) -> Option<PhoneUp>;
+/// A hub's line, or `None` for anything malformed.
+pub fn parse_down(line: &str) -> Option<PhoneDown>;
 ```
+
+(P5, D-P5-2) The phone link is the same duplex ndjson stream as the limb link, the other way
+round: the phone `dial_hub`s `PHONE_PATH` and the hub `accept_phones`. Its lines are
+`alexia_mesh::phone`'s, never JSON-RPC, and the hub never adds a phone as an MCP server.
+`alexia-mesh` uses the workspace's `base64` for `parse_up`'s byte limit.
+
+### 2.10 `alexia-phone` (lib + staticlib, P5)
+
+(P5, P5-06, D-P5-3) The iPhone's core: the same mesh code as every other device, a limb-role
+node and a small store in one `Phone`, and a C ABI of five functions for Swift (P5-11).
+`crate-type = ["staticlib", "rlib"]`: the staticlib goes into `AlexiaCore.xcframework` for
+`aarch64-apple-ios` and `aarch64-apple-ios-sim` (P5-10); the rlib is what `cargo test --workspace`
+tests on Windows. Dependencies: `alexia-store`, `alexia-mesh`, `tokio`, `tokio-util`, `serde`,
+`serde_json`, `thiserror`, `tracing`, all from the workspace. Line contents are conversations and
+a pairing URI carries its code: neither is ever logged.
+
+```rust
+pub mod ffi;          // the C ABI below; the only #![allow(unsafe_code)] module in the crate
+pub use phone::*;     // mod phone is private; everything below is re-exported at the root
+
+pub struct PhoneConfig {
+    /// The app's Application Support folder; `phone.db` lives here. Ignored when `ephemeral`.
+    pub dir: PathBuf,
+    /// Shown on the hub: the phone's name ("Vaclav's iPhone").
+    pub name: String,
+    pub app_version: String,
+    /// Tests: an in-memory store and a fresh key, no keychain.
+    pub ephemeral: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhoneEvent {
+    Down(PhoneDown),
+    /// The link ended (either side).
+    Closed,
+}
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)] Mesh(#[from] alexia_mesh::Error),
+    #[error(transparent)] Store(#[from] alexia_store::Error),
+    #[error("This iPhone isn't paired with your PC yet.")] NotPaired,
+    #[error("Not connected to your PC right now.")] NotConnected,
+    #[error("{0}")] Bad(String),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Phone { /* node, store, app_version, the open link, a generation counter, events (256 held) */ }
+impl Phone {
+    /// Node::start with KEYCHAIN_PHONE, Role::Limb; Store::open(dir/phone.db) (open_in_memory if ephemeral).
+    pub async fn start(cfg: PhoneConfig) -> Result<Arc<Phone>>;
+    /// The store the phone keeps its hub in (tests, and the hub's phone_day test).
+    pub fn store(&self) -> &Arc<Store>;
+    /// The paired hub's row (role "hub", not revoked), if any.
+    pub fn hub(&self) -> Result<Option<DeviceRow>>;
+    /// Join the hub whose QR said `uri` (Hello { role: Limb, platform: PLATFORM_IOS, appVersion,
+    /// wake: [] }), then revoke any other hub: a phone has one PC. The old hub is revoked only once
+    /// the new one is paired, so a failed pairing loses nothing.
+    pub async fn pair(&self, uri: &str) -> Result<DeviceRow>;
+    /// dial_hub, send Hello { after, noticesSince, appVersion } as the first line, pump lines that
+    /// parse as PhoneDown into events (others dropped with a debug log), Closed when the link ends.
+    /// Connecting while connected closes the old link first; a link a newer `connect` replaced
+    /// ends without a Closed. NotPaired with no hub.
+    pub async fn connect(&self, after: i64, notices_since: Ms) -> Result<()>;
+    pub fn connected(&self) -> bool;
+    /// One line; NotConnected if no link.
+    pub async fn send(&self, up: &PhoneUp) -> Result<()>;
+    /// The next event, or None after `wait`.
+    pub async fn next(&self, wait: Duration) -> Option<PhoneEvent>;
+    pub async fn disconnect(&self);
+    /// Revoke the hub (this side only) and disconnect.
+    pub async fn unpair(&self) -> Result<()>;
+    /// Disconnect, then close the node.
+    pub async fn stop(self: Arc<Self>);
+}
+
+// ---- ffi.rs ----
+/// What `alexia_phone_start` hands out: a runtime (two worker threads) and the phone on it.
+pub struct AlexiaPhone { /* rt: tokio::runtime::Runtime, phone: Arc<Phone> */ }
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_start(config_json: *const c_char, error_out: *mut *mut c_char) -> *mut AlexiaPhone;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_call(phone: *mut AlexiaPhone, request_json: *const c_char) -> *mut c_char;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_next(phone: *mut AlexiaPhone, wait_ms: u32) -> *mut c_char;
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_free_string(s: *mut c_char);
+#[no_mangle] pub unsafe extern "C" fn alexia_phone_stop(phone: *mut AlexiaPhone);
+```
+
+`include/alexia_phone.h`, verbatim (with `include/module.modulemap`: `module AlexiaPhoneFFI {
+header "alexia_phone.h" export * }`):
+
+```c
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* alexia-phone's C ABI (v3/crates/alexia-phone/src/ffi.rs). Every string is UTF-8 JSON. */
+#ifndef ALEXIA_PHONE_H
+#define ALEXIA_PHONE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct AlexiaPhone AlexiaPhone;
+/* config_json: {"dir","name","appVersion"}. NULL on failure, with *error_out a sentence the caller frees. */
+AlexiaPhone *alexia_phone_start(const char *config_json, char **error_out);
+/* request_json → {"ok":<value>} or {"error":"<sentence>"}. Blocks; never call on the main thread. */
+char *alexia_phone_call(AlexiaPhone *phone, const char *request_json);
+/* The next PhoneDown line, or {"t":"closed"}, or NULL when nothing came within wait_ms. Blocks. */
+char *alexia_phone_next(AlexiaPhone *phone, uint32_t wait_ms);
+void alexia_phone_free_string(char *s);
+void alexia_phone_stop(AlexiaPhone *phone);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+```
+
+Every call runs on the handle's own runtime (`block_on`) inside `catch_unwind`, so a panic is an
+error answer ("Something went wrong inside Alexia."), never an abort across the boundary. A null
+handle is the answer `{"error":"Alexia isn't running on this iPhone."}`, never a dereference.
+Every string handed out is freed with `alexia_phone_free_string`. The start config is
+`{"dir","name","appVersion","ephemeral"?}` (camelCase; `ephemeral` is honoured only under
+`debug_assertions`). `alexia_phone_next` answers the next `PhoneDown` exactly as `encode` writes
+it, `{"t":"closed"}` for `PhoneEvent::Closed`, or null when nothing came within `wait_ms`.
+
+The requests `alexia_phone_call` takes, by `"op"`; each answer is `{"ok":<value>}` or
+`{"error":"<sentence>"}` (an `Error`'s `Display`):
+
+| Request | `ok` value | Errors besides the `Error` sentences |
+|---|---|---|
+| `{"op":"status"}` | `{"paired": bool, "hub": {"id","name"} \| null, "connected": bool}` | |
+| `{"op":"pair","uri":"<QR text>"}` | `{"id","name"}` of the hub | no `uri`: "Pairing needs the text of your PC's QR code." |
+| `{"op":"connect","after"?: i64,"noticesSince"?: i64}` | `{}` | (missing numbers are 0) |
+| `{"op":"send","up":<PhoneUp>}` | `{}` | `up` fails `parse_up`: "That message can't be sent to your PC." |
+| `{"op":"disconnect"}` | `{}` | |
+| `{"op":"unpair"}` | `{}` | |
+| anything else | | "Alexia doesn't know that request." |
+
+A null or non-UTF-8 request is "The request was empty."; text that is not JSON is "The request
+isn't JSON.".
 
 The link (D-P4-5): one long `POST /alexia/mcp/1` from hub to limb through connect's bridge,
 newline-delimited JSON-RPC both ways (request body up, response body down). Each side writes a
@@ -2784,6 +3144,7 @@ passed through untouched in both directions, so a newer plugin loses nothing on 
 | `alexia/final`, `alexia/timing`, `alexia/card` | `CallToolResult._meta` | V3-2 (agent loop) |
 | `alexia/undo` `{tool, arguments, summary}` | `CallToolResult._meta` | **read** (V3-2, P2-18, P2-28): how to reverse this call; kept on the audit row for `/undo`. v3-only: v2 ignores it, and `docs/spec/` does not change this phase |
 | `alexia/preview`, `alexia/stages`, `alexia/plan`, `alexia/controls`, `alexia/research` | progress plugin → core | passed to the trace / dashboard; V3-2 |
+| `alexia/hub-only` `true` | `Tool._meta` | (P5) informational: the hub feeds this tool itself (`location.record`, `photos.index`, §3.7); v3 does not read it, and the tool's `readOnlyHint: false` is what a model sees |
 
 ### 3.6 (P3) Capabilities the proactivity engine and the daily plugins use
 
@@ -2836,6 +3197,25 @@ sees it (§2.2, P4-12). Without it the hub picks (D-P4-9): for the interactive p
 (`computer.*`, `screen.*`, `cursor.*`, `clipboard.*`, `notify.*`, `browser.*`, `window.*`) the
 device where the owner is; else the hub's own plugin; else any online device. A named device that
 is offline or does not offer it is `-32050`, like any other absence.
+
+### 3.7 (P5) Capabilities the phone feeds
+
+(P5, P5-01, D-P5-5) `docs/spec/capabilities.md` *P5: the phone* is normative. Unlike §3.6's
+snake_case arguments, **these arguments are camelCase** (`takenAt`), like their results. The hub
+calls `location.record` and `photos.index` itself with the batches a phone's `Sense` lines carry
+(P5-08); they are marked `"alexia/hub-only": true` (§3.5). An absent provider for those two means
+the batch is dropped with one log line. The others are ordinary read-only tools for the model.
+Times are Unix ms.
+
+| Capability | Arguments | `structuredContent` | Notes |
+|---|---|---|---|
+| `location.record` | `{items: [{at, lat, lon, accuracy, kind: "point" \| "arrive" \| "leave", device?}]}`, ≤ 500 items | `{added, skipped}` | `accuracy` metres; `arrive`/`leave` are iOS visits; same `at` and `kind` as a kept point = skipped. `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`; hub-only |
+| `location.history` | `{from, to, limit?: 1..500 (default 100)}`, `to - from` ≤ 31 days | `{visits: [{from, to?, lat, lon}], points: [{at, lat, lon, accuracy}]}`, oldest first | read-only; text one line per visit, no reverse geocoding. Absent: "I don't keep a location history." |
+| `photos.index` | `{items: [{id, takenAt, labels: [string], text?, lat?, lon?, kind: "photo" \| "screenshot" \| "video"}]}`, ≤ 200 items | `{added, updated}` | `id` is the phone's `PHAsset.localIdentifier` (same id = update); labels ≤ 10 of ≤ 40 chars, `text` ≤ 500 chars, `lat`/`lon` to 3 decimals. `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`; hub-only |
+| `photos.search` | `{query, from?, to?, limit?: 1..20 (default 8)}` | `{items: [{id, takenAt, labels, text?, url}]}`, best first | read-only; `url` = `alexia://photo/<id percent-encoded>`, and the text links it as `[photo](alexia://…)` (CH-18). Absent: "I haven't indexed your photos." |
+
+First provided by P5-05: `location.*` by `plugins/place-log`, `photos.*` by `plugins/photo-finder`.
+No v3 source names either plugin.
 
 ---
 
@@ -3245,6 +3625,8 @@ Run in CI on `windows-latest`, every push to `cr3studioo/v3` and every task bran
 | 8 | **no over-claiming strings** | v2's word list, over v3 user-facing strings. |
 | 9 | **memory budget** | `alexia-hub run` with plugins enabled but idle: hub < 60 MB working set (a first target, tightened once measured); zero plugin processes for `lazy` plugins. |
 | 11 | **no v2 core** (V3-2, P2-38) | `node v3/ci/invariants.mjs`: fails on any `V2Bridge`, `ALEXIA_V2_ROOT`, `ALEXIA_V2_URL` or `/api/chat` in `v3/crates/*/src`. |
+| 12 | **crate edges** (§1.1; P5, P5-06) | `node v3/ci/invariants.mjs` (`ALLOWED`, normal and dev edges alike) fails on any internal edge not in §1.1's table. P5 adds `alexia-phone → {alexia-store, alexia-mesh}` and `alexia-hub → alexia-phone` (a dev-dependency only, P5-21). |
+| 13 | **the iOS job stays local** (P5, P5-10) | `.github/workflows/ios.yml` never signs, uploads or releases anything and never references Alexia Dev: a grep of it for `secrets.`, `upload`, `release`, `dev-app` and `ALEXIA_DEV` finds nothing (P5-10's done-when; not in `invariants.mjs`). |
 | V2 | **v2 plugins conformance** (separate job, not part of 2) | `pnpm install && pnpm build`, then `alexia-hub tools` with `ALEXIA_PLUGINS_DIR=<repo>\plugins` lists `hello`'s tools; a `hello` → `capability/call` round trip; `crasher` and `vanisher` behave as 3 and 4. |
 
 **The fixture.** `alexia-mcp` has `src/bin/mcp-fixture.rs`, a ~150-line MCP server in Rust,
