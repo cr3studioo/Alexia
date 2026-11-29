@@ -19,6 +19,11 @@ import SwiftUI
     @State private var text = ""
     @State private var failure: String?
     @Bindable private var call = CallRoute.shared
+    private let recorder = Recorder()
+    @State private var recording = false
+    @State private var recordedSeconds = 0
+    @State private var willCancel = false
+    private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,6 +87,7 @@ import SwiftUI
                 }
                 .accessibilityLabel("Stop")
             }
+            if !call.shown { micButton }
             Button(action: send) {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
@@ -89,6 +95,80 @@ import SwiftUI
             .accessibilityLabel("Send")
         }
         .padding()
+    }
+
+    private var micButton: some View {
+        HStack(spacing: 4) {
+            if recording {
+                Circle().fill(.red).frame(width: 10, height: 10)
+                Text(willCancel ? "Release to cancel" : "\(recordedSeconds)s  ← slide to cancel")
+                    .font(.footnote).monospacedDigit()
+            }
+            Image(systemName: "mic.circle.fill").font(.title)
+                .foregroundStyle(recording ? .red : .accentColor)
+        }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !recording { beginRecording() }
+                    willCancel = drag.translation.width < -80
+                }
+                .onEnded { _ in endRecording() }
+        )
+        .onReceive(tick) { _ in
+            guard recording else { return }
+            recordedSeconds = Int(recorder.seconds)
+            // The recorder stops itself at its limit; send what it has.
+            if !recorder.isRecording { endRecording() }
+        }
+        .accessibilityLabel("Hold to record a voice note")
+    }
+
+    private func beginRecording() {
+        recording = true
+        willCancel = false
+        recordedSeconds = 0
+        failure = nil
+        Task {
+            if await recorder.start() {
+                // Let go while the permission prompt or start-up was in progress.
+                if !recording { recorder.cancel() }
+            } else {
+                recording = false
+                failure = "Alexia couldn't record. Allow the microphone in Settings."
+            }
+        }
+    }
+
+    private func endRecording() {
+        guard recording else { return }
+        recording = false
+        let length = recorder.seconds
+        let cancelled = willCancel
+        willCancel = false
+        guard let file = recorder.stop() else { return }
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard !cancelled, !VoiceNote.tooShort(seconds: length) else { return }
+        guard let note = (try? Data(contentsOf: file)).flatMap({ VoiceNote.make(wav: $0, at: Date()) }) else {
+            failure = "That voice note is too long to send."
+            return
+        }
+        sendVoice(note)
+    }
+
+    private func sendVoice(_ note: VoiceNote) {
+        let id = UUID().uuidString
+        let at = Int64(Date().timeIntervalSince1970 * 1000)
+        let files = [note.file]
+        conversation.transcript.sending(id: id, text: "Voice note", at: at)
+        Task {
+            do {
+                try await Core.shared.send(.say(id: id, text: "", files: files, replyTo: nil))
+            } catch {
+                // The outbox holds the recording (base64) until it is sent.
+                keep(OutboxItem(id: id, text: "", files: files, at: at))
+            }
+        }
     }
 
     private var asking: Binding<Asking?> {
