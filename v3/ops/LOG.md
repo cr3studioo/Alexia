@@ -959,3 +959,4 @@
 - 2026-11-29 07:15 P5-15 merged untested. LATER: Places.start polls Core.link until paired. P5-18 dispatched (sonnet).
 - 2026-11-29 07:30 P5-16 merged untested (Vision code needs the CI build). P5-19 dispatched (sonnet).
 - 2026-11-29 07:45 P5-17 merged untested. P5-20 dispatched (opus: INTERFACES.md).
+- 2026-11-29 08:00 P5-18 merged untested. Nothing newly ready (P4-42 waits P4-39; P5-21 waits P4-42, P5-08).
