@@ -2,9 +2,11 @@ import AVFoundation
 import AlexiaKit
 import Foundation
 
-/// Records one voice note to a temporary .m4a (AAC, 16 kHz mono, ~24 kbps, at most 5 minutes).
+/// Records one voice note to a temporary .wav (16-bit PCM, 16 kHz mono, at most 4 minutes).
+/// WAV because the voice plugin's Whisper reads wav, mp3, flac and ogg, not m4a; 4 minutes
+/// (~7.7 MB) keeps it under the wire's 8 MB `Say` limit.
 @MainActor final class Recorder {
-    static let maxSeconds: Double = 300
+    static let maxSeconds: Double = 240
 
     private var recorder: AVAudioRecorder?
     private(set) var url: URL?
@@ -21,12 +23,14 @@ import Foundation
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
             try session.setActive(true)
             let file = FileManager.default.temporaryDirectory
-                .appendingPathComponent("voice-\(UUID().uuidString).m4a")
+                .appendingPathComponent("voice-\(UUID().uuidString).wav")
             let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: 16_000,
                 AVNumberOfChannelsKey: 1,
-                AVEncoderBitRateKey: 24_000,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
             ]
             let r = try AVAudioRecorder(url: file, settings: settings)
             guard r.record(forDuration: Self.maxSeconds) else { return false }

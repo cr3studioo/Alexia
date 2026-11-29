@@ -101,7 +101,7 @@ import SwiftUI
         HStack(spacing: 4) {
             if recording {
                 Circle().fill(.red).frame(width: 10, height: 10)
-                Text(willCancel ? "Release to cancel" : "\(recordedSeconds)s  ã slide to cancel")
+                Text(willCancel ? "Release to cancel" : "\(recordedSeconds)s  ‚Üê slide to cancel")
                     .font(.footnote).monospacedDigit()
             }
             Image(systemName: "mic.circle.fill").font(.title)
@@ -149,7 +149,7 @@ import SwiftUI
         guard let file = recorder.stop() else { return }
         defer { try? FileManager.default.removeItem(at: file) }
         guard !cancelled, !VoiceNote.tooShort(seconds: length) else { return }
-        guard let note = (try? Data(contentsOf: file)).flatMap({ VoiceNote.make(m4a: $0, at: Date()) }) else {
+        guard let note = (try? Data(contentsOf: file)).flatMap({ VoiceNote.make(wav: $0, at: Date()) }) else {
             failure = "That voice note is too long to send."
             return
         }

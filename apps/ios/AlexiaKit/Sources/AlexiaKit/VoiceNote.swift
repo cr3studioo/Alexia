@@ -6,15 +6,15 @@ public struct VoiceNote: Equatable, Sendable {
     public let mime: String
     public let data: Data
 
-    /// `voice-<yyyyMMdd-HHmmss>.m4a` (UTC, so the name does not depend on the phone's zone).
+    /// `voice-<yyyyMMdd-HHmmss>.wav` (UTC, so the name does not depend on the phone's zone).
     /// Nil when the recording is empty or over the wire's byte limit.
-    public static func make(m4a: Data, at: Date) -> VoiceNote? {
-        guard !m4a.isEmpty, m4a.count <= Wire.sayBytesMax else { return nil }
+    public static func make(wav: Data, at: Date) -> VoiceNote? {
+        guard !wav.isEmpty, wav.count <= Wire.sayBytesMax else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyyMMdd-HHmmss"
-        return VoiceNote(name: "voice-\(f.string(from: at)).m4a", mime: "audio/mp4", data: m4a)
+        return VoiceNote(name: "voice-\(f.string(from: at)).wav", mime: "audio/wav", data: wav)
     }
 
     /// A tap, not a note.
