@@ -399,9 +399,10 @@ fn on_op(presence: &Presence, bus: &Bus, face: &DeviceChannel, op: HubOp) {
             reply_to,
             data,
         } => face.face(&from.0, text, reply_to, data),
-        // ponytail: logged only; P4-39 makes it stop everything.
+        // P4-39: the kill switch (`kill.rs`) hears the event and stops everything.
         HubOp::Kill { from } => {
-            tracing::warn!(device = %from.0, "a device asked to stop everything")
+            tracing::warn!(device = %from.0, "a device asked to stop everything");
+            bus.publish(Event::Killed { at: now_ms() });
         }
     }
 }
