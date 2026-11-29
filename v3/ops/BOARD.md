@@ -288,11 +288,11 @@
 | P6-02 | alexia-voice: the crate, PCM, the engine wire, voice setting | P6 | opus |  | alexia-voice/{Cargo.toml, src/lib.rs, src/pcm.rs, src/engine.rs, src/policy.rs, src/device | merged | 0 | cr3studioo/v3-P6-02 | clippy, 15 tests, fmt by CEO |
 | P6-03 | Mesh: the voice link and its lines | P6 | opus |  | alexia-mesh/{src/types.rs, src/lib.rs, src/voice.rs (new), src/link.rs, tests/voice.rs} | review | 0 | cr3studioo/v3-P6-03 | written, not compiled |
 | P6-04 | alexia-voice: microphones, speakers, loopback | P6 | opus | P6-02 | alexia-voice/{src/device.rs, tests/device.rs} | running | 0 | cr3studioo/v3-P6-04 | ctx_e00ce0400176 c1 |
-| P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | ready | 0 |  |  |
+| P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | running | 0 | cr3studioo/v3-P6-05 | ctx_9886db91e8ac c1 |
 | P6-06 | alexia-voice: turn-taking, barge-in, follow-up | P6 | opus | P6-02 | alexia-voice/{src/turns.rs, tests/turns.rs} | ready | 0 |  |  |
 | P6-07 | live-voice: the plugin, its downloads, the session server | P6 | sonnet | P6-01 | plugins/live-voice/{plugin.json, package.json, README.md, index.js, server.js, fetch.js, w | merged | 0 | cr3studioo/v3-P6-07 | CEO fixed namespace + stub lint |
 | P6-08 | live-voice: hearing (VAD, wake word, whisper on the GPU, lan | P6 | sonnet | P6-07 | plugins/live-voice/{hear.js, vad.js, wake.js, stt.js, test/hear.test.js, test/stt.test.js} | running | 0 | cr3studioo/v3-P6-08 | ctx_5309ab6744f7 c1 |
-| P6-09 | live-voice: speaking (local voices, chosen voice, tuning, ex | P6 | sonnet | P6-07 | plugins/live-voice/{speak.js, tts.js, test/speak.test.js, test/tts.test.js} | running | 0 | cr3studioo/v3-P6-09 | ctx_13cfc0ca1bec c1 |
+| P6-09 | live-voice: speaking (local voices, chosen voice, tuning, ex | P6 | sonnet | P6-07 | plugins/live-voice/{speak.js, tts.js, test/speak.test.js, test/tts.test.js} | merged | 0 | cr3studioo/v3-P6-09 | CEO JS check, 1 lint fix |
 | P6-10 | live-voice: knows your voice | P6 | sonnet | P6-07 | plugins/live-voice/{speaker.js, test/speaker.test.js} | merged | 0 | cr3studioo/v3-P6-10 | CEO JS check ok; sherpa API unverified |
 | P6-11 | Hub: the engine session and the PC's own mic | P6 | opus | P6-02, P6-03, P6-04 | alexia-hub/{src/listen.rs (new), src/main.rs, Cargo.toml}, v3/Cargo.lock | todo | 0 |  |  |
 | P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | todo | 0 |  |  |
