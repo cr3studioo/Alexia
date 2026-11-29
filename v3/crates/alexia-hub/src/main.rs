@@ -5,6 +5,7 @@
 
 mod devices;
 mod face;
+mod fallback;
 mod latency;
 mod media;
 mod proactive;
@@ -508,6 +509,14 @@ async fn serve(
         host.set_prefer(m.prefer());
         tooling.set_prefer(m.prefer());
         channels.add(m.face.clone());
+    }
+    // P4-40: the Mac's fallback turns come home; its context is kept fresh.
+    if mesh.is_some() {
+        fallback::Fallback::new(host.clone(), store.clone(), bus.clone()).attach(
+            tracker,
+            root,
+            fallback::EVERY,
+        );
     }
 
     // 8. Skills: the data folder's and each enabled plugin's declared folders (filled by `start`).
