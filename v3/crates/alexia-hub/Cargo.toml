@@ -40,6 +40,8 @@ windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"]
 # tests/cli.rs builds a v2 database file.
 rusqlite = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] } # paused time in tests/week.rs (P3-32)
+# tests/phone_day.rs pairs the real phone core to an in-process hub (P5-21).
+alexia-phone = { path = "../alexia-phone" }
 
 [features]
 # Runs tests/v2_plugins.rs. Needs Node and a built v2 checkout; never on in `cargo test --workspace`.
