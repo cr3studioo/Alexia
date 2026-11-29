@@ -260,8 +260,8 @@
 | P5-04 | Telegram: rich replies | P5 | sonnet | none | alexia-gateway/{src/channels/telegram/html.rs (new), src/channels/telegram/api.rs, src/... | merged | 0 | cr3studioo/v3-P5-04 | merged 11-29 fast |
 | P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | merged | 0 | cr3studioo/v3-P5-05 | merged 11-29 fast |
 | P5-06 | alexia-phone: the phone's core and its C ABI | P5 | opus | P5-02 | alexia-phone/{Cargo.toml, src/lib.rs, src/phone.rs, src/ffi.rs, include/alexia_phone.h,... | merged | 0 | cr3studioo/v3-P5-06 | fast, untested |
-| P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | running | 0 | cr3studioo/v3-P5-07 | ctx_0bbf18d119f0 fast c1 |
-| P5-08 | Hub: runs, status and sense for the phone | P5 | opus | P5-07, P5-01 | alexia-hub/{src/phone_feed.rs (new), src/phone.rs, src/main.rs} | todo | 0 |  |  |
+| P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | merged | 0 | cr3studioo/v3-P5-07 | fast, untested |
+| P5-08 | Hub: runs, status and sense for the phone | P5 | opus | P5-07, P5-01 | alexia-hub/{src/phone_feed.rs (new), src/phone.rs, src/main.rs} | running | 0 | cr3studioo/v3-P5-08 | fast sonnet (A-31) c1 |
 | P5-09 | iOS: the project, its targets, the wire in Swift | P5 | sonnet | P5-02 | apps/ios/{project.yml, .gitignore, README.md, Alexia/{Info.plist, Alexia.entitlements, ... | merged | 0 | cr3studioo/v3-P5-09 | merged 11-29 fast |
 | P5-10 | iOS: build scripts and the ios CI job | P5 | sonnet | P5-06, P5-09 | apps/ios/scripts/{build-core.sh, ipa.sh}, .github/workflows/ios.yml | merged | 0 | cr3studioo/v3-P5-10 | fast; ios.yml checked: read-only, no Dev refs |
 | P5-11 | iOS: the core in Swift, pairing, the app's life | P5 | opus | P5-06, P5-09 | apps/ios/Alexia/{Core/Core.swift, App/AlexiaApp.swift, App/RootView.swift, Views/PairVi... | merged | 0 | cr3studioo/v3-P5-11 | fast, Swift unbuilt |
@@ -273,6 +273,6 @@
 | P5-17 | iOS: Shortcuts and "Hey Siri, Alexia" | P5 | sonnet | P5-11 | apps/ios/Alexia/Intents/{AskAlexiaIntent.swift, TellAlexiaIntent.swift, AlexiaShortcuts... | ready | 0 |  |  |
 | P5-18 | iOS: the share sheet | P5 | sonnet | P5-11 | apps/ios/AlexiaShare/ShareViewController.swift, apps/ios/AlexiaKit/{Sources/AlexiaKit/S... | ready | 0 |  |  |
 | P5-19 | iOS: the widget and the live task | P5 | sonnet | P5-13 | apps/ios/AlexiaWidgets/{Widgets.swift, StatusWidget.swift (new), TaskActivity.swift (ne... | ready | 0 |  |  |
-| P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | todo | 0 |  |  |
+| P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | ready | 0 |  |  |
 | P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | todo | 0 |  |  |
 | P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |
