@@ -961,3 +961,4 @@
 - 2026-11-29 07:45 P5-17 merged untested. P5-20 dispatched (opus: INTERFACES.md).
 - 2026-11-29 08:00 P5-18 merged untested. Nothing newly ready (P4-42 waits P4-39; P5-21 waits P4-42, P5-08).
 - 2026-11-29 08:20 P5-08 merged untested. LATER: cut-to-limit and refused-cap tests check cut() only. P5-21 waits P4-42.
+- 2026-11-29 08:40 P4-39 merged untested (A-30 fast mode over A-24 full review; the phase review covers it). CEO resolved main.rs conflict (mod list, CLI arms) keeping both sides. LATER: one-shot due while killed is lost (scheduler untouched); local-only wraps Telegram (ChannelSet has no remove); host.release() drops a game's GPU hold. P4-42 dispatched (sonnet).
