@@ -403,7 +403,7 @@ async fn register(node: &Node, host: &Host) -> Result<()> {
         operations.push(json!({ "name": "phone", "method": "POST", "path": PHONE_PATH }));
     }
     if lock(&host.on_voice).is_some() {
-        operations.push(json!({ "name": "voice", "method": "POST", "path": VOICE_PATH }));
+        operations.push(json!({ "name": "speech", "method": "POST", "path": VOICE_PATH }));
     }
     if lock(&host.on_op).is_some() {
         for (name, path) in [
