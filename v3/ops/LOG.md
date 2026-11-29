@@ -1017,3 +1017,4 @@
 - 2026-11-29 13:50 P6-05 merged (CEO build; 1 clippy fix). CEO MISTAKE 2: a ';' in the command let the merge run with fmt failing; fmt fixed on cr3studioo/v3 at once. New helper vm (C:/dev/Alexia-wt/vb.sh): fmt, clippy, tests, invariants, then merge, stops on first failure. Use it for every Rust merge.
 - 2026-11-29 14:05 P6-06, P6-04 merged (CEO vm gate). Ready: P6-11, P6-15. Dispatched P6-11 (opus) ctx_3c726a23965f, P6-15 (sonnet) ctx_44d27aea173a, both told not to edit Cargo.lock. Usage: c1 5h 75% (resets 16:20), week 86%; c2 week 99%.
 - 2026-11-29 14:30 P6-16 CEO build: clippy ok, 3 tests fail (transcript cut overflow x2, mirror_replies_by_voice_to_voice broken). Fix round (sonnet, may compile gateway) ctx_718ab196f5c6, try 1.
+- 2026-11-29 14:45 P6-11 done (fast mode, not compiled). LATER: listen.rs module allow(dead_code) until P6-12 uses it (remove in P6-12).
