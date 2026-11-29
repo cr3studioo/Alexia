@@ -60,7 +60,11 @@ pub fn to_mono_i16(interleaved: &[f32], channels: u16) -> Vec<i16> {
         .chunks_exact(ch)
         .map(|frame| {
             let avg = frame.iter().sum::<f32>() / ch as f32;
-            let avg = if avg.is_nan() { 0.0 } else { avg.clamp(-1.0, 1.0) };
+            let avg = if avg.is_nan() {
+                0.0
+            } else {
+                avg.clamp(-1.0, 1.0)
+            };
             (avg * 32767.0).round() as i16
         })
         .collect()
