@@ -94,7 +94,8 @@ sits between the gateway/scheduler and the hub), and (P4) `store ← mesh ← {h
 `{store, mcp, core, gateway} ← limb`, and (P5) `store ← mesh ← phone`: no crate depends on
 `alexia-phone` except the hub's tests (a dev-dependency, P5-21), and (P6) `store ← voice ← {hub,
 limb}`: `alexia-phone` does not depend on `alexia-voice` (the iPhone's sound is Swift's; its
-lines go up the voice link as base64 strings, §2.10). The mesh depends on nothing above the store, and no lib
+lines go up the voice link as base64 strings, §2.10).
+The mesh depends on nothing above the store, and no lib
 depends on the mesh: the host reaches a limb through `alexia_mcp::Dial` (§2.2), which the hub
 implements with `alexia-mesh`. The limb never depends on `alexia-scheduler` or `alexia-api`: its
 fallback brain runs no scheduler and no window (D-P4-6). Nothing below
@@ -2378,7 +2379,7 @@ alexia-limb plugins [enable|disable <id>]   kv `_limb`/`enabled`
 alexia-limb install | uninstall start at login (launchd `dev.alexia.limb`; schtasks "Alexia limb")
 alexia-limb kill                (P4-39) `send_op(hub, Kill)`, stops the fallback, holds its plugins
 alexia-limb secret set <key>    (P4-39) this device's keychain only: `_core.telegram_bot_token`, `provider_<id>`
-alexia-limb speech on|off|devices   (P6-15) kv `_limb`/`speech`.`on`, keeping the chosen devices; list sound devices
+alexia-limb speech on|off|devices   (P6-15) kv `_limb`/`speech`.`on` (devices kept); list sound devices
 ```
 
 ```rust
