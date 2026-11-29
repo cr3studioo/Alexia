@@ -469,6 +469,8 @@ async fn approvals_go_to_parent_origin() {
         channel: "telegram".into(),
         chat: "42".into(),
     };
+    // The owner's chat: the channel's first, so its primary (an unseen chat is a guest's).
+    w.store.channel_session("telegram", "42").unwrap();
     let r = run(
         &w,
         &["clean"],

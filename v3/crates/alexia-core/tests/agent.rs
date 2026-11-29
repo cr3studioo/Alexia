@@ -935,6 +935,11 @@ async fn every_call_audited() {
 }
 
 fn turn_from(w: &World, origin: Origin, said: &str, files: Vec<InFile>) -> Turn {
+    // As the gateway does: the chat is seen first, and a channel's first chat is the owner's
+    // primary. An unseen chat would be a guest's (P4-34).
+    if let Origin::Channel { channel, chat } = &origin {
+        w.store.channel_session(channel, chat).unwrap();
+    }
     Turn {
         session: w.session,
         origin,
