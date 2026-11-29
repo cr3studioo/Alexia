@@ -281,5 +281,5 @@
 | FIX-core | Gate fix: core+gateway failing tests, P4-34 guest leak | P5 | opus | P5-21 | crates/{alexia-core, alexia-gateway} | merged | 0 | cr3studioo/v3-FIX-core | core+gateway green; P4-13, P4-34 fixed |
 | G-01 | The Mac fallback obeys kill and local-only | P5 | opus | none | hub/src/{fallback.rs,kill.rs}, limb/src/{fallback.rs,watch.rs} | merged | 0 | cr3studioo/v3-G-01 | kill race at link close moved to G-03 |
 | G-02 | Kill: nothing lost, holds by reason, fail-closed resume | P5 | opus | none | scheduler, mcp host.rs, hub kill.rs | merged | 0 | cr3studioo/v3-G-02 | kill tests 7/7; core hold calls left to G-03 |
-| G-03 | Invariants clean and the gateway boundary | P5 | opus | G-01, G-02, G-04 | core commands.rs, hub 4 files, limb fallback.rs, gateway lib.rs | todo | 0 |  |  |
-| G-04 | Device ids, phone cache, sense dedup | P5 | opus | none | mesh types/pair, hub phone/phone_feed/devices, ios Sense | running | 0 | cr3studioo/v3-G-04 | ctx_fda664ecf650 c2 |
+| G-03 | Invariants clean and the gateway boundary | P5 | opus | G-01, G-02, G-04 | core commands.rs, hub 4 files, limb fallback.rs, gateway lib.rs | running | 0 | cr3studioo/v3-G-03 | ctx_859ee6772412 c2 |
+| G-04 | Device ids, phone cache, sense dedup | P5 | opus | none | mesh types/pair, hub phone/phone_feed/devices, ios Sense | merged | 0 | cr3studioo/v3-G-04 | targeted tests pass; full hub suite at gate |

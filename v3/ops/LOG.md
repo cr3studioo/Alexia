@@ -986,3 +986,5 @@
 - 2026-11-29 09:10 G-02 asked (hub kill tests killed by low memory): CEO said rerun with CARGO_BUILD_JOBS=1, else report unverified.
 - 2026-11-29 09:25 G-02 merged (scheduler pause/resume, holds by reason, fail-closed is_owner; hub --test kill 7/7, full hub suite not run). Its concern (core commands.rs plain hold/release) added to G-03 spec. G-04 dispatched (opus, c2) ctx_fda664ecf650.
 - 2026-11-29 09:45 G-01 merged (Mac fallback barred by killed/local-only; hub-up = presence answered). Its SECURITY concern (killed push loses the race to the closing link; PC off while killed -> Mac fallback may start) added to G-03 spec, inside G-03's paths (push before hold).
+- 2026-11-29 09:55 G-04 merged (device ids never equal plugin/server ids, register trusts only what it added; phone files pruned after 7 days; sense dedup + bounded inbox; phone waits 45 s). Only changed test targets ran (low memory); Swift not compiled (timeout change only).
+- 2026-11-29 10:00 G-03 dispatched (opus, c2) ctx_859ee6772412, with the G-02 hold note and the G-01 kill-race note.
