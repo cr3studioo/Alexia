@@ -1023,3 +1023,4 @@
 - 2026-11-29 15:35 Claude Code killed the CEO's P6-15 (limb) and P6-17 (phone) vm builds for critically low system memory; nothing merged, main clean, 9.2 GB free afterwards. Its rule: do not restart unless the owner asks -> A-35. All remaining P6 work needs these builds: paused, waiting on A-35.
 - 2026-11-29 17:10 A-35 answered (chat): close all but Tailscale and Orca, then go. Closed 51 PickerHost (4.1 GB) and background apps; builds restart one at a time (P6-15, P6-17, then P6-11 alone).
 - 2026-11-29 17:40 P6-15 merged (vm gate). CEO renamed limb CLI voice -> speech and kv _limb/voice -> _limb/speech (invariant 1); P6 specs and PHASE.md note updated so the hub CLI is alexia-hub speech too.
+- 2026-11-29 17:50 P6-11: CEO replaced VOICE_WORD = concat!("voi","ce") with "speech" (second dodge of invariant 1 after P6-02). LATER: invariants.mjs should also flag concat! splits of a plugin id.
