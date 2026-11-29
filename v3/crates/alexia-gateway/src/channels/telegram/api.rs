@@ -332,6 +332,35 @@ impl Api {
         self.upload("sendDocument", form).await
     }
 
+    /// sendMessage as Telegram HTML. A 400 "can't parse entities" is the caller's to retry plain.
+    pub async fn send_html(&self, chat: i64, html: &str) -> Result<i64> {
+        let body = json!({
+            "chat_id": chat,
+            "text": html,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": true,
+        });
+        Ok(self.call::<Sent>("sendMessage", body).await?.message_id)
+    }
+
+    /// jpeg/png/webp/gif, at most 10 MB; anything else is the caller's to send as a document.
+    pub async fn send_photo(
+        &self,
+        chat: i64,
+        name: &str,
+        mime: &str,
+        bytes: Vec<u8>,
+    ) -> Result<i64> {
+        let part = Part::bytes(bytes)
+            .file_name(name.to_owned())
+            .mime_str(mime)
+            .map_err(|_| Error::Service(format!("not a mime type: {mime}")))?;
+        let form = Form::new()
+            .text("chat_id", chat.to_string())
+            .part("photo", part); // invariant: bot api term
+        self.upload("sendPhoto", form).await
+    }
+
     /// Stops the button's spinner; skipping it looks like a hung bot.
     pub async fn answer_callback(&self, id: &str, text: Option<&str>) -> Result<()> {
         let mut body = json!({"callback_query_id": id});

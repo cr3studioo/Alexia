@@ -11,6 +11,7 @@
 
 #[doc(hidden)]
 pub mod api;
+mod html;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;
@@ -289,14 +290,47 @@ impl Telegram {
     /// Every chunk, then every file; the id of the last message sent.
     async fn send_all(&self, chat: i64, out: &Outbound) -> Result<i64> {
         let mut last = None;
-        for part in chunk(&out.text, LIMIT) {
-            last = Some(self.api.send_message(chat, &part, None, None).await?);
+        // 3500 leaves room under LIMIT for the tags and escapes the conversion adds.
+        for part in chunk(&out.text, 3500) {
+            let html = html::to_html(&part);
+            let rich = if units(&html) <= LIMIT {
+                match self.api.send_html(chat, &html).await {
+                    Ok(id) => Some(id),
+                    Err(e) if html::refused(&e) => None,
+                    Err(e) => return Err(e),
+                }
+            } else {
+                None
+            };
+            last = Some(match rich {
+                Some(id) => id,
+                None => self.api.send_message(chat, &part, None, None).await?,
+            });
         }
         let voice = out.voice && out.files.len() == 1 && out.files[0].mime == "audio/ogg";
         for f in &out.files {
             let bytes = read(&f.path)?;
+            let photo = matches!(
+                f.mime.as_str(),
+                "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+            ) && bytes.len() as u64 <= PHOTO_MAX;
             last = Some(if voice {
                 self.api.send_voice(chat, bytes, None).await?
+            } else if photo {
+                match self
+                    .api
+                    .send_photo(chat, &f.name, &f.mime, bytes.clone())
+                    .await
+                {
+                    Ok(id) => id,
+                    // Telegram refused it as a picture (odd dimensions, say): send it as a file.
+                    Err(Error::Service(_)) => {
+                        self.api
+                            .send_document(chat, &f.name, &f.mime, bytes)
+                            .await?
+                    }
+                    Err(e) => return Err(e),
+                }
             } else {
                 self.api
                     .send_document(chat, &f.name, &f.mime, bytes)
