@@ -14,5 +14,7 @@ async fn main() -> ExitCode {
         .with_ansi(false)
         .try_init();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Only a running limb watches for the hub to go (P4-36); the guard ends the watcher with `main`.
+    let _watch = (args.first().map(String::as_str) == Some("run")).then(serve::watch::spawn);
     cli::main(&args).await
 }

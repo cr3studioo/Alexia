@@ -22,6 +22,12 @@ use serde_json::{json, Map, Value};
 use tokio::sync::{broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 
+// Declared here, not in main.rs, so the tests that compile this file with `#[path]` get them too.
+#[path = "fallback.rs"]
+pub mod fallback;
+#[path = "watch.rs"]
+pub mod watch;
+
 /// The limb's own tool, and the capability it provides.
 pub const PRESENCE_TOOL: &str = "device.presence";
 /// Progress frames held per call before the plugin's side waits.
@@ -69,6 +75,8 @@ fn line(m: &impl Serialize) -> String {
 /// Serve one link as an MCP server (revision 2025-11-25) until it closes.
 pub async fn serve(link: Link, host: McpHost, facts: Facts) {
     let Link { mut rx, tx, closed } = link;
+    // The hub is reachable for as long as this link is served (the fallback watches this).
+    let _open = watch::link();
     let facts = Arc::new(facts);
     let calls: Calls = Arc::default();
     // Every call in flight ends with the link.
@@ -181,7 +189,28 @@ async fn list(host: &McpHost) -> Vec<Tool> {
         })
         .collect();
     tools.push(presence_tool());
+    tools.extend(fallback_tools());
     tools
+}
+
+/// The hub's three hidden tools for the Mac's fallback (P4-36): listed, never shown to a model.
+fn fallback_tools() -> Vec<Tool> {
+    fallback::tool_specs()
+        .into_iter()
+        .map(|(name, description, input_schema)| {
+            let mut meta = Map::new();
+            meta.insert("alexia/editor".into(), json!({ "hub": true }));
+            Tool {
+                name: name.into(),
+                title: None,
+                description: Some(description.into()),
+                input_schema,
+                output_schema: None,
+                annotations: None,
+                meta: Some(meta),
+            }
+        })
+        .collect()
 }
 
 fn presence_tool() -> Tool {
@@ -261,6 +290,14 @@ async fn call(
             () = cancel.cancelled() => None,
             r = presence(facts) => Some(Ok(r)),
         };
+    }
+    if let Some(done) =
+        fallback::call_tool(&params.name, &params.arguments.clone().unwrap_or_default())
+    {
+        return Some(Ok(match done {
+            Ok(v) => text_result(v.to_string(), v.as_object().cloned(), false),
+            Err(sentence) => text_result(sentence, None, true),
+        }));
     }
     let Some((plugin, tool)) = params.name.split_once('.') else {
         return Some(Err(no_such_tool(&params.name)));
