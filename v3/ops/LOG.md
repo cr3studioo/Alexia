@@ -988,3 +988,5 @@
 - 2026-11-29 09:45 G-01 merged (Mac fallback barred by killed/local-only; hub-up = presence answered). Its SECURITY concern (killed push loses the race to the closing link; PC off while killed -> Mac fallback may start) added to G-03 spec, inside G-03's paths (push before hold).
 - 2026-11-29 09:55 G-04 merged (device ids never equal plugin/server ids, register trusts only what it added; phone files pruned after 7 days; sense dedup + bounded inbox; phone waits 45 s). Only changed test targets ran (low memory); Swift not compiled (timeout change only).
 - 2026-11-29 10:00 G-03 dispatched (opus, c2) ctx_859ee6772412, with the G-02 hold note and the G-01 kill-race note.
+- 2026-11-29 10:15 G-03 asked: CEO approved gateway channels/telegram/mod.rs (NAME const, re-exported as alexia_gateway::CHAT_CHANNEL), hub tests/kill.rs, hub tests/fallback_sync.rs. Core reads the channel name from kv _core/chat_channel.
+- 2026-11-29 10:35 Handoff CEO #30 -> #31 (c2 week 98%, c1 5h 99% until 11:20: successor sleeps until 11:25 and starts on c1). This run: G-01, G-02, G-04 merged; G-03 running.
