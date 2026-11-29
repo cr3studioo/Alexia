@@ -220,7 +220,10 @@ impl Phone {
     /// The next event, or None after `wait`.
     pub async fn next(&self, wait: Duration) -> Option<PhoneEvent> {
         let mut events = self.events.lock().await;
-        tokio::time::timeout(wait, events.recv()).await.ok().flatten()
+        tokio::time::timeout(wait, events.recv())
+            .await
+            .ok()
+            .flatten()
     }
 
     pub async fn disconnect(&self) {
