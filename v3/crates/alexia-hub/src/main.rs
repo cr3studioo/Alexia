@@ -3,6 +3,7 @@
 //!
 //! The hub never names a plugin: ids come from manifests at runtime.
 
+mod call;
 mod carry;
 mod devices;
 mod face;
@@ -93,7 +94,9 @@ const USAGE: &str = "usage:
   alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram
   alexia-hub speech on|off                         the PC's microphone listens, or not (within 5 s)
   alexia-hub speech status                         the speech engine, what it hears, the GPU
-  alexia-hub speech devices                        this PC's microphones and speakers";
+  alexia-hub speech devices                        this PC's microphones and speakers
+  alexia-hub speech call on|off                    speak in your call: her voice and your mic into the virtual cable
+  alexia-hub speech captions on|off                caption the sound this PC plays";
 
 /// The CLI's word. Two halves: the whole word quoted is a plugin id (§7).
 const VOICE_WORD: &str = "speech";
@@ -177,6 +180,12 @@ async fn main() -> ExitCode {
         ([Some(w), Some(v @ ("on" | "off"))], _) if *w == VOICE_WORD => voice_set(*v == "on"),
         ([Some(w), Some("status")], _) if *w == VOICE_WORD => voice_status(),
         ([Some(w), Some("devices")], _) if *w == VOICE_WORD => voice_devices(),
+        ([Some(w), Some("call"), Some(v @ ("on" | "off"))], _) if *w == VOICE_WORD => {
+            call_set(*v == "on")
+        }
+        ([Some(w), Some("captions"), Some(v @ ("on" | "off"))], _) if *w == VOICE_WORD => {
+            captions_set(*v == "on")
+        }
         ([Some("kill")], _) => kill_cli(),
         ([Some("resume")], _) => resume_cli(),
         ([Some("localonly"), Some(w @ ("on" | "off"))], _) => local_only_cli(*w == "on"),
@@ -580,7 +589,7 @@ async fn serve(
     // P6-12: speech is a face of the gateway; its chat is the source that heard the owner.
     let speech = speech::SpeechChannel::new(listen.clone(), store.clone(), channels.clone());
     channels.add(speech.clone());
-    tracker.spawn(speech.run(root.child_token()));
+    tracker.spawn(speech.clone().run(root.child_token()));
     // P4-40: the Mac's fallback turns come home; its context is kept fresh.
     if mesh.is_some() {
         fallback::Fallback::new(host.clone(), store.clone(), bus.clone()).attach(
@@ -709,7 +718,7 @@ async fn serve(
         runtime.clone(),
         jobs.clone(),
         switch.clone(),
-        listen,
+        listen.clone(),
     );
     {
         let (bus, catalog) = (bus.clone(), catalog.clone());
@@ -747,6 +756,16 @@ async fn serve(
         ui_dir: ui_dir(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
     })?;
+    // P6-14: captions, and the call's cable; after the speech channel and the Api's feed.
+    tracker.spawn(
+        call::Calls::new(
+            listen.clone(),
+            speech.clone(),
+            api.captions(),
+            store.clone(),
+        )
+        .run(root.child_token()),
+    );
     api.join_handoff(handoff, &window);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", window_port()?)).await?;
     let port = listener.local_addr()?.port();
@@ -1445,6 +1464,40 @@ fn voice_set(on: bool) -> Res<()> {
             "Listening is on: the running hub opens the PC's microphone within 5 seconds."
         } else {
             "Listening is off: the running hub closes the PC's microphone within 5 seconds."
+        }
+    );
+    Ok(())
+}
+
+/// `speech call on|off`: in-call mode (D-P6-13); the running hub reads it within 2 s.
+fn call_set(on: bool) -> Res<()> {
+    let store = store()?;
+    let mut settings = alexia_voice::policy::VoiceSettings::load(&store);
+    settings.in_call = on;
+    settings.save(&store)?;
+    println!(
+        "{}",
+        if on {
+            "In-call mode is on: pick “CABLE Output” as the microphone in your call app."
+        } else {
+            "In-call mode is off: her voice and your microphone no longer go into the call."
+        }
+    );
+    Ok(())
+}
+
+/// `speech captions on|off`: captions of the sound this PC plays (D-P6-14); read within 2 s.
+fn captions_set(on: bool) -> Res<()> {
+    let store = store()?;
+    let mut settings = alexia_voice::policy::VoiceSettings::load(&store);
+    settings.captions = on;
+    settings.save(&store)?;
+    println!(
+        "{}",
+        if on {
+            "Captions of this PC's sound are on: open the captions page in the window to read them."
+        } else {
+            "Captions of this PC's sound are off."
         }
     );
     Ok(())
