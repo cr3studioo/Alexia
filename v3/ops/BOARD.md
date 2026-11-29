@@ -278,4 +278,4 @@
 | P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |
 | FIX-hub | Gate fix: alexia-hub builds, clippy, tests | P5 | opus | P5-21 | crates/alexia-hub | merged | 0 | cr3studioo/v3-FIX-hub | 185 hub tests green |
 | FIX-mesh | Gate fix: alexia-mesh, alexia-limb, alexia-phone | P5 | opus | P5-21 | crates/{alexia-mesh, alexia-limb, alexia-phone} | merged | 0 | cr3studioo/v3-FIX-mesh | 5 test-only fixes; clippy+tests green |
-| FIX-core | Gate fix: core+gateway failing tests, P4-34 guest leak | P5 | opus | P5-21 | crates/{alexia-core, alexia-gateway} | running | 0 | cr3studioo/v3-FIX-core | ctx_f765e92d5361 |
+| FIX-core | Gate fix: core+gateway failing tests, P4-34 guest leak | P5 | opus | P5-21 | crates/{alexia-core, alexia-gateway} | merged | 0 | cr3studioo/v3-FIX-core | core+gateway green; P4-13, P4-34 fixed |
