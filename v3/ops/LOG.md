@@ -947,3 +947,4 @@
 - 2026-11-29 02:05 P4-40 merged untested (A-30). LATER: Store::append restamps 'at' on synced turns; P3-16 memory capture not wired for fallback turns.
 - 2026-11-29 02:06 P5-11 dispatched (sonnet under A-31: app shell, the pairing logic is in the Rust core; c1 89%, ctx_dd3cdee7b092).
 - 2026-11-29 02:30 P4-38 merged untested (A-30), main.rs auto-merged. LATER: hub does not hash sent files itself (receiver checks sha256).
+- 2026-11-29 02:45 P5-10 merged (ios.yml checked by CEO: contents read, no signing/publishing, no Alexia Dev refs). LATER: app job proves no linking until Swift calls the C ABI; ARCHS=arm64 added.
