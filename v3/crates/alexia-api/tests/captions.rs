@@ -203,10 +203,7 @@ async fn read_until(s: &mut TcpStream, needle: &str) -> String {
         if text.contains(needle) {
             return text;
         }
-        assert!(
-            began.elapsed() < WAIT,
-            "never saw {needle:?} in {text:?}"
-        );
+        assert!(began.elapsed() < WAIT, "never saw {needle:?} in {text:?}");
         let mut buf = [0u8; 4096];
         let n = tokio::time::timeout(WAIT, s.read(&mut buf))
             .await
@@ -245,7 +242,9 @@ async fn two_watchers_both_get_it() {
     let w = world().await;
     let mut a = watch(&w).await;
     let mut b = watch(&w).await;
-    w.api.captions().push(caption("alexia", "both of you", true));
+    w.api
+        .captions()
+        .push(caption("alexia", "both of you", true));
     for s in [&mut a, &mut b] {
         let got = read_until(s, "both of you").await;
         assert!(got.contains(r#""who":"alexia""#));
@@ -278,9 +277,11 @@ async fn page_served_without_token_text_mentions_window() {
     assert!(!page.contains("localhost"));
     // The page carries the token as the window's others do, so a rebound Host is refused.
     let mut s = TcpStream::connect(("127.0.0.1", w.port)).await.unwrap();
-    s.write_all(b"GET /captions HTTP/1.1\r\nHost: 127.0.0.1.attacker.example\r\nConnection: close\r\n\r\n")
-        .await
-        .unwrap();
+    s.write_all(
+        b"GET /captions HTTP/1.1\r\nHost: 127.0.0.1.attacker.example\r\nConnection: close\r\n\r\n",
+    )
+    .await
+    .unwrap();
     let mut raw = Vec::new();
     tokio::time::timeout(WAIT, s.read_to_end(&mut raw))
         .await
