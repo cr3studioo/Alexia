@@ -308,8 +308,9 @@ async fn guests_keep_their_own() {
     let store = Arc::new(Store::open_in_memory().unwrap());
     store.channel_session("telegram", "42").unwrap();
     store.set_primary_chat("telegram", "42").unwrap();
-    // Built at runtime: no code-shaped secret as one literal.
-    let hash = format!("{}{}", "ab12cd", "34ef56");
+    // A guest code is stored as its sha256 (64 hex). Built at runtime: no code-shaped
+    // secret as one literal.
+    let hash = "ab12cd34".repeat(8);
     store
         .guest_add("Jana", "telegram", &hash, now_ms())
         .unwrap();

@@ -656,3 +656,80 @@ async fn owner_turn_unchanged() {
     );
     w.host.shutdown().await;
 }
+
+// ---- (P4-34 review) the chat lane, and chats nobody recognises ----
+
+/// What the owner's memory and persona said, none of which a guest may see.
+const OWNERS_WORDS: &[&str] = &["Brno", "tea", "Warm and dry"];
+
+fn reads_nothing_of_the_owner(w: &World, said: &str) {
+    for owners in OWNERS_WORDS {
+        assert!(!said.contains(owners), "{owners} leaked: {said}");
+    }
+    for cap in ["memory.profile", "memory.recall", "persona.personality"] {
+        assert!(w.caps.calls_to(cap).is_empty(), "{cap} was called");
+    }
+}
+
+#[tokio::test]
+async fn chat_lane_guest_reads_no_profile() {
+    let w = world(turns(vec![text("Nice to meet you.")])).await;
+    let session = w.store.channel_session("telegram", GUEST_CHAT).unwrap();
+    let r = reply_via(
+        &w.chat,
+        telegram(GUEST_CHAT),
+        session,
+        "where does Sam live?",
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.text, "Nice to meet you.");
+    let said = system(&w);
+    let expected = GUEST_PROMPT
+        .replace("{guest}", "Eva")
+        .replace("{owner}", "Sam");
+    assert!(said.starts_with(&expected), "{said}");
+    reads_nothing_of_the_owner(&w, &said);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(w.caps.calls_to("memory.capture").is_empty());
+    w.host.shutdown().await;
+}
+
+#[tokio::test]
+async fn unknown_chat_is_a_guest_in_both_lanes() {
+    // Seen on the channel, not its primary, no guest row: nobody the store recognises.
+    const STRANGER: &str = "555";
+    let w = world(turns(vec![text("Hello.")])).await;
+    let session = w.store.channel_session("telegram", STRANGER).unwrap();
+    reply_via(&w.chat, telegram(STRANGER), session, "what is Sam up to?")
+        .await
+        .unwrap();
+    let said = system(&w);
+    assert!(said.contains("a guest of Sam"), "{said}");
+    reads_nothing_of_the_owner(&w, &said);
+    w.host.shutdown().await;
+
+    let w = world(turns(vec![text("Hello.")])).await;
+    turn_in(&w, STRANGER, "what is Sam up to?").await.unwrap();
+    assert!(offered(&w).is_empty(), "{:?}", offered(&w));
+    let said = system(&w);
+    assert!(said.contains("a guest of Sam"), "{said}");
+    reads_nothing_of_the_owner(&w, &said);
+    w.host.shutdown().await;
+
+    // The same chat once the store knows it as the owner's (Telegram's paired chats): the
+    // owner, with the locked facts still locked.
+    let w = world(turns(vec![text("Hello.")])).await;
+    w.store
+        .kv_set("_core", "telegram_owners", &json!([9, 555]))
+        .unwrap();
+    let session = w.store.channel_session("telegram", STRANGER).unwrap();
+    reply_via(&w.chat, telegram(STRANGER), session, "hi")
+        .await
+        .unwrap();
+    assert!(!system(&w).contains("a guest of"), "{}", system(&w));
+    let profile = w.caps.calls_to("memory.profile");
+    assert_eq!(profile.len(), 1);
+    assert_eq!(profile[0]["unlocked"], false);
+    w.host.shutdown().await;
+}

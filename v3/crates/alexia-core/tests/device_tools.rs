@@ -421,7 +421,11 @@ async fn merged_annotations_are_cautious() {
 
 #[tokio::test]
 async fn permission_sees_real_target() {
-    let local = json!({ "annotations": { "destructiveHint": false, "openWorldHint": false } });
+    // The preference picks by the tool's first `alexia/provides` (P4-13).
+    let local = json!({
+        "annotations": { "destructiveHint": false, "openWorldHint": false },
+        "_meta": { "alexia/provides": ["files.write"] }
+    });
     let e = env(
         "permission",
         vec![

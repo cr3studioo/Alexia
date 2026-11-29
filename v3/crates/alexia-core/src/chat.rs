@@ -218,10 +218,13 @@ impl Brain for FastChat {
         let started = Instant::now();
         let began = started.into_std();
         let said = turn.content.text();
+        // (P4-34) A guest's turn reads nothing about the owner: no profile, no personality,
+        // no recall. Read once, before anything is fetched.
+        let guest = crate::agent::guest_turn(&self.store, &turn.origin);
 
         // Recall starts the moment the turn arrives (SP-04).
         let recall_cancel = cancel.child_token();
-        let mut recall = self.caps.answers(RECALL).then(|| {
+        let mut recall = (guest.is_none() && self.caps.answers(RECALL)).then(|| {
             let (caps, token) = (self.caps.clone(), recall_cancel.clone());
             let mut args = crate::agent::memory_args(&self.store, &turn.origin);
             args.insert("about".into(), Value::String(said.clone()));
@@ -230,7 +233,10 @@ impl Brain for FastChat {
 
         let mut spans = Vec::new();
         let at = Instant::now();
-        let prefix = self.prefix(&turn.origin, &cancel).await;
+        let prefix = match &guest {
+            Some(name) => guest_prefix(&self.store, name),
+            None => self.prefix(&turn.origin, &cancel).await,
+        };
         let system = format!("{prefix}\n\nToday is {}.", day_of(now_ms()));
         let mut messages = self.history(&turn)?;
         spans.push(Span::since("prompt", began, at.into_std()));
@@ -323,6 +329,18 @@ impl Brain for FastChat {
             spans,
         })
     }
+}
+
+/// A guest's system prompt on the chat lane: the task lane's guest prompt plus the marker line,
+/// so a guest's request that needs a tool still goes to the (guest-safe) task lane.
+fn guest_prefix(store: &Store, guest: &str) -> Arc<str> {
+    format!(
+        "{}\n\nIf answering needs a tool, a search, a file, an action, or anything you would \
+         have to look up, reply with exactly {} and nothing else.",
+        crate::agent::guest_prompt(store, guest),
+        FastChat::MARKER
+    )
+    .into()
 }
 
 enum Streamed {

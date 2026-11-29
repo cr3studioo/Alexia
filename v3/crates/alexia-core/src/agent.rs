@@ -324,23 +324,50 @@ const THE_OWNER: &str = "the owner";
 
 /// The guest behind a turn, by name, or None for the owner. Only `Origin::Channel` can be a
 /// guest. The channel's primary chat is the owner's; otherwise a live guest row makes it a
-/// guest's. A store error is a guest (`SOMEONE`): an unreadable answer never gets owner rights.
-/// A non-primary chat with no guest row is the owner's: the gateway passes on only the paired
-/// owner's messages and live guests' chats (P4-33), so nothing else reaches here.
+/// guest's. A chat is the owner's only when it is positively recognised (`owner_chat`): an
+/// unknown chat or a store error is a guest (`SOMEONE`), whatever the gateway let through.
 pub(crate) fn guest_turn(store: &Store, origin: &Origin) -> Option<String> {
     let Origin::Channel { channel, chat } = origin else {
         return None;
     };
-    decide(chat, store.primary_chat(channel), || {
-        store.guest_of(channel, chat).map(|g| g.map(|g| g.name))
-    })
+    decide(
+        chat,
+        store.primary_chat(channel),
+        || store.guest_of(channel, chat).map(|g| g.map(|g| g.name)),
+        || owner_chat(store, channel, chat),
+    )
 }
 
-/// `guest_turn` over the two store answers, so the error branches can be tested.
+/// Channels whose chat is a paired device's id (the hub's `device` and `phone` faces).
+const DEVICE_CHANNELS: &[&str] = &["device", "phone"];
+
+/// A non-primary chat the store knows is the owner's: a live paired device on a device face,
+/// or a chat in `_core/<channel>_owners` (Telegram keeps every paired chat there).
+fn owner_chat(store: &Store, channel: &str, chat: &str) -> alexia_store::Result<bool> {
+    if DEVICE_CHANNELS.contains(&channel)
+        && store.device(chat)?.is_some_and(|d| d.revoked_at.is_none())
+    {
+        return Ok(true);
+    }
+    let owners = store.kv_get("_core", &format!("{channel}_owners"))?;
+    Ok(owners
+        .as_ref()
+        .and_then(Value::as_array)
+        .is_some_and(|ids| {
+            ids.iter().any(|id| match id {
+                Value::String(s) => s == chat,
+                Value::Number(n) => n.to_string() == chat,
+                _ => false,
+            })
+        }))
+}
+
+/// `guest_turn` over the store answers, so the error branches can be tested.
 fn decide(
     chat: &str,
     primary: alexia_store::Result<Option<String>>,
     guest: impl FnOnce() -> alexia_store::Result<Option<String>>,
+    owner: impl FnOnce() -> alexia_store::Result<bool>,
 ) -> Option<String> {
     match primary {
         Ok(Some(p)) if p == chat => return None,
@@ -352,9 +379,18 @@ fn decide(
         }
     }
     match guest() {
-        Ok(name) => name,
+        Ok(Some(name)) => return Some(name),
+        Ok(None) => {}
         Err(_) => {
             tracing::warn!("guests could not be read; the turn runs as a guest's");
+            return Some(SOMEONE.into());
+        }
+    }
+    match owner() {
+        Ok(true) => None,
+        Ok(false) => Some(SOMEONE.into()),
+        Err(_) => {
+            tracing::warn!("the owner's chats could not be read; the turn runs as a guest's");
             Some(SOMEONE.into())
         }
     }
@@ -362,7 +398,7 @@ fn decide(
 
 /// The whole system prompt of a guest's turn: no profile, no recall, no personality, no
 /// standing lines. The guard line stays, since a guest's listed tools still return text.
-fn guest_prompt(store: &Store, guest: &str) -> String {
+pub(crate) fn guest_prompt(store: &Store, guest: &str) -> String {
     let owner = store
         .kv_get("_core", "display_name")
         .ok()
@@ -1072,8 +1108,10 @@ impl Run<'_> {
         };
         let plugin = spec.plugin.as_ref().map(|p| p.0.clone());
         let scope = permissions::scope(&p.store, &p.layout.root);
+        // (P4-13) The real target of a merged tool, so rules and the silent list judge it.
+        let target = p.tools.target(&step.name, &step.args).await;
         let ask = CallAsk {
-            tool: &step.name,
+            tool: &target,
             words: &spec.words,
             annotations: spec.annotations.as_ref(),
             paths: permissions::paths_in(&step.args),
@@ -1522,14 +1560,24 @@ mod tests {
     #[test]
     fn failing_store_is_a_guest() {
         // The primary chat cannot be read: a guest, and guests are not even looked up.
-        let got = decide("9", Err(broken()), || panic!("not asked"));
+        let got = decide(
+            "9",
+            Err(broken()),
+            || panic!("not asked"),
+            || panic!("not asked"),
+        );
         assert_eq!(got.as_deref(), Some(SOMEONE));
         // The primary chat is another one and the guests cannot be read: a guest.
-        let got = decide("7", Ok(Some("9".into())), || Err(broken()));
+        let got = decide("7", Ok(Some("9".into())), || Err(broken()), || Ok(true));
         assert_eq!(got.as_deref(), Some(SOMEONE));
         // No primary chat yet and the guests cannot be read: still a guest.
         assert_eq!(
-            decide("7", Ok(None), || Err(broken())).as_deref(),
+            decide("7", Ok(None), || Err(broken()), || Ok(true)).as_deref(),
+            Some(SOMEONE)
+        );
+        // No guest row, and the owner's chats cannot be read: a guest.
+        assert_eq!(
+            decide("7", Ok(Some("9".into())), || Ok(None), || Err(broken())).as_deref(),
             Some(SOMEONE)
         );
     }
@@ -1537,15 +1585,26 @@ mod tests {
     #[test]
     fn owner_chat_and_guest_chat_decided() {
         // The primary chat is the owner's, even if a guest row were to name it.
+        let owner = || Ok(true);
         assert_eq!(
-            decide("9", Ok(Some("9".into())), || Ok(Some("Eva".into()))),
+            decide("9", Ok(Some("9".into())), || Ok(Some("Eva".into())), owner),
             None
         );
         assert_eq!(
-            decide("7", Ok(Some("9".into())), || Ok(Some("Eva".into()))).as_deref(),
+            decide("7", Ok(Some("9".into())), || Ok(Some("Eva".into())), owner).as_deref(),
             Some("Eva")
         );
-        assert_eq!(decide("7", Ok(Some("9".into())), || Ok(None)), None);
+        // Another chat the store knows is the owner's.
+        assert_eq!(decide("7", Ok(Some("9".into())), || Ok(None), owner), None);
+        // (P4-34 review) A non-primary chat nobody recognises is never the owner's.
+        assert_eq!(
+            decide("7", Ok(Some("9".into())), || Ok(None), || Ok(false)).as_deref(),
+            Some(SOMEONE)
+        );
+        assert_eq!(
+            decide("7", Ok(None), || Ok(None), || Ok(false)).as_deref(),
+            Some(SOMEONE)
+        );
     }
 
     #[test]

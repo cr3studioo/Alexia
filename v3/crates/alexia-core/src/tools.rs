@@ -70,7 +70,7 @@ impl McpTooling {
     /// (P4-13) The tool id a call to `name` with `args` really runs: for a tool offered on
     /// several devices, `<device>__<plugin>.<tool>` or the hub's `<plugin>__<tool>`, so the
     /// permission rules (and the silent list) judge the real target. Any other name is itself.
-    pub async fn target(&self, name: &str, args: &Map<String, Value>) -> String {
+    async fn resolve(&self, name: &str, args: &Map<String, Value>) -> String {
         if self.is_builtin(name) {
             return name.to_owned();
         }
@@ -593,6 +593,10 @@ fn research_update(raw: &Value, conversation: &str) -> Option<Map<String, Value>
 
 #[async_trait::async_trait]
 impl Tooling for McpTooling {
+    async fn target(&self, name: &str, args: &Map<String, Value>) -> String {
+        self.resolve(name, args).await
+    }
+
     async fn list(&self) -> Vec<ToolSpec> {
         let mut specs: Vec<ToolSpec> = self.builtins().iter().flat_map(|b| b.specs()).collect();
         let tools = self.host.tools().await;
