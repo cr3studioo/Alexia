@@ -133,7 +133,7 @@ Every feature also rests on the plumbing: P6-01 (the capability and its wire), P
   Telegram, and CH-17's one conversation applies. Budget `Budget { first_byte_ms: 1_500 }`.
 - **D-P6-6: turn-taking.** One pure state machine (`alexia_voice::turns`, P6-06) per hub: after a
   wake, the source's next `heard` is a turn; after her answer, 6 s of follow-up without the wake
-  word (`_core`/`voice.followMs`); in a call (phone call screen, VO-10) follow-up never ends until
+  word (`_core`/`voice_settings.followMs`); in a call (phone call screen, VO-10) follow-up never ends until
   the call does. **Barge-in** (VO-05): while she plays where the source hears her, the engine
   reports `barge` only for the wake word or "stop" (keyword spotting, robust to her own echo, as
   there is no echo cancellation on PC speakers). A barge stops playback at once (`stop` to the device, `hush` to the engine); the
@@ -158,9 +158,9 @@ Every feature also rests on the plumbing: P6-01 (the capability and its wire), P
 - **D-P6-10: quiet hours** (VO-12) are the scheduler's (`_core`/`proactive`.quiet, P3). Inside
   them: replies play at `quietVolume` (default 0.35) instead of `volume` (default 1.0), no chime,
   and nothing unprompted is spoken unless Urgent. Outside them unprompted speech is still off by
-  default (`_core`/`voice.speakNotices` false): notices go where P4's follow sends them.
+  default (`_core`/`voice_settings.speakNotices` false): notices go where P4's follow sends them.
 - **D-P6-11: always on, honestly** (VO-15). The PC's mic is open while `voice.session` is
-  answered and `_core`/`voice.listening` is true (default true; `alexia-hub voice off`). The Mac
+  answered and `_core`/`voice_settings.listening` is true (default true; `alexia-hub speech off`). The Mac
   streams only while it is unlocked and its user was active in the last 5 minutes (presence,
   D-P4-7). Audio before a wake is never written anywhere and never leaves the PC; transcripts
   that are not turns are only captions. The tray/orb shows `state.listening` (V3-7 draws it).
@@ -168,8 +168,8 @@ Every feature also rests on the plumbing: P6-01 (the capability and its wire), P
   `GpuEvent::StepAside` the hub sends `gpu {allowed: false}` to the engine, which stops it and
   falls back to CPU recognition with whisper `base` until `gpu {allowed: true}` after `GameOver`.
   Voice keeps working during a game, slower.
-- **D-P6-13: in a call** (VO-11). `alexia-hub voice call on` (or kv `_core`/`voice.inCall`): the
-  hub mixes the PC mic into the output device named in `_core`/`voice.callDevice` (default
+- **D-P6-13: in a call** (VO-11). `alexia-hub speech call on` (or kv `_core`/`voice_settings.inCall`): the
+  hub mixes the PC mic into the output device named in `_core`/`voice_settings.callDevice` (default
   `CABLE Input`, VB-CABLE) and her speech into it too (and quietly to the owner's speakers);
   the owner picks "CABLE Output" as the microphone in the call app. What the others say (the
   default output's loopback, `hub:call`) is captioned. She speaks into the call only when the
@@ -177,7 +177,7 @@ Every feature also rests on the plumbing: P6-01 (the capability and its wire), P
 - **D-P6-14: captions** (VO-13) are an SSE stream from the window's server, `GET /api/captions`,
   and a small page `GET /captions` the window can open always-on-top. Lines are the owner's
   partials, her spoken sentences, and (when on) the call's or the screen's loopback
-  (`alexia-hub voice captions on`). Nothing is kept.
+  (`alexia-hub speech captions on`). Nothing is kept.
 - **D-P6-15: the iPhone call** (VO-10, D216). The app's Call screen (and the App Shortcut "Call
   Alexia", so "Hey Siri, call Alexia" opens it) holds the voice link open through the phone's
   Rust core with `call {on}`: AVAudioEngine with voice processing (echo cancellation), 16 kHz
@@ -292,7 +292,7 @@ Asked now so nothing waits. None blocks a task before P6-22; each default lets t
    microphone" on. Mac: allow `alexia-limb` under Privacy → Microphone when asked (P6-22 checks).
    iPhone: allow the microphone when the Call screen first opens.
 4. **Always listening.** Default on for the PC and the Mac (D-P6-11): nothing before the wake
-   word is kept or leaves the PC. `alexia-hub voice off` stops it. Agree?
+   word is kept or leaves the PC. `alexia-hub speech off` stops it. Agree?
 5. **Enrolment** (VO-08). Say "Alexia, learn my voice" and three sentences once. Until then
    everyone in the room counts as you, and approvals are never taken by voice (D-P6-7).
 6. **Downloads.** About 1.3 GB once, on the PC (whisper `large-v3-turbo` ~550 MB, whisper
@@ -318,9 +318,9 @@ section and this file are the contract.
 2. New §2.11 `alexia-voice`: `pcm`, `engine`, `policy`, `device`, `speak`, `turns`.
 3. §2.9: `VOICE_PATH`, `VoiceUp`/`VoiceDown`, `Node::dial_voice`, `Node::accept_voice`.
 4. §2.4: the `speech` channel (named by the hub), `voice_transcripts` kv.
-5. §2.6: `alexia-hub voice on|off|status|devices|call on|off|captions on|off`; `listen.rs`,
+5. §2.6: `alexia-hub speech on|off|status|devices|call on|off|captions on|off`; `listen.rs`,
    `speech.rs`, `call.rs`; GPU step-aside tells the engine.
-6. §2.7: the limb's voice (`alexia-limb voice on|off|devices`).
+6. §2.7: the limb's voice (`alexia-limb speech on|off|devices`).
 7. §2.8: `GET /api/captions`, `GET /captions`, `Api::captions`.
 8. §2.10: the phone's `voice.*` ops.
 9. §3.6: `voice.session` and the engine wire (P6-01).
@@ -362,3 +362,10 @@ section and this file are the contract.
 - **Scope.** 16 features, 22 tasks. If it runs long, ship P6-01..P6-12, P6-15, P6-16 (talk to her
   on the PC and the Mac) and move P6-13, P6-14 and P6-17..P6-19 (captions, calls, the iPhone) to
   a P6b without changing the rest.
+
+## CEO note (CEO #31): no plugin name in core
+`"voice"` quoted in v3 core source names the v2 `voice` plugin (invariant 1). So the hub and limb
+CLI subcommand is `speech` (`alexia-hub speech on|off|status|devices|call|captions`,
+`alexia-limb speech on|off|devices`), the limb kv key is `_limb`/`speech`, the core settings key is
+`_core`/`voice_settings`, the mesh operation and the hub channel are `speech`. Identifiers such as
+`voice_open` or `KV_VOICE` are fine; only the quoted word `"voice"` is not.
