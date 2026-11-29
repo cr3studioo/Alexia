@@ -4,7 +4,6 @@
 use std::path::Path;
 
 // The binary's own module, compiled into this test (a bin crate has no library to import).
-#[allow(dead_code)]
 #[path = "../src/service.rs"]
 mod service;
 

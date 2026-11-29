@@ -273,9 +273,9 @@ async fn serving_ops(node: &Arc<Node>) -> mpsc::UnboundedReceiver<HubOp> {
     rx
 }
 
-fn never_called<T: std::fmt::Debug>(rx: &mut mpsc::UnboundedReceiver<T>, what: &str) {
-    if let Ok(got) = rx.try_recv() {
-        panic!("{what} was called: {got:?}");
+fn never_called<T>(rx: &mut mpsc::UnboundedReceiver<T>, what: &str) {
+    if rx.try_recv().is_ok() {
+        panic!("{what} was called");
     }
 }
 
