@@ -470,7 +470,7 @@ impl SpeechChannel {
     fn fresh(&self, inner: &mut Inner, chat: &str) -> usize {
         let volume = policy::volume(&VoiceSettings::load(&self.store), self.quiet());
         inner.utterances.push(Utterance {
-            id: format!("{chat}.{}", self.next_n()),
+            id: format!("{chat}-{}", self.next_n()),
             chat: chat.to_owned(),
             sentences: Sentences::new(),
             k: 0,
@@ -730,7 +730,7 @@ impl Channel for SpeechChannel {
             return Ok(MsgRef { id });
         }
         Ok(MsgRef {
-            id: format!("{}.{}", chat.chat, self.next_n()),
+            id: format!("{}-{}", chat.chat, self.next_n()),
         })
     }
 
@@ -1062,7 +1062,7 @@ mod tests {
         let says = r.says();
         assert_eq!(says.len(), 1, "{says:?}");
         assert_eq!(says[0].1, "Hello there.");
-        assert!(says[0].0.starts_with("hub.") && says[0].0.ends_with("-0"));
+        assert!(says[0].0.starts_with("hub-") && says[0].0.ends_with("-0"));
         // `None` does nothing.
         r.speech.draft(&chat("hub"), None).await.unwrap();
         assert_eq!(r.says().len(), 1);
