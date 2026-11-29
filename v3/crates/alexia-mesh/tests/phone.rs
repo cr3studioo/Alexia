@@ -245,7 +245,7 @@ async fn limb_link_still_works() {
     assert_eq!(recv(&mut m).await, "{\"id\":1,\"result\":{}}");
 
     // The phone operation is still there after the link one was added.
-    let mut p = tokio::time::timeout(WAIT, phone.dial_hub(&h))
+    let p = tokio::time::timeout(WAIT, phone.dial_hub(&h))
         .await
         .expect("dial_hub answers in time")
         .expect("dial_hub succeeds");

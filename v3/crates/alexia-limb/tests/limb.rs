@@ -22,7 +22,6 @@ mod cli;
 #[allow(dead_code)]
 #[path = "../src/serve.rs"]
 mod serve;
-#[allow(dead_code)]
 #[path = "../src/service.rs"]
 mod service;
 

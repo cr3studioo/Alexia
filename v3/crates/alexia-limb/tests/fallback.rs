@@ -27,10 +27,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 // The binary's modules, compiled into this test (a bin crate has no library to import).
-#[allow(dead_code)]
 #[path = "../src/fallback.rs"]
 mod fallback;
-#[allow(dead_code)]
 #[path = "../src/watch.rs"]
 mod watch;
 
