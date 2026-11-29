@@ -254,3 +254,25 @@
 | P3-42 | Missing openWorldHint counts as open world | P3 | opus | P4-30, P4-31 | alexia-core/{src/permissions.rs, tests/open_world_default.rs} | merged | 1 | cr3studioo/v3-P3-42 | CEO fix: 3 builtins openWorldHint false |
 | P3-43 | Plugin notice keys prefixed by provider; done() to owner only | P3 | opus | P3-39, P3-41 | alexia-scheduler/{src/notices.rs, src/lib.rs, tests/notice_keys.rs}, alexia-hub/src/proactive.rs | merged | 1 | cr3studioo/v3-P3-43 | approve |
 | P3-33-ops | Apply A-21 settings to the real hub data | P3 | sonnet | P3-33 | owner data folder, v3/ops/reports/P3-33-ops.md | merged | 1 | cr3studioo/v3-P3-33-ops | settings applied, backup on D: |
+| P5-01 | Capabilities for P5 | P5 | opus | none | docs/spec/capabilities.md | ready | 0 |  |  |
+| P5-02 | Mesh: the phone link and its wire | P5 | opus | none | alexia-mesh/{src/types.rs, src/lib.rs, src/phone.rs (new), src/link.rs, tests/phone.rs} | ready | 0 |  |  |
+| P5-03 | Gateway: one conversation on every channel | P5 | opus | none | alexia-gateway/{src/gateway.rs, src/lib.rs, tests/one_conversation.rs}, alexia-api/src/... | ready | 0 |  |  |
+| P5-04 | Telegram: rich replies | P5 | opus | none | alexia-gateway/{src/channels/telegram/html.rs (new), src/channels/telegram/api.rs, src/... | ready | 0 |  |  |
+| P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | todo | 0 |  |  |
+| P5-06 | alexia-phone: the phone's core and its C ABI | P5 | opus | P5-02 | alexia-phone/{Cargo.toml, src/lib.rs, src/phone.rs, src/ffi.rs, include/alexia_phone.h,... | todo | 0 |  |  |
+| P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | todo | 0 |  |  |
+| P5-08 | Hub: runs, status and sense for the phone | P5 | opus | P5-07, P5-01 | alexia-hub/{src/phone_feed.rs (new), src/phone.rs, src/main.rs} | todo | 0 |  |  |
+| P5-09 | iOS: the project, its targets, the wire in Swift | P5 | sonnet | P5-02 | apps/ios/{project.yml, .gitignore, README.md, Alexia/{Info.plist, Alexia.entitlements, ... | todo | 0 |  |  |
+| P5-10 | iOS: build scripts and the ios CI job | P5 | sonnet | P5-06, P5-09 | apps/ios/scripts/{build-core.sh, ipa.sh}, .github/workflows/ios.yml | todo | 0 |  |  |
+| P5-11 | iOS: the core in Swift, pairing, the app's life | P5 | opus | P5-06, P5-09 | apps/ios/Alexia/{Core/Core.swift, App/AlexiaApp.swift, App/RootView.swift, Views/PairVi... | todo | 0 |  |  |
+| P5-12 | iOS: the conversation, drawn richly | P5 | sonnet | P5-11 | apps/ios/Alexia/{Views/ChatView.swift, Views/MessageView.swift, Views/AskSheet.swift, M... | todo | 0 |  |  |
+| P5-13 | iOS: battery-aware sync and background refresh | P5 | sonnet | P5-11 | apps/ios/Alexia/{Background/Refresh.swift, Sense/PlacesSync.swift, Sense/PhotosSync.swi... | todo | 0 |  |  |
+| P5-14 | iOS: notification digest and Watch quick replies | P5 | sonnet | P5-13 | apps/ios/Alexia/Notify/{Notifier.swift (new), NotificationDelegate.swift, DigestSync.sw... | todo | 0 |  |  |
+| P5-15 | iOS: where the owner has been | P5 | sonnet | P5-13, P5-01 | apps/ios/Alexia/Sense/{Places.swift, PlacesSync.swift}, apps/ios/AlexiaKit/{Sources/Ale... | todo | 0 |  |  |
+| P5-16 | iOS: the photo index | P5 | sonnet | P5-13, P5-01 | apps/ios/Alexia/Sense/{PhotoIndexer.swift (new), PhotosSync.swift}, apps/ios/AlexiaKit/... | todo | 0 |  |  |
+| P5-17 | iOS: Shortcuts and "Hey Siri, Alexia" | P5 | sonnet | P5-11 | apps/ios/Alexia/Intents/{AskAlexiaIntent.swift, TellAlexiaIntent.swift, AlexiaShortcuts... | todo | 0 |  |  |
+| P5-18 | iOS: the share sheet | P5 | sonnet | P5-11 | apps/ios/AlexiaShare/ShareViewController.swift, apps/ios/AlexiaKit/{Sources/AlexiaKit/S... | todo | 0 |  |  |
+| P5-19 | iOS: the widget and the live task | P5 | sonnet | P5-13 | apps/ios/AlexiaWidgets/{Widgets.swift, StatusWidget.swift (new), TaskActivity.swift (ne... | todo | 0 |  |  |
+| P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | todo | 0 |  |  |
+| P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | todo | 0 |  |  |
+| P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |
