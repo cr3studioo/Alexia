@@ -925,3 +925,5 @@
 - 2026-11-29 01:52 P5 planner done: 22 tasks. Plan P5 merged; rows added (P5-01..04 ready). Owner needs -> A-32 (defaults go ahead).
 - 2026-11-29 01:53 P5-02 (opus, ctx_83f48062c9f9) and P5-01 (sonnet under A-31: one doc file, ctx_8786cc292ce6) dispatched, c1, fast.
 - 2026-11-29 01:54 NOTE for P5-10: its spec adds an ios job in .github/workflows/; the builder prompt forbids workflow edits. Dispatch it with an explicit approval line for that one file (no Alexia Dev references, hard rule 3) and check the diff before merge.
+- 2026-11-29 02:20 P4-36 merged untested (A-30). LATER: limb tests have no paused clock (tokio test-util off); fallback builds its own McpHost and polls Telegram for 409. Nothing newly ready (P4-38/39/40 wait on P4-37).
+- 2026-11-29 02:22 P5-03 dispatched (sonnet under A-31; 2 opus live), c1 45%, ctx_6591d6cb89d3.
