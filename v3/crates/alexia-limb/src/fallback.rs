@@ -22,11 +22,9 @@ use alexia_core::free::FreeRow;
 use alexia_core::router::Router;
 use alexia_core::tools::McpTooling;
 use alexia_core::{Ask, Brain, Budget, Bus, Limits, Origin, OutFile, Provider, Question};
-use alexia_gateway::channels::telegram::api::Api;
-use alexia_gateway::channels::telegram::Telegram;
 use alexia_gateway::{
-    Channel, ChannelSet, ChatRef, Error as GwError, Gateway, GatewayConfig, InFile, InKind,
-    Inbound, Media, MsgRef, Outbound,
+    chat_channel, Channel, ChannelSet, ChatPoll, ChatRef, Error as GwError, Gateway, GatewayConfig,
+    InFile, InKind, Inbound, Media, MsgRef, Outbound, CHAT_CHANNEL,
 };
 use alexia_mcp::{McpHost, PluginId};
 use alexia_store::{now_ms, Content, Layout, MessageBody, Role, SessionId, Store};
@@ -52,7 +50,6 @@ pub const BANNER: &str = "(The PC is off, so I'm answering from the Mac with les
 pub const LATER: &str = "I'll do that when the PC is back.";
 pub const NO_TOKEN: &str = "The Mac has no Telegram bot token, so it can't answer while the PC is off. Set it on the Mac with `alexia-hub secret set telegram_bot_token`.";
 pub const NO_KEYS: &str = "The Mac has no free model key, so it can't answer while the PC is off. Set one on the Mac with `alexia-hub secret set provider_<id>`.";
-const TELEGRAM: &str = "telegram";
 const TELEGRAM_API: &str = "https://api.telegram.org";
 /// The newest messages of a chat the fallback keeps as context.
 const CONTEXT_MAX: usize = 50;
@@ -166,7 +163,7 @@ pub fn context(store: &Store, chat: &str, messages: &[CtxMsg]) -> Result<usize, 
         let _ = store.delete_session(SessionId(seed.session));
     }
     let session = store
-        .new_channel_session(TELEGRAM, chat)
+        .new_channel_session(CHAT_CHANNEL, chat)
         .map_err(|e| format!("The Mac's fallback session could not be made ({e})."))?;
     let skip = messages.len().saturating_sub(CONTEXT_MAX);
     let mut last = 0;
@@ -364,8 +361,8 @@ pub fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> Result<
 /// retries it quietly) and hands everything else to the gateway's `Telegram`. Only text from
 /// chats the hub pushed context for gets an answer.
 pub struct Tg {
-    api: Api,
-    inner: Telegram,
+    api: ChatPoll,
+    inner: Arc<dyn Channel>,
     store: Arc<Store>,
     offset: Mutex<i64>,
     poll_s: u32,
@@ -384,8 +381,8 @@ impl Tg {
         poll_s: u32,
     ) -> Tg {
         Tg {
-            api: Api::new(base, token.to_owned()),
-            inner: Telegram::new(Api::new(base, token.to_owned()), store.clone(), cache),
+            api: ChatPoll::new(base, token),
+            inner: chat_channel(base, token, store.clone(), cache),
             store,
             offset: Mutex::new(0),
             poll_s,
@@ -411,7 +408,7 @@ impl Tg {
 #[async_trait::async_trait]
 impl Channel for Tg {
     fn name(&self) -> &'static str {
-        TELEGRAM
+        CHAT_CHANNEL
     }
 
     fn budget(&self) -> Budget {
@@ -429,7 +426,7 @@ impl Channel for Tg {
                 return Err(GwError::Cancelled);
             }
             let offset = *lock(&self.offset);
-            match self.api.get_updates(offset, self.poll_s, &cancel).await {
+            match self.api.poll(offset, self.poll_s, &cancel).await {
                 Ok(updates) => {
                     let at = now_ms();
                     let chats = known_chats(&self.store);
@@ -437,22 +434,19 @@ impl Channel for Tg {
                     for u in updates {
                         {
                             let mut o = lock(&self.offset);
-                            *o = (*o).max(u.update_id + 1);
+                            *o = (*o).max(u.update + 1);
                         }
                         let Some(m) = u.message else { continue };
-                        let text = m.text.or(m.caption).unwrap_or_default();
-                        if text.trim().is_empty()
-                            || m.from.as_ref().is_some_and(|f| f.is_bot)
-                            || !chats.contains(&m.chat.id)
-                        {
+                        let text = m.text.unwrap_or_default();
+                        if text.trim().is_empty() || m.from_bot || !chats.contains(&m.chat) {
                             continue;
                         }
                         out.push(Inbound {
                             chat: ChatRef {
-                                chat: m.chat.id.to_string(),
+                                chat: m.chat.to_string(),
                             },
                             msg: MsgRef {
-                                id: m.message_id.to_string(),
+                                id: m.id.to_string(),
                             },
                             kind: InKind::Message,
                             from_owner: true,

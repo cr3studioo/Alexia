@@ -15,8 +15,8 @@ use std::time::Duration;
 use alexia_core::lane::lane;
 use alexia_core::{commands, permissions};
 use alexia_core::{Brain, BrainError, Budget, Bus, DraftSink, Event, Lane, Origin, Reply, Turn};
-use alexia_gateway::{Channel, ChatRef, Error as GwError, Inbound, MsgRef, Outbound};
-use alexia_mcp::{Hold, McpHost, PluginId};
+use alexia_gateway::{Channel, ChatRef, Error as GwError, Inbound, MsgRef, Outbound, CHAT_CHANNEL};
+use alexia_mcp::{CallCtx, Hold, McpHost, PluginId};
 use alexia_store::{now_ms, Ms, Store};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -28,8 +28,9 @@ pub const LOOK: Duration = Duration::from_secs(1);
 /// How long local-only waits for its one Telegram message to go out (the reply to a
 /// `/localonly on` typed there) before sending it to the primary chat itself.
 pub const LAST_WORD: Duration = Duration::from_secs(5);
-/// The channel local-only pauses.
-pub const TELEGRAM: &str = "telegram";
+/// (G-03) The longest a kill waits for each paired Mac to hear it is killed (`fallback.context`)
+/// before the device servers are held, which closes their links.
+pub const TELL_CAP: Duration = Duration::from_secs(2);
 /// kv `killed.from` for a limb's kill operation (the event does not say which device).
 pub const DEVICE: &str = "device";
 /// What `resume` says to anyone but the owner.
@@ -80,10 +81,14 @@ impl Parts {
         commands::is_killed(&self.store)
     }
 
-    /// `c` as the gateway should get it: Telegram wrapped so local-only can pause it.
+    /// `c` as the gateway should get it: the chat channel wrapped so local-only can pause it,
+    /// and its name kept as the one guests join on (kv `_core`/`chat_channel`, G-03).
     pub fn channel(&self, c: Arc<dyn Channel>) -> Arc<dyn Channel> {
-        if c.name() != TELEGRAM {
+        if c.name() != CHAT_CHANNEL {
             return c;
+        }
+        if let Err(why) = commands::set_chat_channel(&self.store, c.name()) {
+            tracing::warn!("{why}");
         }
         let p = Arc::new(Pausable::new(c, self.store.clone()));
         lock(&self.paused).push(p.clone());
@@ -104,7 +109,12 @@ impl Parts {
         }
         if want.0 {
             lock(&self.runs).cancel();
-        } else if was.0 {
+        }
+        if want.0 && !was.0 {
+            // Core's `/kill` (or another process) held all but the device servers: each Mac
+            // hears it is killed before `rehold` closes its link (G-03).
+            tell_macs(&self.host, &self.store).await;
+        } else if was.0 && !want.0 {
             *lock(&self.runs) = self.root.child_token();
         }
         if want.1 != was.1 {
@@ -141,10 +151,16 @@ impl Parts {
     /// no-op in effect (the game releases only its own holds), and cheap.
     pub async fn rehold(&self) {
         if commands::is_killed(&self.store) {
-            hold_capped(&self.host, Hold::Kill, commands::all_plugins(&self.host)).await;
+            commands::hold_capped_for(&self.host, Hold::Kill, commands::all_plugins(&self.host))
+                .await;
         }
         if permissions::is_local_only(&self.store) {
-            hold_capped(&self.host, Hold::LocalOnly, net_plugins(&self.host)).await;
+            commands::hold_capped_for(
+                &self.host,
+                Hold::LocalOnly,
+                commands::net_plugins(&self.host),
+            )
+            .await;
         }
     }
 
@@ -195,50 +211,64 @@ impl Parts {
     }
 }
 
-/// Stops everything, from `from` (a face: "telegram", "window", "pc", "device"): every run's
-/// token first, then the flag, `Killed`, and every plugin held, waiting at most
-/// `commands::HOLD_CAP`. No model and no plugin is awaited past that; `sync` does the rest.
+/// Stops everything, from `from` (a face: the chat channel, "window", "pc", "device"): every
+/// run's token first, then the flag, `Killed`, and every plugin but the device servers held;
+/// then each paired Mac is told it is killed ([`tell_macs`], at most [`TELL_CAP`]), and only then
+/// are the device servers held, which closes their links (G-03). Each hold waits at most
+/// `commands::HOLD_CAP`; no model and no plugin is awaited past that; `sync` does the rest.
 pub async fn kill(parts: &Parts, from: &str) {
     lock(&parts.runs).cancel();
-    let at = now_ms();
-    if let Err(why) = commands::set_killed(&parts.store, from, at) {
+    if let Err(why) = commands::kill_switch(&parts.store, &parts.bus, &parts.host, from).await {
         tracing::error!("{why}");
     }
-    parts.bus.publish(Event::Killed { at });
-    hold_capped(&parts.host, Hold::Kill, commands::all_plugins(&parts.host)).await;
+    tell_macs(&parts.host, &parts.store).await;
+    commands::hold_capped_for(
+        &parts.host,
+        Hold::Kill,
+        commands::device_servers(&parts.host),
+    )
+    .await;
 }
 
-/// Local-only's plugins: each whose manifest requires one of `commands::NET_CAPS`.
-fn net_plugins(host: &McpHost) -> Vec<PluginId> {
-    host.manifests()
+/// (G-01, G-03) Pushes the switch as kv has it now (`killed`, `local_only`) in a
+/// `fallback.context` to every device that declares it (each paired Mac), all at once, waiting
+/// at most [`TELL_CAP`] for each. No context rides along: `fallback::Fallback` pushes that; a
+/// push without `chat` leaves the Mac's context as it was. A Mac that does not answer in time
+/// is logged, not waited on.
+pub async fn tell_macs(host: &McpHost, store: &Store) {
+    let mut args = serde_json::Map::new();
+    args.insert("killed".into(), commands::is_killed(store).into());
+    args.insert(
+        "local_only".into(),
+        permissions::is_local_only(store).into(),
+    );
+    let Ok(tools) = tokio::time::timeout(TELL_CAP, host.tools()).await else {
+        tracing::warn!("the devices' tools were not listed in time; no Mac was told of the switch");
+        return;
+    };
+    let macs: Vec<PluginId> = tools
         .into_iter()
-        .filter(|d| {
-            d.manifest
-                .requires
-                .iter()
-                .any(|r| commands::NET_CAPS.contains(&r.cap.as_str()))
-        })
-        .map(|d| PluginId(d.manifest.id))
-        .collect()
-}
-
-/// `commands::hold_capped` for `why`: each of `ids` held at once, waiting at most
-/// `commands::HOLD_CAP`; a stop still under way goes on in the background.
-async fn hold_capped(host: &McpHost, why: Hold, ids: Vec<PluginId>) {
-    let stops: Vec<_> = ids
+        .filter(|t| t.tool.name == "fallback.context")
+        .map(|t| t.plugin)
+        .collect();
+    let calls: Vec<_> = macs
         .into_iter()
         .map(|id| {
-            let host = host.clone();
-            tokio::spawn(async move { host.hold_for(why, &[id]).await })
+            let (host, args) = (host.clone(), args.clone());
+            tokio::spawn(async move {
+                let call = host.call_tool(&id, "fallback.context", args, CallCtx::default());
+                match tokio::time::timeout(TELL_CAP, call).await {
+                    Ok(Ok(r)) if r.is_error != Some(true) => {}
+                    Ok(_) => tracing::info!(device = %id.0, "a Mac refused the switch"),
+                    Err(_) => {
+                        tracing::info!(device = %id.0, "a Mac did not hear the switch in time")
+                    }
+                }
+            })
         })
         .collect();
-    let all = async {
-        for s in stops {
-            let _ = s.await;
-        }
-    };
-    if tokio::time::timeout(commands::HOLD_CAP, all).await.is_err() {
-        tracing::warn!("some plugins were still stopping after 2 s; they stop in the background");
+    for c in calls {
+        let _ = c.await;
     }
 }
 

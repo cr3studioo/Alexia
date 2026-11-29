@@ -35,6 +35,9 @@ mod face;
 #[allow(dead_code)]
 #[path = "../src/fallback.rs"]
 mod fallback;
+#[allow(dead_code)]
+#[path = "../src/kill.rs"]
+mod kill;
 
 /// Generous: a loaded Windows machine dialling over loopback.
 const WAIT: Duration = Duration::from_secs(90);
@@ -58,6 +61,11 @@ struct Limb {
     contexts: Mutex<Vec<Value>>,
     /// An ack that fails: the hub crashed between the append and the ack.
     fail_ack: AtomicBool,
+    /// The hub's switch as the Mac keeps it (as `alexia_limb::fallback::set_switch` does): a
+    /// push without a key leaves it as it was.
+    switch: Mutex<Map<String, Value>>,
+    /// What the Mac saw, in order: "killed" when a push said so, "closed" when a link ended.
+    seen: Mutex<Vec<&'static str>>,
 }
 
 impl Limb {
@@ -107,6 +115,14 @@ impl Limb {
             }
             "fallback.context" => {
                 self.contexts.lock().unwrap().push(args.clone());
+                for key in ["killed", "local_only"] {
+                    if let Some(on) = args[key].as_bool() {
+                        self.switch.lock().unwrap().insert(key.into(), json!(on));
+                    }
+                }
+                if args["killed"] == json!(true) {
+                    self.seen.lock().unwrap().push("killed");
+                }
                 Ok(json!({ "kept": 0 }))
             }
             other => Err(format!("no tool {other}")),
@@ -164,6 +180,7 @@ fn serve_link(link: Link, limb: Arc<Limb>) {
                 break;
             }
         }
+        limb.seen.lock().unwrap().push("closed");
     });
 }
 
@@ -260,6 +277,8 @@ async fn env(tag: &str) -> Env {
         acks: Mutex::new(vec![]),
         contexts: Mutex::new(vec![]),
         fail_ack: AtomicBool::new(false),
+        switch: Mutex::default(),
+        seen: Mutex::default(),
     });
     {
         let fake = fake.clone();
@@ -628,5 +647,91 @@ async fn say_only_when_something_synced() {
     });
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(said(&mut events).is_empty());
+    env.done().await;
+}
+
+/// (G-03, CEO #30, SECURITY) Core's `/kill` holds all but the device servers; the hub's switch
+/// tells the Mac it is killed and only then holds the Mac's server, which closes its link. The
+/// Mac keeps `killed` although the link is gone, so its fallback stays off if the PC is then
+/// switched off. No `Fallback` runs here: only the switch can tell the Mac.
+#[tokio::test]
+async fn core_kill_reaches_the_mac_before_its_link_closes() {
+    use alexia_core::commands;
+    let env = env("kill-race").await;
+    let parts = kill::Parts::new(
+        env.store.clone(),
+        env.bus.clone(),
+        env.host.clone(),
+        &env.cancel,
+    );
+    parts.spawn(&env.tracker, env.cancel.clone());
+    // Let the switch take its first look (this runtime is single-threaded).
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // Core's `/kill`, its own steps.
+    env.fake.seen.lock().unwrap().clear();
+    commands::kill_switch(&env.store, &env.bus, &env.host, "window")
+        .await
+        .unwrap();
+    let fake = env.fake.clone();
+    eventually("the Mac's link closed", || {
+        let fake = fake.clone();
+        async move { fake.seen.lock().unwrap().contains(&"closed") }
+    })
+    .await;
+    assert_eq!(
+        env.fake.switch.lock().unwrap().get("killed"),
+        Some(&json!(true)),
+        "the Mac keeps killed"
+    );
+    let seen = env.fake.seen.lock().unwrap().clone();
+    assert_eq!(
+        seen.first(),
+        Some(&"killed"),
+        "told before the link closed: {seen:?}"
+    );
+    // And the Mac's server is held for the kill: a call to it is refused.
+    let mac = alexia_mcp::PluginId(MAC.into());
+    let call = env
+        .host
+        .call_tool(
+            &mac,
+            "fallback.turns",
+            Map::new(),
+            alexia_mcp::CallCtx::default(),
+        )
+        .await;
+    assert!(call.is_err(), "the Mac's server is held");
+    env.done().await;
+}
+
+/// (G-03) The same through the hub's own kill (a limb's kill operation, `alexia-hub kill`).
+#[tokio::test]
+async fn hub_kill_reaches_the_mac_before_its_link_closes() {
+    let env = env("kill-hub").await;
+    let parts = kill::Parts::new(
+        env.store.clone(),
+        env.bus.clone(),
+        env.host.clone(),
+        &env.cancel,
+    );
+    env.fake.seen.lock().unwrap().clear();
+    kill::kill(&parts, "device").await;
+    let fake = env.fake.clone();
+    eventually("the Mac's link closed", || {
+        let fake = fake.clone();
+        async move { fake.seen.lock().unwrap().contains(&"closed") }
+    })
+    .await;
+    assert_eq!(
+        env.fake.switch.lock().unwrap().get("killed"),
+        Some(&json!(true))
+    );
+    let seen = env.fake.seen.lock().unwrap().clone();
+    assert_eq!(
+        seen.first(),
+        Some(&"killed"),
+        "told before the link closed: {seen:?}"
+    );
     env.done().await;
 }

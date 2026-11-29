@@ -10,6 +10,9 @@
 //! `from_owner: false`. Everyone else is still dropped without a word.
 
 #[doc(hidden)]
+/// (G-03) This channel's name: what `name()` says, the store's channel key, and the one source
+/// the rest of the workspace takes it from (`alexia_gateway::CHAT_CHANNEL`).
+pub const NAME: &str = "telegram";
 pub mod api;
 mod html;
 
@@ -120,7 +123,7 @@ fn draft_id() -> i64 {
 
 /// (channel name, code) for `alexia-hub pair`.
 pub(crate) fn pairing_entry(store: &Store) -> Result<(&'static str, String)> {
-    Ok(("telegram", pairing_code(store)?))
+    Ok((NAME, pairing_code(store)?))
 }
 
 /// The six-digit code, created on first use and kept in kv `_core/telegram_pairing_code`.
@@ -443,7 +446,7 @@ impl Telegram {
             return Ok(None);
         }
         let chat = m.chat.id.to_string();
-        match self.store.guest_of("telegram", &chat) {
+        match self.store.guest_of(NAME, &chat) {
             Ok(Some(_)) => {
                 let got = self.message(u.update_id, m, at).await?;
                 Ok(got.map(|i| Inbound {
@@ -493,7 +496,7 @@ impl Telegram {
             .map(|b| format!("{b:02x}"))
             .collect();
         let chat = m.chat.id.to_string();
-        let guest = match self.store.guest_claim("telegram", &hash, &chat) {
+        let guest = match self.store.guest_claim(NAME, &hash, &chat) {
             Ok(Some(g)) => g,
             Ok(None) => return Ok(()),
             Err(e) => {
@@ -560,8 +563,8 @@ impl Telegram {
         // The chat that paired is where Alexia speaks when nothing asked her. It must be known
         // before it can be the primary.
         let chat = m.chat.id.to_string();
-        self.store.channel_session("telegram", &chat)?;
-        self.store.set_primary_chat("telegram", &chat)?;
+        self.store.channel_session(NAME, &chat)?;
+        self.store.set_primary_chat(NAME, &chat)?;
         tracing::info!("telegram: paired a new account");
         self.api
             .send_message(m.chat.id, "Paired. I'm listening.", None, None)
@@ -741,7 +744,7 @@ impl Telegram {
 #[async_trait::async_trait]
 impl Channel for Telegram {
     fn name(&self) -> &'static str {
-        "telegram"
+        NAME
     }
 
     fn budget(&self) -> Budget {

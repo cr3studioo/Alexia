@@ -810,7 +810,7 @@ mod tests {
 
     #[tokio::test]
     async fn hello_gets_history_and_notices() {
-        let env = env("hello");
+        let env = env("history");
         let s = env.store.create_session(None).unwrap();
         env.store
             .kv_set("_core", "conversation", &json!(s.0))
@@ -839,7 +839,7 @@ mod tests {
                     now_ms(),
                 )
                 .unwrap();
-            env.store.notice_said(id, "telegram", now_ms()).unwrap();
+            env.store.notice_said(id, "chat", now_ms()).unwrap();
             said.push(id);
         }
 
