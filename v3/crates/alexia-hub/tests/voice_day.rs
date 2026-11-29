@@ -607,7 +607,12 @@ impl World {
             std::env::set_var("NO_PROXY", "127.0.0.1,localhost");
             std::env::set_var("no_proxy", "127.0.0.1,localhost");
         });
-        let root = scratch(&format!("voiceday-{}", now_ms()));
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let root = scratch(&format!(
+            "voiceday-{}-{}",
+            now_ms(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
         let plugins = root.join("plugins");
         std::fs::create_dir_all(&plugins).unwrap();
         let engine = Engine::start().await;
