@@ -270,9 +270,9 @@
 | P5-14 | iOS: notification digest and Watch quick replies | P5 | sonnet | P5-13 | apps/ios/Alexia/Notify/{Notifier.swift (new), NotificationDelegate.swift, DigestSync.sw... | merged | 0 | cr3studioo/v3-P5-14 | fast, Swift unbuilt |
 | P5-15 | iOS: where the owner has been | P5 | sonnet | P5-13, P5-01 | apps/ios/Alexia/Sense/{Places.swift, PlacesSync.swift}, apps/ios/AlexiaKit/{Sources/Ale... | merged | 0 | cr3studioo/v3-P5-15 | fast, Swift unbuilt |
 | P5-16 | iOS: the photo index | P5 | sonnet | P5-13, P5-01 | apps/ios/Alexia/Sense/{PhotoIndexer.swift (new), PhotosSync.swift}, apps/ios/AlexiaKit/... | merged | 0 | cr3studioo/v3-P5-16 | fast, Swift unbuilt |
-| P5-17 | iOS: Shortcuts and "Hey Siri, Alexia" | P5 | sonnet | P5-11 | apps/ios/Alexia/Intents/{AskAlexiaIntent.swift, TellAlexiaIntent.swift, AlexiaShortcuts... | running | 0 | cr3studioo/v3-P5-17 | ctx_db18e94ab492 fast sonnet c1 |
+| P5-17 | iOS: Shortcuts and "Hey Siri, Alexia" | P5 | sonnet | P5-11 | apps/ios/Alexia/Intents/{AskAlexiaIntent.swift, TellAlexiaIntent.swift, AlexiaShortcuts... | merged | 0 | cr3studioo/v3-P5-17 | fast, Swift unbuilt |
 | P5-18 | iOS: the share sheet | P5 | sonnet | P5-11 | apps/ios/AlexiaShare/ShareViewController.swift, apps/ios/AlexiaKit/{Sources/AlexiaKit/S... | running | 0 | cr3studioo/v3-P5-18 | fast sonnet c1 |
 | P5-19 | iOS: the widget and the live task | P5 | sonnet | P5-13 | apps/ios/AlexiaWidgets/{Widgets.swift, StatusWidget.swift (new), TaskActivity.swift (ne... | running | 0 | cr3studioo/v3-P5-19 | fast sonnet c1 |
-| P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | ready | 0 |  |  |
+| P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | running | 0 | cr3studioo/v3-P5-20 | fast opus (interfaces) c1 |
 | P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | todo | 0 |  |  |
 | P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |
