@@ -137,8 +137,8 @@ pub unsafe extern "C" fn alexia_phone_call(
     give(answer)
 }
 
-/// The requests, by `"op"`.
-async fn call(phone: &Phone, request: &Value) -> crate::Result<Value> {
+/// The requests, by `"op"`. Public so tests can drive the JSON without raw pointers.
+pub async fn call(phone: &Phone, request: &Value) -> crate::Result<Value> {
     match request["op"].as_str() {
         Some("status") => {
             let hub = phone.hub()?;
@@ -176,11 +176,34 @@ async fn call(phone: &Phone, request: &Value) -> crate::Result<Value> {
             phone.unpair().await?;
             Ok(json!({}))
         }
+        Some("voice.open") => {
+            phone.voice_open().await?;
+            Ok(json!({}))
+        }
+        Some("voice.audio") => {
+            let pcm = request["pcm"]
+                .as_str()
+                .ok_or_else(|| Error::Bad("That sound can't be sent to your PC.".into()))?;
+            phone.voice_audio(pcm).await?;
+            Ok(json!({}))
+        }
+        Some("voice.played") => {
+            let id = request["id"]
+                .as_str()
+                .ok_or_else(|| Error::Bad("That speech id can't be sent to your PC.".into()))?;
+            phone.voice_played(id).await?;
+            Ok(json!({}))
+        }
+        Some("voice.close") => {
+            phone.voice_close().await;
+            Ok(json!({}))
+        }
         _ => Err(Error::Bad("Alexia doesn't know that request.".into())),
     }
 }
 
-/// The next `PhoneDown` line, or `{"t":"closed"}`, or null when nothing came within `wait_ms`.
+/// The next event as [`event_json`] encodes it (a `PhoneDown` line, `{"t":"closed"}`, a voice
+/// event), or null when nothing came within `wait_ms`.
 /// Blocks. The answer is freed with [`alexia_phone_free_string`].
 ///
 /// # Safety
@@ -192,16 +215,22 @@ pub unsafe extern "C" fn alexia_phone_next(phone: *mut AlexiaPhone, wait_ms: u32
     };
     let wait = Duration::from_millis(u64::from(wait_ms));
     let next = catch_unwind(AssertUnwindSafe(|| {
-        handle
-            .rt
-            .block_on(handle.phone.next(wait))
-            .map(|event| match event {
-                PhoneEvent::Down(down) => encode(&down),
-                PhoneEvent::Closed => json!({ "t": "closed" }).to_string(),
-            })
+        handle.rt.block_on(handle.phone.next(wait)).map(event_json)
     }))
     .unwrap_or_else(|_| Some(error(PANICKED)));
     next.map_or(ptr::null_mut(), give)
+}
+
+/// One event as `next` hands it to Swift. A voice line is wrapped, so its tags never collide
+/// with `PhoneDown`'s: `{"t":"voice","line":<the VoiceDown JSON>}`; the voice link's end is
+/// `{"t":"voiceClosed"}`.
+pub fn event_json(event: PhoneEvent) -> String {
+    match event {
+        PhoneEvent::Down(down) => encode(&down),
+        PhoneEvent::Closed => json!({ "t": "closed" }).to_string(),
+        PhoneEvent::Voice(line) => json!({ "t": "voice", "line": line }).to_string(),
+        PhoneEvent::VoiceClosed => json!({ "t": "voiceClosed" }).to_string(),
+    }
 }
 
 /// Free a string this library handed out. Null does nothing.
