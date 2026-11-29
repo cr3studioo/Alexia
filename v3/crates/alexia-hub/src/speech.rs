@@ -1222,6 +1222,7 @@ mod tests {
         });
         channels.add(other.clone());
         let r = Rig::with_channels(channels);
+        r.store.channel_session("chat", "42").unwrap();
         r.store.set_primary_chat("chat", "42").unwrap();
         let answer = r
             .speech
