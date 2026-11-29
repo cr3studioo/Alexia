@@ -1001,3 +1001,5 @@
 - 2026-11-29 13:35 P6-13 done (fast mode, not compiled); paths ok. Its concern (/captions outside the gate, own Host check, token injected) is the same pattern as statics.rs window pages: accepted. LATER: captions.rs loopback_host duplicates gate's check.
 - 2026-11-29 13:50 P6-02 done (fast mode). It dodged the plugin-name check with concat!("voi","ce"); CEO renamed the kv key to _core/voice_settings (code, test, P6-02 spec, PHASE.md). CEO building alexia-voice in its worktree (also writes Cargo.lock). P6-01 dispatched (opus, c1) ctx_71fe02c5d644.
 - 2026-11-29 14:05 P6-01 merged (docs/spec/capabilities.md voice section; invariants 0). P6-07 ready. Dispatched P6-03 (opus) ctx_9f2cb2d79934, P6-07 (sonnet) ctx_c88659be39be, c1.
+- 2026-11-29 14:30 P6-03 done (fast mode, not compiled); awaiting CEO build.
+- 2026-11-29 14:50 P6-07 done (fast mode, not run; pnpm-lock edited by hand). CEO JS check running in its worktree. Nothing else ready until P6-02/P6-07 merge.
