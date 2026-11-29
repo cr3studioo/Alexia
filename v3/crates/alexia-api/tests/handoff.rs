@@ -243,6 +243,10 @@ async fn world(name: &str) -> World {
     let ext = root.join("ext");
     std::fs::create_dir_all(&ext).unwrap();
     let store = Arc::new(Store::open_in_memory().unwrap());
+    // These tests are about P4's 30-minute rule.
+    store
+        .kv_set("_core", "one_conversation", &serde_json::json!(false))
+        .unwrap();
     let bus = Bus::new(256);
     let host = McpHost::new(
         HostConfig {

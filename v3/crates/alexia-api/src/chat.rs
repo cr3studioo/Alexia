@@ -707,10 +707,15 @@ fn follow(api: &Api) {
     if lock(&api.chat.live).is_some() {
         return;
     }
+    let limit = if alexia_gateway::one_conversation(&api.parts.store) {
+        Ms::MAX / 2
+    } else {
+        HANDOFF_MS
+    };
     let within = match *lock(&api.chat.chosen_at) {
         // Strictly newer than the choice.
-        Some(at) => HANDOFF_MS.min(now_ms().saturating_sub(at) - 1),
-        None => HANDOFF_MS,
+        Some(at) => limit.min(now_ms().saturating_sub(at) - 1),
+        None => limit,
     };
     if within < 0 {
         return;

@@ -4,7 +4,7 @@
 mod channel;
 pub use channel::*;
 mod gateway;
-pub use gateway::Gateway;
+pub use gateway::{notice_buttons, one_conversation, owner_session, Gateway};
 mod ask;
 pub use ask::{Asker, ChannelSet, WindowQuestions};
 pub mod channels;
