@@ -4,6 +4,9 @@
 //! owner's conversation once (`fallback_synced` / `fallback_mark`), and acknowledges them
 //! (`fallback.ack`). While the hub is up it pushes the last 50 messages of the owner chat to
 //! each online limb (`fallback.context`), every 10 minutes and after each Telegram run.
+//! (G-01) Each push also says whether the hub is killed or local-only, so the Mac's fallback
+//! stays off then; it is pushed again within a second of either changing, and when a limb
+//! comes online.
 //!
 //! The ids are the Mac's: they mean nothing here except as the key of the sync table. Message
 //! text is never logged.
@@ -12,7 +15,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use alexia_core::{Bus, Event, Origin, RunId, Urgency};
+use alexia_core::{commands, permissions, Bus, Event, Origin, RunId, Urgency};
 use alexia_gateway::{one_conversation, owner_session};
 use alexia_mcp::{CallCtx, McpHost, PluginId};
 use alexia_store::{now_ms, Content, MessageBody, Part, Role, SessionId, Store};
@@ -25,6 +28,8 @@ use tokio_util::task::TaskTracker;
 const TELEGRAM: &str = "telegram";
 /// How often the context is pushed, besides after each run.
 pub const EVERY: Duration = Duration::from_secs(600);
+/// How often the switch is read again for a change (as `kill::LOOK`).
+const LOOK: Duration = Duration::from_secs(1);
 /// How many messages of the chat the Mac gets.
 const CONTEXT: u32 = 50;
 
@@ -61,17 +66,40 @@ impl Fallback {
             let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut telegram: HashSet<RunId> = HashSet::new();
+            // What the last push said of the switch: a change is pushed at once.
+            let mut switch = Some(me.switch());
+            let mut look = tokio::time::interval(LOOK);
+            look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tokio::select! {
                     () = cancel.cancelled() => return,
-                    _ = tick.tick() => me.push_context().await,
+                    _ = tick.tick() => {
+                        switch = Some(me.switch());
+                        me.push_context().await;
+                    }
+                    _ = look.tick() => {
+                        let now = me.switch();
+                        if switch.replace(now) != Some(now) {
+                            me.push_context().await;
+                        }
+                    }
                     e = events.recv() => match e {
                         Ok(e) => match &*e {
                             Event::PeerOnline { peer, .. } => {
                                 let (me, peer) = (me.clone(), peer.clone());
                                 tasks.spawn(async move {
                                     me.sync(&peer).await;
+                                    // A limb back after a resume hears it is not killed any more.
+                                    me.push_context().await;
                                 });
+                            }
+                            // Before the kill's holds close the links, if it can.
+                            Event::Killed { .. }
+                            | Event::Resumed { .. }
+                            | Event::SettingsChanged { .. } => {
+                                switch = Some(me.switch());
+                                let me = me.clone();
+                                tasks.spawn(async move { me.push_context().await });
                             }
                             Event::RunStarted {
                                 run,
@@ -195,18 +223,41 @@ impl Fallback {
         }
     }
 
-    /// The last 50 messages of the owner's Telegram chat, to each online limb that declares
-    /// `fallback.context`.
+    /// (killed, local-only), as kv has them now.
+    fn switch(&self) -> (bool, bool) {
+        (
+            commands::is_killed(&self.store),
+            permissions::is_local_only(&self.store),
+        )
+    }
+
+    /// The switch and the last 50 messages of the owner's Telegram chat (when there is one), to
+    /// each online limb that declares `fallback.context`.
     pub async fn push_context(&self) {
-        let Ok(Some(chat)) = self.store.primary_chat(TELEGRAM) else {
-            return;
-        };
-        let Ok(session) = self.session(&chat) else {
-            return;
-        };
-        let Ok(history) = self.store.history(session, Some(CONTEXT)) else {
-            return;
-        };
+        let (killed, local_only) = self.switch();
+        let mut args = obj(json!({ "killed": killed, "local_only": local_only }));
+        if let Some((chat, messages)) = self.context() {
+            args.insert("chat".into(), Value::String(chat));
+            args.insert("messages".into(), Value::Array(messages));
+        }
+        let limbs: Vec<PluginId> = self
+            .host
+            .tools()
+            .await
+            .into_iter()
+            .filter(|t| t.tool.name == "fallback.context")
+            .map(|t| t.plugin)
+            .collect();
+        for id in limbs {
+            self.call(&id, "fallback.context", args.clone()).await;
+        }
+    }
+
+    /// The owner's Telegram chat and its last 50 messages, or None when there is no such chat.
+    fn context(&self) -> Option<(String, Vec<Value>)> {
+        let chat = self.store.primary_chat(TELEGRAM).ok().flatten()?;
+        let session = self.session(&chat).ok()?;
+        let history = self.store.history(session, Some(CONTEXT)).ok()?;
         let messages: Vec<Value> = history
             .iter()
             .filter_map(|m| {
@@ -219,18 +270,7 @@ impl Fallback {
                 (!text.trim().is_empty()).then(|| json!({ "role": role, "text": text, "at": m.at }))
             })
             .collect();
-        let limbs: Vec<PluginId> = self
-            .host
-            .tools()
-            .await
-            .into_iter()
-            .filter(|t| t.tool.name == "fallback.context")
-            .map(|t| t.plugin)
-            .collect();
-        for id in limbs {
-            let args = obj(json!({ "chat": chat, "messages": messages }));
-            self.call(&id, "fallback.context", args).await;
-        }
+        Some((chat, messages))
     }
 
     /// The tool's answer as JSON, or None (logged without its content) when it failed.

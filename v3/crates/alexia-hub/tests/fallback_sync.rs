@@ -521,6 +521,58 @@ async fn context_pushed_after_run() {
     assert_eq!(messages[48]["text"], "m59");
     assert_eq!(messages[0]["text"], "m11");
     assert!(messages.iter().all(|m| m["role"] == "user"));
+    // G-01: every push says the switch too.
+    assert_eq!(pushed["killed"], json!(false));
+    assert_eq!(pushed["local_only"], json!(false));
+    env.done().await;
+}
+
+/// G-01: a kill or local-only reaches the Mac at once, with no chat and no run behind it, and
+/// so does clearing it.
+#[tokio::test]
+async fn switch_pushed_when_it_changes() {
+    use alexia_core::commands;
+    let env = env("switch").await;
+    env.fallback
+        .attach(&env.tracker, &env.cancel, Duration::from_secs(3600));
+    let pushed = |n: usize| {
+        let fake = env.fake.clone();
+        async move {
+            eventually("a switch push", || {
+                let fake = fake.clone();
+                async move { fake.contexts.lock().unwrap().len() >= n }
+            })
+            .await;
+            fake.contexts.lock().unwrap()[n - 1].clone()
+        }
+    };
+    // Let the watch take its first look (this runtime is single-threaded).
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Written by another process: only the hub's look sees it.
+    commands::set_killed(&env.store, "pc", now_ms()).unwrap();
+    let p = pushed(1).await;
+    assert_eq!(
+        (p["killed"].clone(), p["local_only"].clone()),
+        (json!(true), json!(false))
+    );
+    assert!(p.get("chat").is_none(), "no owner chat yet: {p}");
+    commands::clear_killed(&env.store).unwrap();
+    commands::set_local_only(&env.store, true).unwrap();
+    let p = pushed(2).await;
+    assert_eq!(p["killed"], json!(false));
+    let mut last = p;
+    if last["local_only"] != json!(true) {
+        // The two writes fell in two looks.
+        last = pushed(3).await;
+    }
+    assert_eq!(last["local_only"], json!(true));
+    let n = env.fake.contexts.lock().unwrap().len();
+    commands::set_local_only(&env.store, false).unwrap();
+    let p = pushed(n + 1).await;
+    assert_eq!(
+        (p["killed"].clone(), p["local_only"].clone()),
+        (json!(false), json!(false))
+    );
     env.done().await;
 }
 

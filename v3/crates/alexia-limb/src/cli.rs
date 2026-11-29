@@ -487,7 +487,8 @@ async fn run() -> Res<()> {
             return Err(e);
         }
     };
-    // The hub the open link is from, and that link's close switch. One link at a time.
+    serve::watch::set_node(node.clone()); // G-01: the watcher asks the hub itself
+                                          // The hub the open link is from, and that link's close switch. One link at a time.
     let current: Arc<Mutex<Option<(DeviceId, CancellationToken)>>> = Arc::default();
     let accepted = {
         let (current, host, changes, forward) = (
