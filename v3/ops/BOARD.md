@@ -241,7 +241,7 @@
 | P4-39 | Kill switch from any device; local-only and guest commands | P4 | opus | P4-37, P4-34, P4-33, P4-36 | alexia-hub/{src/kill.rs (new), src/main.rs, tests/kill.rs}, alexia-core/src/commands.rs... | merged | 0 | cr3studioo/v3-P4-39 | fast; main.rs conflict resolved by CEO (both sides) |
 | P4-40 | Hub: the fallback's turns come home | P4 | sonnet | P4-37, P4-36 | alexia-hub/{src/fallback.rs (new), src/main.rs, tests/fallback_sync.rs} | merged | 0 | cr3studioo/v3-P4-40 | fast, untested |
 | P4-41 | The window joins the handoff | P4 | sonnet | P3-16, P4-32, P4-46 | alexia-api/{src/chat.rs, tests/handoff.rs} | merged | 1 | cr3studioo/v3-P4-41 | approve; CEO swapped Live/BusyGuard drop order |
-| P4-42 | A day across devices, simulated | P4 | sonnet | P4-38, P4-39, P4-40, P4-41 | alexia-hub/tests/mesh_day.rs | running | 0 | cr3studioo/v3-P4-42 | fast sonnet c1 |
+| P4-42 | A day across devices, simulated | P4 | sonnet | P4-38, P4-39, P4-40, P4-41 | alexia-hub/tests/mesh_day.rs | merged | 0 | cr3studioo/v3-P4-42 | fast, untested |
 | P4-43 | Owner: the Mac limb, paired, the hands on both computers | P4 | sonnet | P4-42, all plugin tasks | v3/ops/reports/{P4-e2e.md, p4-mac.sh} | todo | 0 |  |  |
 | P4-44 | Owner: the PC off, wake, fallback, the browser extension | P4 | sonnet | P4-43 | v3/ops/reports/{P4-e2e.md, P4-fallback.md} | todo | 0 |  |  |
 | P4-45 | Bind the clipboard and file-courier tools to their capabilities | P4 | sonnet | P4-16, P4-17 | plugins/{device-clipboard,file-courier}/{index.js,test/load.test.js} | merged | 1 | cr3studioo/v3-P4-45 | 82b4db8 CEO check |
@@ -274,5 +274,5 @@
 | P5-18 | iOS: the share sheet | P5 | sonnet | P5-11 | apps/ios/AlexiaShare/ShareViewController.swift, apps/ios/AlexiaKit/{Sources/AlexiaKit/S... | merged | 0 | cr3studioo/v3-P5-18 | fast, Swift unbuilt |
 | P5-19 | iOS: the widget and the live task | P5 | sonnet | P5-13 | apps/ios/AlexiaWidgets/{Widgets.swift, StatusWidget.swift (new), TaskActivity.swift (ne... | merged | 0 | cr3studioo/v3-P5-19 | fast, Swift unbuilt |
 | P5-20 | INTERFACES.md for P5 | P5 | opus | P4-35, P5-02, P5-03, P5-06, P5-07 | v3/specs/INTERFACES.md | merged | 0 | cr3studioo/v3-P5-20 | fast, docs |
-| P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | todo | 0 |  |  |
+| P5-21 | A phone day, simulated | P5 | sonnet | P4-42, P5-04, P5-08 | alexia-hub/{tests/phone_day.rs (new), Cargo.toml (dev-dependency)}, v3/Cargo.lock | running | 0 | cr3studioo/v3-P5-21 | fast sonnet c1 |
 | P5-22 | Owner: the iPhone, installed and used for a day | P5 | sonnet | P5-21, P5-10..P5-19 | v3/ops/reports/P5-e2e.md | todo | 0 |  |  |

@@ -964,3 +964,4 @@
 - 2026-11-29 08:40 P4-39 merged untested (A-30 fast mode over A-24 full review; the phase review covers it). CEO resolved main.rs conflict (mod list, CLI arms) keeping both sides. LATER: one-shot due while killed is lost (scheduler untouched); local-only wraps Telegram (ChannelSet has no remove); host.release() drops a game's GPU hold. P4-42 dispatched (sonnet).
 - 2026-11-29 09:00 P5-19 merged untested (widget target already links AlexiaKit). LATER: StatusSync 60 s seen window.
 - 2026-11-29 09:25 P5-20 merged. LATER: INTERFACES §2.6 lacks P5-08's phone feed (it branched before P5-08 merged); P5-21's dev edge stated, not yet in Cargo.toml.
+- 2026-11-29 10:05 P4-42 merged untested. LATER: limb policy in bullet 5 is a stand-in (hub lacks serde dev-dep). P5-21 dispatched (sonnet), the last build task before the gate.
