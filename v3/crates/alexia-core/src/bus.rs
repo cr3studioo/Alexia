@@ -130,6 +130,15 @@ pub enum Event {
         at: Ms,
         peer: String,
     },
+    /// (P4-39, D-P4-10) The kill switch: every run stopped, the scheduler paused, every plugin
+    /// on every device held, kv `_core`/`killed` set. Only `/resume` from an owner face undoes
+    /// it, publishing `Resumed`.
+    Killed {
+        at: Ms,
+    },
+    Resumed {
+        at: Ms,
+    },
 
     // ---- hub ----
     ShuttingDown,
