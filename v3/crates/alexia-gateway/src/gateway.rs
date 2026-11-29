@@ -1611,7 +1611,7 @@ impl TurnCtx {
             .any(|f| f.mime.starts_with("audio/"));
         let off = |t: Instant| offset(self.first.instant, t);
         let hear_t = Instant::now();
-        let inbound = tokio::select! {
+        let (inbound, transcripts) = tokio::select! {
             _ = self.cancel.cancelled() => return TurnEnd::Cancelled { drafted: String::new() },
             i = voice::hear(&*g.media, self.inbound.clone(), &self.cancel) => i,
         };
@@ -1627,6 +1627,21 @@ impl TurnCtx {
                 start: off(hear_t),
                 ms: ms_since(hear_t.into_std()),
             });
+        }
+        // D-P6-16: the owner sees what she heard. Only owner and guest messages reach a turn.
+        // Not added to the session's history: it copies the user's own words.
+        if !transcripts.is_empty() && voice::transcripts_on(&g.store) {
+            let quote = Outbound {
+                text: voice::transcript_text(&transcripts.join("\n\n")),
+                files: vec![],
+                voice: false,
+            };
+            if let Err(e) = self.ch.send(&self.chat, &quote).await {
+                tracing::warn!(
+                    channel = self.ch.name(),
+                    "gateway: sending a transcript: {e}"
+                );
+            }
         }
 
         let turn = alexia_core::Turn {

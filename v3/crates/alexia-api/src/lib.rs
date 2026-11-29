@@ -33,6 +33,7 @@ mod statics;
 mod util;
 
 mod board;
+mod captions;
 mod chat;
 mod compute;
 mod editor;
@@ -45,6 +46,7 @@ mod private;
 mod research;
 mod state;
 
+pub use captions::{Caption, CaptionFeed};
 pub use chat::WindowChannel;
 
 /// The kv entry (`_core` namespace) holding the window's open chat.
@@ -101,6 +103,7 @@ pub struct Api {
     pub(crate) library: library::LibraryState,
     pub(crate) local: local_models::LocalState,
     pub(crate) compute: compute::ComputeState,
+    captions: CaptionFeed,
 }
 
 /// Clears `busy` when dropped.
@@ -139,6 +142,7 @@ impl Api {
             library: Default::default(),
             local: Default::default(),
             compute: Default::default(),
+            captions: Default::default(),
         }))
     }
 
@@ -209,6 +213,7 @@ fn app(api: Arc<Api>) -> axum::Router {
         .merge(compute::routes())
         .merge(editor::routes())
         .merge(research::routes())
+        .merge(captions::routes())
         .fallback(|| async { json::empty(404) })
         .method_not_allowed_fallback(|| async { json::empty(404) })
         // Inside the gate: only the window's own `/api/state` moves it to another chat (HB-04).
@@ -221,7 +226,9 @@ fn app(api: Arc<Api>) -> axum::Router {
             gate::gate,
         ))
         .layer(DefaultBodyLimit::max(gate::BODY_LIMIT))
-        .with_state(api)
+        .with_state(api.clone())
+        // The page is opened with no token to send: outside the gate, it checks `Host` itself.
+        .merge(captions::page(api))
 }
 
 /// kv `_core`/`window_session` when it names a chat that still exists; else the newest chat,
