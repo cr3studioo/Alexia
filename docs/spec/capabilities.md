@@ -607,6 +607,76 @@ a model: their tools declare `annotations.readOnlyHint: false` and the plugin ma
 `_meta: { "alexia/provides": [...], "alexia/hub-only": true }`. A host that does not know
 `alexia/hub-only` still works: the model would merely see two tools it has no reason to call.
 
+### P6: voice
+
+Added for v3's phase P6 (`v3/specs/P6/PHASE.md`). **This name is final.** The hub calls it
+itself when it starts listening (D-P6-1); a model has no reason to call it.
+
+| Name | Contract | First provided by |
+|---|---|---|
+| `voice.session` | nothing in; a loopback port and a one-time token out, on which the engine hears and speaks for the hub | P6-07 (`plugins/live-voice`) |
+
+#### The shape
+
+**`voice.session`** — live-voice.
+- In: `{}`.
+- Out: `text` is the JSON `{"port": <1..65535>, "token": "<32 lowercase hex>"}`;
+  `structuredContent` the same object. The listener is on `127.0.0.1` only, accepts one
+  connection per token, and a second call returns the same port with a new token (the old
+  connection is closed).
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`;
+  `_meta: { "alexia/provides": ["voice.session"], "alexia/hub-only": true }`.
+- Absent: the hub opens no microphone and logs one line. Nothing else changes.
+
+#### The engine wire
+
+From PHASE.md D-P6-3. The hub connects to the returned port with TCP; both sides then send
+newline-delimited JSON. The same shapes are the Rust `alexia_voice::engine` (P6-02).
+
+Hub → engine (`EngineUp`):
+
+| Line | Fields | Meaning |
+|---|---|---|
+| `hello` | `token`, `appVersion` | first line; a wrong token closes the socket |
+| `open` | `src`, `mode: "converse"\|"captions"` | start hearing `src` |
+| `audio` | `src`, `pcm` | 16 kHz, 20–200 ms |
+| `close` | `src` | stop hearing `src` |
+| `playing` | `src`, `on` | her voice is playing where `src` hears it |
+| `follow` | `src`, `ms` | listen without the wake word for `ms`; 0 ends it |
+| `say` | `id`, `text`, `lang?`, `speed?`, `mood?` | speak `text` |
+| `hush` | `id?` | stop rendering; none = all |
+| `gpu` | `allowed` | whether the engine may use the GPU |
+
+Engine → hub (`EngineDown`):
+
+| Line | Fields | Meaning |
+|---|---|---|
+| `ready` | `wake`, `langs`, `enrolled` | the engine is listening |
+| `wake` | `src` | the wake word was heard on `src` |
+| `partial` | `src`, `text` | words so far |
+| `heard` | `src`, `text`, `lang`, `speaker: "owner"\|"other"\|"unknown"` | a finished utterance |
+| `barge` | `src` | the owner spoke over her (wake word or "stop") |
+| `audio` | `id`, `pcm`, `rate` | rendered speech for `say` `id` |
+| `said` | `id` | `say` `id` is fully rendered |
+| `error` | `id?`, `text` | a sentence |
+
+- One JSON object per line, UTF-8, `\n`-terminated, tagged by `"t"`, field names camelCase, at
+  most 1 MiB a line; an unknown `t` is ignored by either side (forward compatible), a malformed
+  line is dropped with one log line.
+- `pcm` is base64 (standard, padded) of 16-bit little-endian mono samples. Hub → engine audio is
+  always 16 000 Hz, 20–200 ms a line. Engine → hub `audio` says its `rate` (8 000..48 000).
+- The first hub line is `hello`; anything else first, or a wrong token, closes the socket.
+- `src` is `[a-z0-9:-]{1,40}`: a device id (INTERFACES §2.9), `hub`, `hub:call` or `hub:screen`.
+- `say.id` is the hub's, `[A-Za-z0-9-]{1,64}`; every `audio` and the one `said` for it carry it.
+  `hush` with no `id` stops every `say`. After `hush`, no more `audio` for that id is sent.
+- `heard.lang` is an ISO 639-1 code (`en`, `cs`); `speaker` is `unknown` when nobody enrolled.
+- `barge` is sent only for a source whose `playing` is on (D-P6-6).
+- Nothing on this socket is written to disk by either side, and no line is logged.
+
+**Why a socket.** A tool call cannot carry a stream. The engine's listener is the one place a
+plugin opens a port in v3; it is loopback-only, declared with `net.listen`, and authenticated by
+a token that was handed over the plugin's own stdio.
+
 ---
 
 ## Adding a name
