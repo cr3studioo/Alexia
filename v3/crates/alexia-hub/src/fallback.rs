@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use alexia_core::{commands, permissions, Bus, Event, Origin, RunId, Urgency};
-use alexia_gateway::{one_conversation, owner_session};
+use alexia_gateway::{one_conversation, owner_session, CHAT_CHANNEL};
 use alexia_mcp::{CallCtx, McpHost, PluginId};
 use alexia_store::{now_ms, Content, MessageBody, Part, Role, SessionId, Store};
 use serde_json::{json, Map, Value};
@@ -24,8 +24,6 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-/// The only channel in fallback.
-const TELEGRAM: &str = "telegram";
 /// How often the context is pushed, besides after each run.
 pub const EVERY: Duration = Duration::from_secs(600);
 /// How often the switch is read again for a change (as `kill::LOOK`).
@@ -105,7 +103,7 @@ impl Fallback {
                                 run,
                                 origin: Origin::Channel { channel, .. },
                                 ..
-                            } if channel == TELEGRAM => {
+                            } if channel == CHAT_CHANNEL => {
                                 telegram.insert(run.clone());
                             }
                             Event::RunEnded { run, .. } if telegram.remove(run) => {
@@ -219,7 +217,7 @@ impl Fallback {
         if one_conversation(&self.store) {
             owner_session(&self.store)
         } else {
-            self.store.channel_session(TELEGRAM, chat)
+            self.store.channel_session(CHAT_CHANNEL, chat)
         }
     }
 
@@ -255,7 +253,7 @@ impl Fallback {
 
     /// The owner's Telegram chat and its last 50 messages, or None when there is no such chat.
     fn context(&self) -> Option<(String, Vec<Value>)> {
-        let chat = self.store.primary_chat(TELEGRAM).ok().flatten()?;
+        let chat = self.store.primary_chat(CHAT_CHANNEL).ok().flatten()?;
         let session = self.session(&chat).ok()?;
         let history = self.store.history(session, Some(CONTEXT)).ok()?;
         let messages: Vec<Value> = history

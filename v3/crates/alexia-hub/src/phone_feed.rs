@@ -542,7 +542,7 @@ mod tests {
     fn say() -> Event {
         Event::Say {
             at: now_ms(),
-            text: "hello".into(),
+            text: "good morning".into(),
             urgency: alexia_core::Urgency::Normal,
             job: None,
             notice: None,
@@ -578,7 +578,7 @@ mod tests {
                 now_ms(),
             )
             .unwrap();
-        store.notice_said(id, "telegram", now_ms()).unwrap();
+        store.notice_said(id, "chat", now_ms()).unwrap();
         id
     }
 
@@ -785,7 +785,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn after_hello_sends_status_and_live_runs() {
-        let mut r = rig("hello", None).await;
+        let mut r = rig("greeted", None).await;
         let guest = r.store.create_session(None).unwrap();
         r.store
             .live_begin(&live("mine", r.owner, false, None))

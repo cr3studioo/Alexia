@@ -38,9 +38,9 @@ use alexia_core::tools::McpTooling;
 use alexia_core::{
     Builtin, Bus, Event, Limits, Produced, Provider, ToolCtx, ToolOutcome, ToolSpec, Urgency,
 };
-use alexia_gateway::channels::telegram::api::Api;
-use alexia_gateway::channels::telegram::Telegram;
-use alexia_gateway::{owner_session, Asker, ChannelSet, Gateway, GatewayConfig, Media};
+use alexia_gateway::{
+    chat_channel, owner_session, Asker, ChannelSet, Gateway, GatewayConfig, Media,
+};
 use alexia_mcp::{EventSink, HostConfig, McpHost, NoUpcalls, PluginId, Timings};
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::pair::{pair_uri, parse_pair_uri};
@@ -652,11 +652,12 @@ async fn setup(tag: &str) -> World {
     let tg = Tg::start().await;
     let channels = ChannelSet::new();
     channels.add(mesh.face.clone());
-    channels.add(Arc::new(Telegram::new(
-        Api::new(&tg.base, TOKEN.to_string()),
+    channels.add(chat_channel(
+        &tg.base,
+        TOKEN,
         store.clone(),
         root.join("cache"),
-    )));
+    ));
     let chan = phone::PhoneChannel::new(
         store.clone(),
         bus.clone(),

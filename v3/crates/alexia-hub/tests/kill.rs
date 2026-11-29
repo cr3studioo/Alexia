@@ -756,6 +756,12 @@ async fn localonly_holds_net_plugins_and_pauses_telegram() {
 #[tokio::test]
 async fn guest_add_code_shown_once_and_claimable() {
     let store = Store::open_in_memory().unwrap();
+    // (G-03) Not before the hub has named the chat channel guests join on.
+    assert_eq!(
+        commands::guest_add(&store, "Sam", now_ms()),
+        Err(commands::NO_CHAT_CHANNEL.to_string())
+    );
+    commands::set_chat_channel(&store, alexia_gateway::CHAT_CHANNEL).unwrap();
     let said = commands::guest_add(&store, "Sam", now_ms()).unwrap();
     let first = said.lines().next().unwrap();
     assert!(first.starts_with("Ask Sam to send this to"), "{said}");
