@@ -939,3 +939,5 @@
 - 2026-11-29 04:42 P5-04 dispatched (sonnet under A-33, c1 64%, ctx_b73bd81d8f7e).
 - 2026-11-29 05:05 P5-05 merged untested (plugins + pnpm-lock, allowed). LATER: plugin test harness in-memory storage untested.
 - 2026-11-29 05:07 DECISION (fast mode, A-30): hub main.rs chain (P4-38/39/40, P5-07/08) too long to serialize; P4-40 (sonnet, ctx_cfdebe578ae5) runs beside P4-39 with a small-main.rs note. CEO resolves main.rs textual conflicts keeping both sides.
+- 2026-11-29 05:30 P5-04 merged untested (A-30). LATER: html.rs may need clippy/fmt fixes at the gate.
+- 2026-11-29 05:32 P4-38 dispatched (sonnet, c1 75%, ctx_4c2928de551b), main.rs note as P4-40.
