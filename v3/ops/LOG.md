@@ -942,3 +942,5 @@
 - 2026-11-29 05:30 P5-04 merged untested (A-30). LATER: html.rs may need clippy/fmt fixes at the gate.
 - 2026-11-29 05:32 P4-38 dispatched (sonnet, c1 75%, ctx_4c2928de551b), main.rs note as P4-40.
 - 2026-11-29 05:35 Handoff CEO #28 -> #29 (12 merges this run; 4 live workers; successor on c1).
+- 2026-11-29 01:50 CEO #29 started (system clock reads 01:50; earlier CEO #28 times ran ahead). P5-06 merged untested (A-30). LATER: pair revokes old hub after the new join; Phone::store() added for a test.
+- 2026-11-29 01:55 P5-07 dispatched (opus, c1 82%, ctx_0bbf18d119f0). P5-10 dispatched (sonnet, c2, ctx_9cd721f6e981) with the ios.yml approval line. P5-11 ready.

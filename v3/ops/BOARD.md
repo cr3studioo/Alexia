@@ -259,12 +259,12 @@
 | P5-03 | Gateway: one conversation on every channel | P5 | sonnet | none | alexia-gateway/{src/gateway.rs, src/lib.rs, tests/one_conversation.rs}, alexia-api/src/... | merged | 0 | cr3studioo/v3-P5-03 | merged 11-29 fast |
 | P5-04 | Telegram: rich replies | P5 | sonnet | none | alexia-gateway/{src/channels/telegram/html.rs (new), src/channels/telegram/api.rs, src/... | merged | 0 | cr3studioo/v3-P5-04 | merged 11-29 fast |
 | P5-05 | place-log and photo-finder plugins | P5 | sonnet | P5-01 | plugins/{place-log, photo-finder}/**, pnpm-lock.yaml | merged | 0 | cr3studioo/v3-P5-05 | merged 11-29 fast |
-| P5-06 | alexia-phone: the phone's core and its C ABI | P5 | opus | P5-02 | alexia-phone/{Cargo.toml, src/lib.rs, src/phone.rs, src/ffi.rs, include/alexia_phone.h,... | running | 0 | cr3studioo/v3-P5-06 | ctx_b2479868498e fast |
-| P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | ready | 0 |  | waits: hub main.rs shared with P4-39 |
+| P5-06 | alexia-phone: the phone's core and its C ABI | P5 | opus | P5-02 | alexia-phone/{Cargo.toml, src/lib.rs, src/phone.rs, src/ffi.rs, include/alexia_phone.h,... | merged | 0 | cr3studioo/v3-P5-06 | fast, untested |
+| P5-07 | Hub: the phone channel | P5 | opus | P4-37, P5-02, P5-03 | alexia-hub/{src/phone.rs (new), src/main.rs, src/devices.rs} | running | 0 | cr3studioo/v3-P5-07 | ctx_0bbf18d119f0 fast c1 |
 | P5-08 | Hub: runs, status and sense for the phone | P5 | opus | P5-07, P5-01 | alexia-hub/{src/phone_feed.rs (new), src/phone.rs, src/main.rs} | todo | 0 |  |  |
 | P5-09 | iOS: the project, its targets, the wire in Swift | P5 | sonnet | P5-02 | apps/ios/{project.yml, .gitignore, README.md, Alexia/{Info.plist, Alexia.entitlements, ... | merged | 0 | cr3studioo/v3-P5-09 | merged 11-29 fast |
-| P5-10 | iOS: build scripts and the ios CI job | P5 | sonnet | P5-06, P5-09 | apps/ios/scripts/{build-core.sh, ipa.sh}, .github/workflows/ios.yml | todo | 0 |  |  |
-| P5-11 | iOS: the core in Swift, pairing, the app's life | P5 | opus | P5-06, P5-09 | apps/ios/Alexia/{Core/Core.swift, App/AlexiaApp.swift, App/RootView.swift, Views/PairVi... | todo | 0 |  |  |
+| P5-10 | iOS: build scripts and the ios CI job | P5 | sonnet | P5-06, P5-09 | apps/ios/scripts/{build-core.sh, ipa.sh}, .github/workflows/ios.yml | running | 0 | cr3studioo/v3-P5-10 | ctx_9cd721f6e981 fast c2, ios.yml approved |
+| P5-11 | iOS: the core in Swift, pairing, the app's life | P5 | opus | P5-06, P5-09 | apps/ios/Alexia/{Core/Core.swift, App/AlexiaApp.swift, App/RootView.swift, Views/PairVi... | ready | 0 |  |  |
 | P5-12 | iOS: the conversation, drawn richly | P5 | sonnet | P5-11 | apps/ios/Alexia/{Views/ChatView.swift, Views/MessageView.swift, Views/AskSheet.swift, M... | todo | 0 |  |  |
 | P5-13 | iOS: battery-aware sync and background refresh | P5 | sonnet | P5-11 | apps/ios/Alexia/{Background/Refresh.swift, Sense/PlacesSync.swift, Sense/PhotosSync.swi... | todo | 0 |  |  |
 | P5-14 | iOS: notification digest and Watch quick replies | P5 | sonnet | P5-13 | apps/ios/Alexia/Notify/{Notifier.swift (new), NotificationDelegate.swift, DigestSync.sw... | todo | 0 |  |  |
