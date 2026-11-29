@@ -866,7 +866,10 @@ mod tests {
         let r = rig(engine.port, true, false);
         // More than two ticks.
         tokio::time::sleep(Duration::from_secs(12)).await;
-        assert!(engine.seen.try_recv().is_err(), "nothing dialled the engine");
+        assert!(
+            engine.seen.try_recv().is_err(),
+            "nothing dialled the engine"
+        );
         assert_eq!(r.caps.calls.load(Ordering::Relaxed), 0);
         assert!(!r.listen.send(hub_open()), "no session");
         // Turned on, the running hub picks it up.
@@ -880,7 +883,10 @@ mod tests {
         let mut engine = Engine::start(false).await;
         let r = rig(engine.port, false, true);
         tokio::time::sleep(Duration::from_secs(12)).await;
-        assert!(engine.seen.try_recv().is_err(), "nothing dialled the engine");
+        assert!(
+            engine.seen.try_recv().is_err(),
+            "nothing dialled the engine"
+        );
         assert_eq!(r.caps.calls.load(Ordering::Relaxed), 0);
         assert_eq!(r.listen.status()["open"], json!(false));
         // A provider appears: it opens.
@@ -1044,7 +1050,13 @@ mod tests {
         let device_hints = loopback_hints(&device).await;
         let hub_hints = loopback_hints(&hub).await;
         hub_store
-            .device_put(&row("d", &device.endpoint().0, "limb", "macos", device_hints))
+            .device_put(&row(
+                "d",
+                &device.endpoint().0,
+                "limb",
+                "macos",
+                device_hints,
+            ))
             .unwrap();
         device_store
             .device_put(&row("h", &hub.endpoint().0, "hub", "test", hub_hints))
@@ -1163,7 +1175,10 @@ mod tests {
     #[tokio::test]
     async fn play_goes_down_the_link() {
         let listen = idle();
-        assert!(!listen.play("d", "u-1", &samples(10), 24_000, 0.5), "no link");
+        assert!(
+            !listen.play("d", "u-1", &samples(10), 24_000, 0.5),
+            "no link"
+        );
         let (_hub, device) = mesh(&listen).await;
         let mut link = dial(&device, true).await;
         let sent = samples(2_400);
