@@ -935,3 +935,5 @@
 - 2026-11-29 04:00 P5-03 merged untested (A-30). CEO accepted 3 test-setup edits outside its list (follow.rs, gateway.rs tests, api handoff.rs: one_conversation flag false so old handoff tests keep their meaning). P5-07 ready (waits for P4-39: hub main.rs).
 - 2026-11-29 04:08 P5-09 dispatched (sonnet, c1, ctx_ff893738337d); first startf lost its worker-start (tool error), worktree reused.
 - 2026-11-29 04:10 A-33 owner asleep: keep going to the end, Sonnet where it fits.
+- 2026-11-29 04:40 P5-09 merged untested (apps/ios only; Swift unchecked until macOS CI). Folder C:/dev/Alexia-wt/P5-09 locked (Permission denied): delete later.
+- 2026-11-29 04:42 P5-04 dispatched (sonnet under A-33, c1 64%, ctx_b73bd81d8f7e).
