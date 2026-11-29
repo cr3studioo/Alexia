@@ -284,13 +284,13 @@
 | G-03 | Invariants clean and the gateway boundary | P5 | opus | G-01, G-02, G-04 | core commands.rs, hub 4 files, limb fallback.rs, gateway lib.rs | merged | 0 | cr3studioo/v3-G-03 | invariants 0, kill pushed before hold |
 | G-04 | Device ids, phone cache, sense dedup | P5 | opus | none | mesh types/pair, hub phone/phone_feed/devices, ios Sense | merged | 0 | cr3studioo/v3-G-04 | targeted tests pass; full hub suite at gate |
 
-| P6-01 | Capabilities for P6: voice.session and the engine wire | P6 | opus |  | docs/spec/capabilities.md | running | 0 | cr3studioo/v3-P6-01 | ctx_71fe02c5d644 c1 |
+| P6-01 | Capabilities for P6: voice.session and the engine wire | P6 | opus |  | docs/spec/capabilities.md | merged | 0 | cr3studioo/v3-P6-01 | docs; meaning texts filled by worker |
 | P6-02 | alexia-voice: the crate, PCM, the engine wire, voice setting | P6 | opus |  | alexia-voice/{Cargo.toml, src/lib.rs, src/pcm.rs, src/engine.rs, src/policy.rs, src/device | review | 0 | cr3studioo/v3-P6-02 | CEO build; kv key fixed |
-| P6-03 | Mesh: the voice link and its lines | P6 | opus |  | alexia-mesh/{src/types.rs, src/lib.rs, src/voice.rs (new), src/link.rs, tests/voice.rs} | ready | 0 |  |  |
+| P6-03 | Mesh: the voice link and its lines | P6 | opus |  | alexia-mesh/{src/types.rs, src/lib.rs, src/voice.rs (new), src/link.rs, tests/voice.rs} | running | 0 | cr3studioo/v3-P6-03 | ctx_9f2cb2d79934 c1 |
 | P6-04 | alexia-voice: microphones, speakers, loopback | P6 | opus | P6-02 | alexia-voice/{src/device.rs, tests/device.rs} | todo | 0 |  |  |
 | P6-05 | alexia-voice: speaking while thinking | P6 | sonnet | P6-02 | alexia-voice/{src/speak.rs, tests/speak.rs} | todo | 0 |  |  |
 | P6-06 | alexia-voice: turn-taking, barge-in, follow-up | P6 | opus | P6-02 | alexia-voice/{src/turns.rs, tests/turns.rs} | todo | 0 |  |  |
-| P6-07 | live-voice: the plugin, its downloads, the session server | P6 | sonnet | P6-01 | plugins/live-voice/{plugin.json, package.json, README.md, index.js, server.js, fetch.js, w | todo | 0 |  |  |
+| P6-07 | live-voice: the plugin, its downloads, the session server | P6 | sonnet | P6-01 | plugins/live-voice/{plugin.json, package.json, README.md, index.js, server.js, fetch.js, w | running | 0 | cr3studioo/v3-P6-07 | ctx_c88659be39be c1 |
 | P6-08 | live-voice: hearing (VAD, wake word, whisper on the GPU, lan | P6 | sonnet | P6-07 | plugins/live-voice/{hear.js, vad.js, wake.js, stt.js, test/hear.test.js, test/stt.test.js} | todo | 0 |  |  |
 | P6-09 | live-voice: speaking (local voices, chosen voice, tuning, ex | P6 | sonnet | P6-07 | plugins/live-voice/{speak.js, tts.js, test/speak.test.js, test/tts.test.js} | todo | 0 |  |  |
 | P6-10 | live-voice: knows your voice | P6 | sonnet | P6-07 | plugins/live-voice/{speaker.js, test/speaker.test.js} | todo | 0 |  |  |
