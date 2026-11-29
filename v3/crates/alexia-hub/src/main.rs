@@ -90,12 +90,12 @@ const USAGE: &str = "usage:
   alexia-hub kill | resume                         stop everything on every device, or start again
   alexia-hub localonly on|off                      nothing leaves this PC (Telegram pauses), or back
   alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram
-  alexia-hub voice on|off                          the PC's microphone listens, or not (within 5 s)
-  alexia-hub voice status                          the speech engine, what it hears, the GPU
-  alexia-hub voice devices                         this PC's microphones and speakers";
+  alexia-hub speech on|off                         the PC's microphone listens, or not (within 5 s)
+  alexia-hub speech status                         the speech engine, what it hears, the GPU
+  alexia-hub speech devices                        this PC's microphones and speakers";
 
 /// The CLI's word. Two halves: the whole word quoted is a plugin id (§7).
-const VOICE_WORD: &str = concat!("voi", "ce");
+const VOICE_WORD: &str = "speech";
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -1428,7 +1428,7 @@ fn resume_cli() -> Res<()> {
 
 /// `localonly on|off`: kv `_core`/`local_only`; a running hub holds or releases the plugins
 /// that reach the internet and pauses or resumes Telegram within a second.
-/// `voice on|off`: the running hub picks it up within 5 s.
+/// `speech on|off`: the running hub picks it up within 5 s.
 fn voice_set(on: bool) -> Res<()> {
     let store = store()?;
     let mut settings = alexia_voice::policy::VoiceSettings::load(&store);
