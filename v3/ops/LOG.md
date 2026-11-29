@@ -1020,3 +1020,4 @@
 - 2026-11-29 14:45 P6-11 done (fast mode, not compiled). LATER: listen.rs module allow(dead_code) until P6-12 uses it (remove in P6-12).
 - 2026-11-29 15:05 P6-16 merged (fix round: transcript cut; ask_voice.rs test helper skips the quote, CEO approved that path). vm gate green.
 - 2026-11-29 15:20 P6-13 merged (vm gate: clippy, lib + captions tests, invariants).
+- 2026-11-29 15:35 Claude Code killed the CEO's P6-15 (limb) and P6-17 (phone) vm builds for critically low system memory; nothing merged, main clean, 9.2 GB free afterwards. Its rule: do not restart unless the owner asks -> A-35. All remaining P6 work needs these builds: paused, waiting on A-35.
