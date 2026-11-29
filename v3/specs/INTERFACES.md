@@ -3626,7 +3626,7 @@ Run in CI on `windows-latest`, every push to `cr3studioo/v3` and every task bran
 | 9 | **memory budget** | `alexia-hub run` with plugins enabled but idle: hub < 60 MB working set (a first target, tightened once measured); zero plugin processes for `lazy` plugins. |
 | 11 | **no v2 core** (V3-2, P2-38) | `node v3/ci/invariants.mjs`: fails on any `V2Bridge`, `ALEXIA_V2_ROOT`, `ALEXIA_V2_URL` or `/api/chat` in `v3/crates/*/src`. |
 | 12 | **crate edges** (§1.1; P5, P5-06) | `node v3/ci/invariants.mjs` (`ALLOWED`, normal and dev edges alike) fails on any internal edge not in §1.1's table. P5 adds `alexia-phone → {alexia-store, alexia-mesh}` and `alexia-hub → alexia-phone` (a dev-dependency only, P5-21). |
-| 13 | **the iOS job stays local** (P5, P5-10) | `.github/workflows/ios.yml` never signs, uploads or releases anything and never references Alexia Dev: `grep -nE "secrets\.\|upload\|release\|dev-app\|ALEXIA_DEV" .github/workflows/ios.yml` prints nothing (P5-10's done-when; not in `invariants.mjs`). |
+| 13 | **the iOS job stays local** (P5, P5-10) | `.github/workflows/ios.yml` never signs, uploads or releases anything and never references Alexia Dev: a grep of it for `secrets.`, `upload`, `release`, `dev-app` and `ALEXIA_DEV` finds nothing (P5-10's done-when; not in `invariants.mjs`). |
 | V2 | **v2 plugins conformance** (separate job, not part of 2) | `pnpm install && pnpm build`, then `alexia-hub tools` with `ALEXIA_PLUGINS_DIR=<repo>\plugins` lists `hello`'s tools; a `hello` → `capability/call` round trip; `crasher` and `vanisher` behave as 3 and 4. |
 
 **The fixture.** `alexia-mcp` has `src/bin/mcp-fixture.rs`, a ~150-line MCP server in Rust,
