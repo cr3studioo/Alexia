@@ -1036,3 +1036,7 @@
 - 2026-11-29 CEO #32: P6-12 dispatched opus c1 ctx_b7cbf054a564.
 - 2026-11-29 CEO #32: P6-12 review changes (barge re-says reply; say_whole hijacks draft); fixed test seed myself; opus fix round.
 - 2026-11-29 CEO #32: P6-12 re-review changes (hush mutes steered answer, leaks on CH-09; notice/reply speaking overlap). Fixer (opus) hired.
+- 2026-11-29 CEO #32: P6-12 re-review 2 changes (ask follow lost while reply unfinished; Restart stops all). Converging, so one more fixer round instead of blocked-owner.
+- 2026-11-29 CEO #32: P6-12 merged 1b1ad197 (102 hub tests).
+- LATER: P6-12 speaking flag can blink off between sentences of a reply still drafting; steered answer said whole at send.
+- 2026-11-29 CEO #32: P6-14 dispatched sonnet c1 ctx_b662d4d6c075.
