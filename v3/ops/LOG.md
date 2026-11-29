@@ -985,3 +985,4 @@
 - 2026-11-29 08:28 CEO #30 started on c2 (real clock). G-01, G-02 live on c1.
 - 2026-11-29 09:10 G-02 asked (hub kill tests killed by low memory): CEO said rerun with CARGO_BUILD_JOBS=1, else report unverified.
 - 2026-11-29 09:25 G-02 merged (scheduler pause/resume, holds by reason, fail-closed is_owner; hub --test kill 7/7, full hub suite not run). Its concern (core commands.rs plain hold/release) added to G-03 spec. G-04 dispatched (opus, c2) ctx_fda664ecf650.
+- 2026-11-29 09:45 G-01 merged (Mac fallback barred by killed/local-only; hub-up = presence answered). Its SECURITY concern (killed push loses the race to the closing link; PC off while killed -> Mac fallback may start) added to G-03 spec, inside G-03's paths (push before hold).
