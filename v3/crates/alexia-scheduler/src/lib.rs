@@ -6,6 +6,7 @@
 //! the modules below, one task each.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 use std::time::Duration;
 
@@ -248,6 +249,8 @@ pub struct Scheduler {
     zone: RwLock<Option<FixedOffset>>,
     /// (P3-08) Asks the notice loop for a dispatch now (a job reply was held).
     nudge: Notify,
+    /// (D-P4-10) Set by [`Scheduler::pause`]; the kill switch's flag pauses too.
+    paused: AtomicBool,
 }
 
 /// Wall clock in epoch ms. Production uses `now_ms` (so it follows system sleep and clock
@@ -300,7 +303,26 @@ impl Scheduler {
             sources,
             zone: RwLock::new(None),
             nudge: Notify::new(),
+            paused: AtomicBool::new(false),
         })
+    }
+
+    /// (D-P4-10) Nothing fires until [`Scheduler::resume`]. Due times are kept: on resume a
+    /// one-shot that came due meanwhile fires once, a recurring job once (not per missed slot).
+    pub fn pause(&self) {
+        self.paused.store(true, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    pub fn resume(&self) {
+        self.paused.store(false, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    /// Paused by [`Scheduler::pause`], or killed (`_core`/`killed`, read each pass, so the
+    /// switch pauses the scheduler without being wired to it).
+    pub fn paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst) || alexia_core::commands::is_killed(&self.store)
     }
 
     /// Reads quiet hours in `zone` instead of the machine's own (tests).
@@ -397,6 +419,8 @@ impl Scheduler {
         let mut firing = JoinSet::new();
         // Which job each in-flight turn belongs to, so a job never has two turns at once.
         let mut busy: HashMap<tokio::task::Id, JobId> = HashMap::new();
+        // A resume (core's `/resume`, the hub's switch) is heard at once, not at the next look.
+        let mut events = self.bus.subscribe();
         let result = loop {
             // `select!` may reap a turn that shutdown just stopped before it sees `cancel`; a
             // stopped one-shot is due again then, and must wait for the next start.
@@ -404,7 +428,9 @@ impl Scheduler {
                 break Ok(());
             }
             let now = self.now();
+            // Paused: nothing is started and no due time moves, so what came due fires after.
             let jobs = match self.jobs() {
+                Ok(_) if self.paused() => Vec::new(),
                 Ok(j) => j,
                 Err(e) => {
                     // One failed read must not stop scheduling: look again next time.
@@ -431,6 +457,9 @@ impl Scheduler {
                 () = cancel.cancelled() => break Ok(()),
                 () = self.wake.notified() => {}
                 () = tokio::time::sleep(wait) => {}
+                // Any event (a `Resumed` above all) is a cue to look again; `self.bus` keeps the
+                // sender alive, so this never ends.
+                _ = events.recv() => {}
                 // Reap finished turns as they go so the set stays small.
                 Some(done) = firing.join_next_with_id(), if !firing.is_empty() => {
                     busy.remove(&done.map_or_else(|e| e.id(), |(id, ())| id));
@@ -538,9 +567,11 @@ impl Scheduler {
             }
             Err(e) => Err(BrainError::Other(e)),
         };
-        // Kept only when shutdown (this token) cut the turn short; a run stopped by itself also
-        // ends `Cancelled` while the token is live, and that one-shot is finished.
-        let stopped = matches!(outcome, Err(BrainError::Cancelled)) && cancel.is_cancelled();
+        // Kept only when shutdown (this token) or a pause (the kill switch refuses the turn)
+        // cut it short; a run stopped by itself also ends `Cancelled` while the token is live
+        // and nothing is paused, and that one-shot is finished.
+        let stopped = matches!(outcome, Err(BrainError::Cancelled))
+            && (cancel.is_cancelled() || self.paused());
         let (text, note) = match outcome {
             Ok(reply) => (reply.text, "ok".to_string()),
             Err(BrainError::Cancelled) => (String::new(), "stopped".to_string()),

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use alexia_mcp::{
-    CallCtx, CallError, EventSink, HostConfig, HostedTool, McpHost, NoUpcalls, PluginEvent,
+    CallCtx, CallError, EventSink, Hold, HostConfig, HostedTool, McpHost, NoUpcalls, PluginEvent,
     PluginId, Timings,
 };
 use alexia_store::{Layout, Store};
@@ -306,5 +306,29 @@ async fn call_racing_hold_does_not_spawn() {
         paused(fx.greet("a").await, "Plugin a");
         assert!(fx.host.pid(&id("a")).is_none(), "round {round}");
     }
+    fx.host.shutdown().await;
+}
+
+/// (G-02) Each reason is released on its own: a game's GPU hold outlasts a resume, a kill's
+/// outlasts the game, and the plugin runs again only once nothing holds it.
+#[tokio::test]
+async fn holds_release_by_reason() {
+    let r = root("reasons");
+    plugin(&r, "a");
+    let fx = Fx::start(&r, &store(), &["a"]).await;
+    fx.host.hold_for(Hold::Game, &[id("a")]).await;
+    fx.host.hold_for(Hold::Kill, &[id("a")]).await;
+    fx.host.hold_for(Hold::LocalOnly, &[id("a")]).await;
+    fx.host.release_for(Hold::Kill);
+    paused(fx.greet("a").await, "Plugin a");
+    fx.host.release_for(Hold::LocalOnly);
+    paused(fx.greet("a").await, "Plugin a");
+    // Plain `hold`/`release` are the game's.
+    fx.host.hold_for(Hold::Kill, &[id("a")]).await;
+    fx.host.release();
+    paused(fx.greet("a").await, "Plugin a");
+    fx.host.release_for(Hold::Kill);
+    fx.greet("a").await.unwrap();
+    assert!(fx.host.pid(&id("a")).is_some());
     fx.host.shutdown().await;
 }

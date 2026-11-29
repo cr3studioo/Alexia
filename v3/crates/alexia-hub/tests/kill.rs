@@ -379,7 +379,8 @@ async fn kill_holds_plugins_and_pauses_scheduler() {
     held(greet(&host, "b").await, "b");
     assert!(host.pid(&id("a")).is_none() && host.pid(&id("b")).is_none());
 
-    // A scheduled job comes due while stopped: it fires, and no brain hears it.
+    // A scheduled job comes due while stopped: the scheduler is paused, so it neither fires
+    // nor is lost, and no brain hears it.
     let slow = Arc::new(Slow::default());
     let scheduler = Scheduler::new(
         store.clone(),
@@ -402,18 +403,33 @@ async fn kill_holds_plugins_and_pauses_scheduler() {
             let _ = scheduler.run(c).await;
         });
     }
-    event(&mut events, |e| matches!(e, Event::Fired { .. })).await;
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
     assert_eq!(
         slow.started.load(Ordering::SeqCst),
         0,
         "a turn ran while stopped"
     );
+    assert_eq!(scheduler.jobs().unwrap().len(), 1, "the one-shot was lost");
 
     // A game ending releases its holds; the kill's stay.
     host.release();
     parts.rehold().await;
     held(greet(&host, "a").await, "a after a game");
+
+    // (G-02) A game's GPU hold outlasts a resume; the kill's holds go.
+    host.hold(&[id("a")]).await;
+    assert_eq!(kill::resume(&parts, &Origin::Desktop).await, Ok(true));
+    held(greet(&host, "a").await, "a while the game runs");
+    greet(&host, "b").await.unwrap();
+    host.release();
+    greet(&host, "a").await.unwrap();
+
+    // And the one-shot that came due while stopped fires now, once.
+    let s = &slow;
+    eventually("the kept one-shot to fire", || async move {
+        s.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
 
     cancel.cancel();
     tracker.close();
@@ -489,6 +505,8 @@ async fn resume_only_from_owner() {
     let bus = Bus::new(64);
     let mut events = bus.subscribe();
     let parts = kill::Parts::new(store.clone(), bus, host.clone(), &CancellationToken::new());
+    // Chat "1" is Telegram's primary: the owner's.
+    store.channel_session("telegram", "1").unwrap();
     kill::kill(&parts, "telegram").await;
 
     // A guest's chat on Telegram.
@@ -510,7 +528,8 @@ async fn resume_only_from_owner() {
     let job = Origin::Scheduler {
         job: alexia_core::JobId(1),
     };
-    for who in [telegram("99"), job] {
+    // (G-02) Fail closed: a chat the store does not know as the owner's is not the owner.
+    for who in [telegram("99"), telegram("77"), job] {
         let refused = kill::resume(&parts, &who).await;
         assert_eq!(refused, Err(kill::NOT_OWNER.to_string()), "{who:?}");
         assert!(commands::is_killed(&store), "{who:?} resumed");
@@ -519,15 +538,22 @@ async fn resume_only_from_owner() {
     let slow = Arc::new(Slow::default());
     let brain = kill::Killable::new(&parts, slow.clone());
     let session = store.create_session(None).unwrap();
-    let said = brain
-        .reply(
-            turn(session, telegram("99"), "/resume"),
-            sink(),
-            CancellationToken::new(),
-        )
-        .await;
-    assert!(matches!(said, Err(BrainError::Unavailable(_))), "{said:?}");
+    for chat in ["99", "77"] {
+        let said = brain
+            .reply(
+                turn(session, telegram(chat), "/resume"),
+                sink(),
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(
+            matches!(said, Err(BrainError::Unavailable(_))),
+            "{chat}: {said:?}"
+        );
+    }
     assert_eq!(slow.started.load(Ordering::SeqCst), 0);
+    assert!(kill::is_owner(&store, &telegram("1")));
+    assert!(!kill::is_owner(&store, &telegram("77")));
     assert!(commands::is_killed(&store));
 
     assert_eq!(kill::resume(&parts, &telegram("1")).await, Ok(true));
@@ -701,10 +727,14 @@ async fn localonly_holds_net_plugins_and_pauses_telegram() {
     assert!(tg.send(&chat, &say(commands::LOCAL_ONLY_ON)).await.is_err());
     assert_eq!(fake.sent().len(), 1, "{:?}", fake.sent());
 
-    // Off: released, and Telegram is back.
+    // (G-02) Off releases local-only's holds only: a game's hold on "calm" stays.
+    host.hold(&[id("calm")]).await;
     commands::set_local_only(&store, false).unwrap();
     parts.sync(true).await;
     greet(&host, "net").await.unwrap();
+    held(greet(&host, "calm").await, "calm while the game runs");
+    host.release();
+    greet(&host, "calm").await.unwrap();
     tg.send(&chat, &say("hello")).await.unwrap();
     assert_eq!(fake.sent().last().unwrap().1, "hello");
 

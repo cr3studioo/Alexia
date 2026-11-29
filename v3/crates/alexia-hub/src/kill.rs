@@ -16,7 +16,7 @@ use alexia_core::lane::lane;
 use alexia_core::{commands, permissions};
 use alexia_core::{Brain, BrainError, Budget, Bus, DraftSink, Event, Lane, Origin, Reply, Turn};
 use alexia_gateway::{Channel, ChatRef, Error as GwError, Inbound, MsgRef, Outbound};
-use alexia_mcp::McpHost;
+use alexia_mcp::{Hold, McpHost, PluginId};
 use alexia_store::{now_ms, Ms, Store};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -116,10 +116,15 @@ impl Parts {
                 }
             }
         }
-        if (was.0 && !want.0) || (was.1 && !want.1) {
-            self.host.release();
+        // Each switch releases its own holds only: a game's GPU hold, or the other switch's,
+        // stays.
+        if was.0 && !want.0 {
+            self.host.release_for(Hold::Kill);
         }
-        commands::hold_capped(&self.host, commands::held(&self.store, &self.host)).await;
+        if was.1 && !want.1 {
+            self.host.release_for(Hold::LocalOnly);
+        }
+        self.rehold().await;
         *applied = want;
         drop(applied);
         if announce && want.0 != was.0 {
@@ -132,9 +137,15 @@ impl Parts {
         }
     }
 
-    /// After someone else's `host.release()` (a game ended): hold again what must stay held.
+    /// Holds what kv says must be held, each for its own reason. After a game ends this is a
+    /// no-op in effect (the game releases only its own holds), and cheap.
     pub async fn rehold(&self) {
-        commands::hold_capped(&self.host, commands::held(&self.store, &self.host)).await;
+        if commands::is_killed(&self.store) {
+            hold_capped(&self.host, Hold::Kill, commands::all_plugins(&self.host)).await;
+        }
+        if permissions::is_local_only(&self.store) {
+            hold_capped(&self.host, Hold::LocalOnly, net_plugins(&self.host)).await;
+        }
     }
 
     /// `sync` on every kill, resume and settings change, and every [`LOOK`], until `cancel`.
@@ -194,19 +205,79 @@ pub async fn kill(parts: &Parts, from: &str) {
         tracing::error!("{why}");
     }
     parts.bus.publish(Event::Killed { at });
-    commands::hold_capped(&parts.host, commands::all_plugins(&parts.host)).await;
+    hold_capped(&parts.host, Hold::Kill, commands::all_plugins(&parts.host)).await;
 }
 
-/// Starts again: the flag cleared, the holds released (local-only's stay), runs allowed,
-/// `Resumed`. Only from an owner face: never a guest's chat, never the scheduler. Ok(false)
-/// when nothing was stopped.
-pub async fn resume(parts: &Parts, origin: &Origin) -> Result<bool, String> {
-    let owner = match origin {
-        Origin::Scheduler { .. } => false,
-        Origin::Channel { .. } => permissions::guest_of(&parts.store, origin).is_none(),
-        Origin::Window | Origin::Desktop => true,
+/// Local-only's plugins: each whose manifest requires one of `commands::NET_CAPS`.
+fn net_plugins(host: &McpHost) -> Vec<PluginId> {
+    host.manifests()
+        .into_iter()
+        .filter(|d| {
+            d.manifest
+                .requires
+                .iter()
+                .any(|r| commands::NET_CAPS.contains(&r.cap.as_str()))
+        })
+        .map(|d| PluginId(d.manifest.id))
+        .collect()
+}
+
+/// `commands::hold_capped` for `why`: each of `ids` held at once, waiting at most
+/// `commands::HOLD_CAP`; a stop still under way goes on in the background.
+async fn hold_capped(host: &McpHost, why: Hold, ids: Vec<PluginId>) {
+    let stops: Vec<_> = ids
+        .into_iter()
+        .map(|id| {
+            let host = host.clone();
+            tokio::spawn(async move { host.hold_for(why, &[id]).await })
+        })
+        .collect();
+    let all = async {
+        for s in stops {
+            let _ = s.await;
+        }
     };
-    if !owner {
+    if tokio::time::timeout(commands::HOLD_CAP, all).await.is_err() {
+        tracing::warn!("some plugins were still stopping after 2 s; they stop in the background");
+    }
+}
+
+/// Positively the owner's chat, failing closed (as `agent::guest_turn` decides): the channel's
+/// primary chat, or, when no guest has it, a live paired device on a device face or a chat in
+/// `_core/<channel>_owners`. A store error, a guest's chat or an unknown chat is not the owner.
+/// The window and this PC are the owner; the scheduler never is.
+pub fn is_owner(store: &Store, origin: &Origin) -> bool {
+    let Origin::Channel { channel, chat } = origin else {
+        return matches!(origin, Origin::Window | Origin::Desktop);
+    };
+    match store.primary_chat(channel) {
+        Ok(Some(p)) if p == *chat => return true,
+        Ok(_) => {}
+        Err(_) => return false,
+    }
+    if !matches!(store.guest_of(channel, chat), Ok(None)) {
+        return false;
+    }
+    if ["device", "phone"].contains(&channel.as_str())
+        && matches!(store.device(chat), Ok(Some(d)) if d.revoked_at.is_none())
+    {
+        return true;
+    }
+    matches!(
+        store.kv_get("_core", &format!("{channel}_owners")),
+        Ok(Some(serde_json::Value::Array(ids))) if ids.iter().any(|id| match id {
+            serde_json::Value::String(s) => s == chat,
+            serde_json::Value::Number(n) => n.to_string() == *chat,
+            _ => false,
+        })
+    )
+}
+
+/// Starts again: the flag cleared, the kill's holds released (local-only's and a game's stay),
+/// runs allowed, `Resumed`. Only from an owner face ([`is_owner`]): never a guest's or an
+/// unknown chat, never the scheduler. Ok(false) when nothing was stopped.
+pub async fn resume(parts: &Parts, origin: &Origin) -> Result<bool, String> {
+    if !is_owner(&parts.store, origin) {
         return Err(NOT_OWNER.into());
     }
     *lock(&parts.resumed_at) = now_ms();
@@ -217,7 +288,7 @@ pub async fn resume(parts: &Parts, origin: &Origin) -> Result<bool, String> {
             *runs = parts.root.child_token();
         }
     }
-    parts.host.release();
+    parts.host.release_for(Hold::Kill);
     parts.sync(false).await;
     parts.rehold().await;
     if was {
@@ -252,9 +323,7 @@ impl Brain for Killable {
         cancel: CancellationToken,
     ) -> Result<Reply, BrainError> {
         let store = &self.parts.store;
-        let owner_command = lane(&turn.content) == Lane::Command
-            && !matches!(turn.origin, Origin::Scheduler { .. })
-            && permissions::guest_of(store, &turn.origin).is_none();
+        let owner_command = lane(&turn.content) == Lane::Command && is_owner(store, &turn.origin);
         if owner_command {
             return self.inner.reply(turn, draft, cancel).await;
         }
