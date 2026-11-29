@@ -946,3 +946,4 @@
 - 2026-11-29 01:55 P5-07 dispatched (opus, c1 82%, ctx_0bbf18d119f0). P5-10 dispatched (sonnet, c2, ctx_9cd721f6e981) with the ios.yml approval line. P5-11 ready.
 - 2026-11-29 02:05 P4-40 merged untested (A-30). LATER: Store::append restamps 'at' on synced turns; P3-16 memory capture not wired for fallback turns.
 - 2026-11-29 02:06 P5-11 dispatched (sonnet under A-31: app shell, the pairing logic is in the Rust core; c1 89%, ctx_dd3cdee7b092).
+- 2026-11-29 02:30 P4-38 merged untested (A-30), main.rs auto-merged. LATER: hub does not hash sent files itself (receiver checks sha256).
