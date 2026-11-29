@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! One `Phone`: pair from the hub's QR text, dial the phone link, `PhoneUp` out, `PhoneDown` in.
+//! (P6) For a call, the voice link too (D-P6-15): the microphone up, her speech down as events.
+//! The two links are independent: either may be open alone.
 //!
-//! Line contents are conversations and a pairing URI carries its code: neither is ever logged.
+//! Line contents are conversations, audio lines are speech and a pairing URI carries its code:
+//! none of them is ever logged.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,6 +14,7 @@ use std::time::Duration;
 use alexia_mesh::link::Link;
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::phone::{encode, parse_down, PhoneDown, PhoneUp};
+use alexia_mesh::voice::{self, VoiceDown, VoiceUp};
 use alexia_mesh::{DeviceId, Hello, Role, KEYCHAIN_PHONE, PLATFORM_IOS};
 use alexia_store::{DeviceRow, Ms, Store};
 use tokio::sync::mpsc;
@@ -18,6 +22,10 @@ use tokio_util::sync::CancellationToken;
 
 /// Events held for the app before the link's reader waits for it to call `next`.
 const EVENTS_HELD: usize = 256;
+/// How long `voice_close` lets the `call {on: false}` line leave before it closes the link.
+// ponytail: a fixed grace, not a flush acknowledgement; the link has no flush to wait on.
+const VOICE_CLOSE_GRACE: Duration = Duration::from_secs(1);
+const NO_CALL: &str = "No call is open with your PC.";
 
 pub struct PhoneConfig {
     /// The app's Application Support folder; `phone.db` lives here. Ignored when `ephemeral`.
@@ -34,6 +42,10 @@ pub enum PhoneEvent {
     Down(PhoneDown),
     /// The link ended (either side).
     Closed,
+    /// (P6) A line from the hub on the voice link.
+    Voice(VoiceDown),
+    /// (P6) The voice link ended (either side).
+    VoiceClosed,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -68,6 +80,11 @@ pub struct Phone {
     generation: Arc<AtomicU64>,
     events: tokio::sync::Mutex<mpsc::Receiver<PhoneEvent>>,
     events_tx: mpsc::Sender<PhoneEvent>,
+    /// (P6) The open voice link, if any; `voice_generation` names the `voice_open` that made it.
+    voice: Arc<Mutex<Option<Held>>>,
+    voice_generation: AtomicU64,
+    /// Held through each `voice_open` and `voice_close`, so they never interleave.
+    voice_gate: tokio::sync::Mutex<()>,
 }
 
 impl Phone {
@@ -98,6 +115,9 @@ impl Phone {
             generation: Arc::new(AtomicU64::new(0)),
             events: tokio::sync::Mutex::new(events),
             events_tx,
+            voice: Arc::new(Mutex::new(None)),
+            voice_generation: AtomicU64::new(0),
+            voice_gate: tokio::sync::Mutex::new(()),
         }))
     }
 
@@ -245,6 +265,126 @@ impl Phone {
     pub async fn stop(self: Arc<Self>) {
         self.disconnect().await;
         self.node.clone().close().await;
+    }
+
+    /// `dial_voice(hub)`, then `hello {mic: true, speaker: true, appVersion}` and `call {on: true}`.
+    /// Err(NotPaired/Unreachable) as `connect`. A second open while one is open is Ok and does
+    /// nothing. Lines that parse as VoiceDown become `Voice` events; the link's end, `VoiceClosed`.
+    pub async fn voice_open(&self) -> Result<()> {
+        let _gate = self.voice_gate.lock().await;
+        if self.voice_tx().is_some() {
+            return Ok(());
+        }
+        let hub = self.hub()?.ok_or(Error::NotPaired)?;
+        let Link { mut rx, tx, closed } = self.node.dial_voice(&DeviceId(hub.id)).await?;
+        let first = [
+            VoiceUp::Hello {
+                mic: true,
+                speaker: true,
+                app_version: self.app_version.clone(),
+            },
+            VoiceUp::Call { on: true },
+        ];
+        for line in &first {
+            if tx.send(voice::encode(line)).await.is_err() {
+                closed.cancel();
+                return Err(Error::NotConnected);
+            }
+        }
+        let generation = self.voice_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        *self.voice_slot() = Some(Held {
+            tx,
+            closed: closed.clone(),
+            generation,
+        });
+
+        let events = self.events_tx.clone();
+        let slot = self.voice.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    line = rx.recv() => match line {
+                        Some(line) => match voice::parse_down(&line) {
+                            Some(down) => {
+                                if events.send(PhoneEvent::Voice(down)).await.is_err() {
+                                    break;
+                                }
+                            }
+                            None => tracing::debug!("a voice line from the hub that is not a VoiceDown was dropped"),
+                        },
+                        None => break,
+                    },
+                    () = closed.cancelled() => break,
+                }
+            }
+            closed.cancel();
+            {
+                let mut held = slot.lock().unwrap_or_else(PoisonError::into_inner);
+                if held.as_ref().is_some_and(|h| h.generation == generation) {
+                    *held = None;
+                }
+            }
+            // Every voice link's end is the app's news: `voice_open` never replaces an open one.
+            let _ = events.send(PhoneEvent::VoiceClosed).await;
+        });
+        Ok(())
+    }
+
+    /// One `audio` line (16 kHz mono i16 LE base64, ~100 ms). Err(Bad) if no voice link is open
+    /// or the line is over the wire's limit.
+    pub async fn voice_audio(&self, pcm_b64: &str) -> Result<()> {
+        self.voice_send(
+            VoiceUp::Audio {
+                pcm: pcm_b64.to_string(),
+            },
+            "That sound can't be sent to your PC.",
+        )
+        .await
+    }
+
+    /// `played {id}` once Swift finished playing it. Err(Bad) as `voice_audio`.
+    pub async fn voice_played(&self, id: &str) -> Result<()> {
+        self.voice_send(
+            VoiceUp::Played { id: id.to_string() },
+            "That speech id can't be sent to your PC.",
+        )
+        .await
+    }
+
+    /// `call {on: false}`, then close. Ok when nothing is open.
+    pub async fn voice_close(&self) {
+        let _gate = self.voice_gate.lock().await;
+        let Some(held) = self.voice_slot().take() else {
+            return;
+        };
+        let off = voice::encode(&VoiceUp::Call { on: false });
+        if held.tx.send(off).await.is_ok() {
+            // Let the line leave (or the hub close first) before the connection is dropped.
+            let _ = tokio::time::timeout(VOICE_CLOSE_GRACE, held.closed.cancelled()).await;
+        }
+        held.closed.cancel();
+    }
+
+    /// One voice line, held to the wire's limits; Err(Bad(`refused`)) if it breaks them.
+    async fn voice_send(&self, up: VoiceUp, refused: &str) -> Result<()> {
+        let line = voice::encode(&up);
+        if voice::parse_up(&line).is_none() {
+            return Err(Error::Bad(refused.into()));
+        }
+        let tx = self.voice_tx().ok_or_else(|| Error::Bad(NO_CALL.into()))?;
+        tx.send(line).await.map_err(|_| Error::Bad(NO_CALL.into()))
+    }
+
+    /// The open voice link's sender, if one is open.
+    fn voice_tx(&self) -> Option<mpsc::Sender<String>> {
+        self.voice_slot()
+            .as_ref()
+            .filter(|h| !h.closed.is_cancelled())
+            .map(|h| h.tx.clone())
+    }
+
+    fn voice_slot(&self) -> std::sync::MutexGuard<'_, Option<Held>> {
+        self.voice.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn slot(&self) -> std::sync::MutexGuard<'_, Option<Held>> {
