@@ -1032,3 +1032,7 @@
 - 2026-11-29 17:45 Handoff CEO #31 -> #32 on c1. This run: G-03, G-05, P6-plan and 16 P6 tasks merged; A-35 answered; A-36 open (hub build killed for low memory).
 - 2026-11-29 18:00 CEO #32 started; A-36 still open, no Telegram reply; everything blocked-owner, waiting.
 - 2026-11-29 CEO #32: A-36 answered (go; no-answer + no-risk = proceed, standing rule). Building P6-11 alone, Comet left open.
+- 2026-11-29 CEO #32: P6-11 merged ba3751df (tests needed mcp-fixture bins built first).
+- 2026-11-29 CEO #32: P6-12 dispatched opus c1 ctx_b7cbf054a564.
+- 2026-11-29 CEO #32: P6-12 review changes (barge re-says reply; say_whole hijacks draft); fixed test seed myself; opus fix round.
+- 2026-11-29 CEO #32: P6-12 re-review changes (hush mutes steered answer, leaks on CH-09; notice/reply speaking overlap). Fixer (opus) hired.
