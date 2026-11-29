@@ -2152,6 +2152,82 @@ reach, last seen, plugins on it), `devices pair` (the QR in the terminal, the pa
 `gateway.set_follow` (D-P4-8). The hub's Hello is `{role: hub, platform, appVersion, wake: own_macs()}`.
 Kill (P4-39) sets kv `_core`/`killed` = `{"at", "from"}`; `/resume` from an owner face clears it.
 
+(P5, P5-07, D-P5-1, CH-17, PH-04) **The phone channel.** The iPhone is a channel of the gateway,
+never an MCP server: it dials the hub. `devices.rs` and `phone.rs` (private modules of the binary):
+
+```rust
+// ---- devices.rs ----
+/// The phone's gateway channel; its chat is the device id.
+pub const PHONE: &str = "phone";
+/// The phone channel as the mesh sees it. A trait so this file builds without `phone.rs`
+/// (tests/devices.rs compiles it alone).
+pub trait Phones: Send + Sync {
+    /// The phones with a live link now.
+    fn connected(&self) -> Vec<String>;
+    /// Close `device`'s link, if it has one.
+    fn close(&self, device: &str);
+}
+/// A phone is a paired device but never a server: it dials the hub (D-P5-1).
+pub fn is_phone(row: &DeviceRow) -> bool;          // row.platform == PLATFORM_IOS
+/// What `alexia-hub devices` shows in the platform column ("phone" for a phone).
+pub fn platform(row: &DeviceRow) -> &str;
+impl Mesh {
+    /// The phone channel: `follow` asks it which phones are connected, a revoked phone's
+    /// link is closed. A second call does nothing.
+    pub fn set_phones(&self, phones: Arc<dyn Phones>);
+}
+
+// ---- phone.rs ----
+pub struct PhoneChannel { /* store, bus, cache, presence, links by device, inbox, asks, took ids */ }
+impl PhoneChannel {
+    /// `presence` is P4-37's (`Mesh::presence`): a phone's Presence line lands there.
+    pub fn new(store: Arc<Store>, bus: Bus, cache: PathBuf, presence: Arc<Presence>) -> Arc<PhoneChannel>;
+    /// From `accept_phones`: reads lines until the link closes. A first line that is not Hello
+    /// within 10 s closes it. A second link from the same device replaces the first.
+    pub fn attach(self: &Arc<Self>, device: DeviceId, link: Link);
+    /// For P5-08: send one line to a connected phone (false if none).
+    pub fn push(&self, device: &str, down: &PhoneDown) -> bool;
+    /// For P5-08: the devices connected now, sorted.
+    pub fn connected(&self) -> Vec<String>;
+}
+impl Phones for PhoneChannel { /* connected; close cancels the link */ }
+impl Channel for PhoneChannel { /* name "phone", Budget::CHAT; below */ }
+```
+
+Wiring in `run`, after `host.start` and only with a mesh: `PhoneChannel::new(store, bus,
+layout.cache(), mesh.presence)` → `channels.add(phone)` → `mesh.set_phones(phone)` →
+`mesh.node.accept_phones(move |d, l| phone.attach(d, l))` (a failure is one warning; the hub runs
+on). Phones are skipped as MCP servers everywhere a device row becomes one (start, `Paired`, the
+periodic sync); `Revoked` closes a phone's link. **Notices follow to a connected phone:** `follow`
+(the gateway's `set_follow`, D-P4-8) answers `Origin::Channel { channel: "phone", chat: <device
+id> }` when the device where the owner is (`presence::here`) is a phone whose link is up;
+otherwise it asks again without that phone (HB-06).
+
+Every field from the phone is untrusted; message text, notice text and file names are never
+logged. The device row is checked (paired, not revoked) after Hello and before every line.
+
+| Line from the phone | What the hub does |
+|---|---|
+| `hello` (first line only, within 10 s) | the link is kept; `History` (the `owner_session`'s user and assistant messages with id > `after`, of its newest 100, non-empty text) then `Notices` (`notices_since(noticesSince, 50)` that were said, each with `notice_buttons`, `seen`). A second `hello` is ignored |
+| `say` | first time this `id` is seen in 24 h (at most 2000 ids kept): files written to `<cache>/phone/<id>-<n>-<name>` (id and name reduced to `[A-Za-z0-9._-]`, ≤ 100 chars; a file that is not base64 or can't be written is left out), then an owner `Inbound` (chat = device id, msg = `id`, `reply_to`). Always answered `Took { id }` |
+| `button` | same once-per-id rule: an owner `Inbound` with no text and `button: Some(data)`. Always `Took { id }` |
+| `answer` | settles the open `Ask` with that `ask` id; unknown ids are ignored |
+| `stop` | an `Inbound` of kind `Stop` |
+| `presence` | `Presence::report(device, idleMs, locked, now)`; `idleMs < 60 000` also publishes `Event::Active { via: "phone" }` |
+| `sense` | (P5-07) logged and dropped with **no** `Took`, so the phone keeps the batch; P5-08 takes it |
+| anything that does not `parse_up` | dropped with a debug log |
+
+As a `Channel`: `react` and `typing` do nothing; `send` writes `Reply { id: "r<ms>-<n>" }` with
+the files that fit `SAY_BYTES_MAX` (the rest named as `(file: <name>)` lines) and is Ok even with
+no link (the reply is in the session and comes with the next `History`); `notify` writes `Notice`
+(urgency `normal`) or is `Err(Unreachable)` with no link, so the gateway delivers it the old way;
+`draft` writes `Draft`; `edit` writes `Reply` with the same id; `ask` writes `Ask { ask: "a<n>" }`
+and waits for the `answer`, `None` on cancel, link close or no link.
+
+(P5-08, not merged when P5-20 was written) **The feed** (`phone_feed.rs`: `PhoneFeed`,
+`SENSE_CAPS`, the Run/Status/Took rules) is recorded by a later INTERFACES pass; until then
+P5-08's *Interfaces* section is the contract.
+
 ### 2.7 `alexia-limb` (binary, V3-4)
 
 (P4, D-P4-4, D-P4-5) A limb is **an MCP server** (revision `2025-11-25`) for its device's
