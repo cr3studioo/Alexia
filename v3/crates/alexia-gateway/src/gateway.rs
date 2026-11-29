@@ -58,6 +58,40 @@ const DEVICE: &str = "device";
 const WINDOW: &str = "window";
 const WINDOW_CHAT: &str = "main";
 
+/// kv `_core`/`one_conversation`: absent or anything but `false` = on (D-P5-10). A read error is on.
+pub fn one_conversation(store: &Store) -> bool {
+    !matches!(
+        store.kv_get(CORE, ONE_CONVERSATION),
+        Ok(Some(serde_json::Value::Bool(false)))
+    )
+}
+
+/// The owner's one conversation: kv `_core`/`conversation` (a session id) when that session still
+/// exists; else the newest session that is not a guest's chat session, written back to the kv;
+/// else a new session.
+pub fn owner_session(store: &Store) -> alexia_store::Result<SessionId> {
+    let kept = store
+        .kv_get(CORE, CONVERSATION)?
+        .and_then(|v| v.as_i64())
+        .map(SessionId);
+    let all = store.sessions()?;
+    if let Some(s) = kept.filter(|k| all.iter().any(|x| x.id == *k)) {
+        return Ok(s);
+    }
+    let mut theirs = HashSet::new();
+    for guest in store.guests()? {
+        if let Some(chat) = guest.chat {
+            theirs.insert(store.channel_session(&guest.channel, &chat)?);
+        }
+    }
+    let id = match all.iter().find(|s| !theirs.contains(&s.id)) {
+        Some(s) => s.id,
+        None => store.create_session(None)?,
+    };
+    store.kv_set(CORE, CONVERSATION, &serde_json::json!(id.0))?;
+    Ok(id)
+}
+
 /// A chat on a channel: (channel name, chat).
 type Key = (&'static str, String);
 
@@ -327,6 +361,8 @@ struct Msg {
 
 enum ToActor {
     In(Msg),
+    /// `/new` on another face: forget the joined session, the next turn lands in the new one.
+    Rejoin,
     /// `moved_to`: the owner took this conversation to another face.
     Move {
         ch: Arc<dyn Channel>,
@@ -437,11 +473,12 @@ fn route(
         _ => msg.rec.ms,
     };
     let key: Key = (msg.ch.name(), msg.inbound.chat.chat.clone());
+    let one = one_conversation(&g.store);
     // Held until the message is sent, so an actor hears its messages in the order they moved it.
     let mut routes = g.routes.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((from, then)) = routes.last.replace((key.clone(), at)) {
         if face_name(from.0, &from.1) != face_name(key.0, &key.1) {
-            if at.saturating_sub(then) > HANDOFF_MS {
+            if !one && at.saturating_sub(then) > HANDOFF_MS {
                 msg.own_session = true;
             } else if let Some(actor) = routes.actors.remove(&from) {
                 // An actor this displaces finishes what it has and ends.
@@ -483,6 +520,7 @@ fn route_guest(
                 cancel.clone(),
             );
             actor.id = routes.started;
+            actor.guest = true;
             g.tracker.spawn(actor.run(rx));
             routes.guests.insert(key, tx.clone());
             tx
@@ -616,6 +654,8 @@ impl Channel for Unshown {
 
 /// The kv namespace and key prefix that map a notice's chat message back to the notice.
 const CORE: &str = "_core";
+const CONVERSATION: &str = "conversation";
+const ONE_CONVERSATION: &str = "one_conversation";
 const NOTICE_MSG: &str = "notice_msg";
 const NOTICE_MSG_INDEX: &str = "notice_msg_index";
 const NOTICE_MSG_KEEP: usize = 500;
@@ -765,7 +805,7 @@ fn say_targets(
 }
 
 /// Thanks / Not useful / Later / Why?, and Done when it is something to do (not a pattern).
-fn notice_buttons(store: &Store, id: i64) -> Vec<(String, String)> {
+pub fn notice_buttons(store: &Store, id: i64) -> Vec<(String, String)> {
     let button = |label: &str, verb: &str| (label.to_string(), format!("n:{id}:{verb}"));
     let mut row = vec![
         button("Thanks", "useful"),
@@ -1012,6 +1052,8 @@ struct Actor {
     gone: HashSet<String>,
     /// The session a handoff brought here; `None` = the chat's own.
     joined: Option<SessionId>,
+    /// A guest's chat: it never shares the owner's one conversation.
+    guest: bool,
 }
 
 impl Actor {
@@ -1035,13 +1077,20 @@ impl Actor {
             late: HashMap::new(),
             gone: HashSet::new(),
             joined: None,
+            guest: false,
         }
+    }
+
+    /// The owner's one conversation is on for this actor.
+    fn one(&self) -> bool {
+        !self.guest && one_conversation(&self.g.store)
     }
 
     /// The session the next turn belongs to.
     fn session(&self) -> alexia_store::Result<SessionId> {
         match self.joined {
             Some(s) => Ok(s),
+            None if self.one() => owner_session(&self.g.store),
             None => self
                 .g
                 .store
@@ -1058,6 +1107,18 @@ impl Actor {
                 return;
             }
         };
+        if self.one() {
+            let kept = self.g.store.kv_get(CORE, CONVERSATION);
+            if !matches!(&kept, Ok(Some(v)) if v.as_i64() == Some(session.0)) {
+                if let Err(e) = self
+                    .g
+                    .store
+                    .kv_set(CORE, CONVERSATION, &serde_json::json!(session.0))
+                {
+                    tracing::error!("gateway: keeping the conversation: {e}");
+                }
+            }
+        }
         let mut routes = self.g.routes.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(a) = routes.actors.values_mut().find(|a| a.id == self.id) {
             a.session = Some(session);
@@ -1104,6 +1165,7 @@ impl Actor {
                 }
                 m = rx.recv(), if open => match m {
                     Some(ToActor::In(msg)) => self.inbound(msg).await,
+                    Some(ToActor::Rejoin) => self.joined = None,
                     Some(ToActor::Move { ch, chat }) => {
                         self.move_to(ch, chat);
                         self.note_session();
@@ -1146,7 +1208,15 @@ impl Actor {
             return self.stop(msg).await;
         }
         if text == "/new" || text == "/help" {
-            let reply = if text == "/new" {
+            let reply = if text == "/new" && self.one() {
+                match self.new_conversation() {
+                    Ok(()) => "New conversation.",
+                    Err(e) => {
+                        tracing::error!("gateway: new session: {e}");
+                        SORRY
+                    }
+                }
+            } else if text == "/new" {
                 match self
                     .g
                     .store
@@ -1227,6 +1297,20 @@ impl Actor {
         } else {
             self.queued.push(msg);
         }
+    }
+
+    /// `/new` for the owner: one new session for every face.
+    fn new_conversation(&mut self) -> alexia_store::Result<()> {
+        let id = self.g.store.create_session(None)?;
+        self.g
+            .store
+            .kv_set(CORE, CONVERSATION, &serde_json::json!(id.0))?;
+        self.joined = None;
+        let routes = self.g.routes.lock().unwrap_or_else(|e| e.into_inner());
+        for a in routes.actors.values().filter(|a| a.id != self.id) {
+            let _ = a.tx.send(ToActor::Rejoin);
+        }
+        Ok(())
     }
 
     async fn stop(&mut self, msg: Msg) {

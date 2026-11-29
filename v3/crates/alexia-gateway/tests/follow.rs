@@ -207,6 +207,10 @@ fn start_with_window(permits: usize) -> (H, Arc<Fake>) {
 
 fn start_with(permits: usize, window: Option<Arc<Fake>>) -> H {
     let store = Arc::new(Store::open_in_memory().unwrap());
+    // These tests are about P4's 30-minute rule.
+    store
+        .kv_set("_core", "one_conversation", &serde_json::json!(false))
+        .unwrap();
     let (tg, tg_in) = fake("telegram");
     let (dev, dev_in) = fake("device");
     let brain = Arc::new(Brain1 {

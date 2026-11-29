@@ -960,6 +960,10 @@ async fn stop_cancels() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn slash_new_makes_a_new_session() {
     let h = start(cfg(20), vec![]);
+    // This test is about P4's per-chat session.
+    h.store
+        .kv_set("_core", "one_conversation", &serde_json::json!(false))
+        .unwrap();
     h.push(vec![msg("a", "1", "hi")]);
     until("the first reply", || h.ch.sent().len() == 1).await;
     h.push(vec![msg("a", "2", "/new")]);
