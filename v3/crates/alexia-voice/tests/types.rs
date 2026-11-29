@@ -496,7 +496,9 @@ fn settings_defaults_and_partial_json() {
         }
     );
 
-    store.kv_set("_core", "voice_settings", &json!("loud")).unwrap();
+    store
+        .kv_set("_core", "voice_settings", &json!("loud"))
+        .unwrap();
     assert_eq!(VoiceSettings::load(&store), VoiceSettings::default());
 
     let mine = VoiceSettings {
