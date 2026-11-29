@@ -101,8 +101,6 @@ struct Utterance {
     cut: Option<String>,
     /// Read once, when it starts.
     volume: f32,
-    /// A question: listen this long without the wake word once it has played.
-    then_follow: Option<u64>,
 }
 
 impl Utterance {
@@ -121,6 +119,9 @@ struct Inner {
     asking: HashMap<String, mpsc::UnboundedSender<String>>,
     /// Chats where she is speaking, whichever utterance it is: one state per chat for `Turns`.
     speaking: HashSet<String>,
+    /// A question was asked in this chat: listen this long without the wake word once nothing in
+    /// it is left to play.
+    follows: HashMap<String, u64>,
 }
 
 pub struct SpeechChannel {
@@ -162,6 +163,7 @@ impl SpeechChannel {
                 utterances: Vec::new(),
                 asking: HashMap::new(),
                 speaking: HashSet::new(),
+                follows: HashMap::new(),
             }),
             seq: AtomicU64::new(0),
             handled: AtomicU64::new(0),
@@ -281,9 +283,12 @@ impl SpeechChannel {
             ListenEvent::Opened => return,
             // Nothing in flight will be said or played now.
             ListenEvent::Closed => {
-                let ended = std::mem::take(&mut inner.utterances);
-                for u in ended {
-                    self.ended(&mut inner, u);
+                let chats: HashSet<String> = std::mem::take(&mut inner.utterances)
+                    .into_iter()
+                    .map(|u| u.chat)
+                    .collect();
+                for chat in chats {
+                    self.settle(&mut inner, &chat);
                 }
                 return;
             }
@@ -347,6 +352,7 @@ impl SpeechChannel {
                         }
                     }
                     inner.utterances = kept;
+                    self.settle(inner, &src);
                 }
                 // A question waiting on this chat keeps its follow-up open.
                 Out::Follow { src, ms: 0 } if inner.asking.contains_key(&src) => {}
@@ -393,7 +399,7 @@ impl SpeechChannel {
         }
     }
 
-    /// Changes sentence `id` and ends its utterance if that was the last of it.
+    /// Changes sentence `id`, ends its utterance if that was the last of it, and settles its chat.
     fn mark(&self, inner: &mut Inner, id: &str, f: impl Fn(&mut Line)) {
         let Some(at) = inner
             .utterances
@@ -408,39 +414,43 @@ impl SpeechChannel {
         self.end_if_done(inner, at);
     }
 
+    /// Drops utterance `at` if it is done, then settles its chat.
     fn end_if_done(&self, inner: &mut Inner, at: usize) {
+        let chat = inner.utterances[at].chat.clone();
         if inner.utterances[at].done() {
-            let u = inner.utterances.remove(at);
-            self.ended(inner, u);
+            inner.utterances.remove(at);
         }
+        self.settle(inner, &chat);
     }
 
-    /// An utterance is over: `Turns` hears she stopped, and a question listens for its answer,
-    /// once nothing else in the chat is still to be played.
-    fn ended(&self, inner: &mut Inner, u: Utterance) {
-        if let Some(o) = inner
+    /// Once no line in `chat` is left to play: `Turns` hears she stopped, and a question asked
+    /// there listens for its answer.
+    fn settle(&self, inner: &mut Inner, chat: &str) {
+        if inner
             .utterances
-            .iter_mut()
-            .find(|o| o.chat == u.chat && o.lines.iter().any(|l| !l.played))
+            .iter()
+            .any(|u| u.chat == chat && u.lines.iter().any(|l| !l.played))
         {
-            o.then_follow = o.then_follow.max(u.then_follow);
             return;
         }
-        if inner.speaking.remove(&u.chat) {
+        if inner.speaking.remove(chat) {
             let cfg = self.config(inner.enrolled);
             inner.turns.set_config(cfg);
             let outs = inner.turns.step(
                 now_ms(),
                 In::Speaking {
-                    src: u.chat.clone(),
+                    src: chat.to_owned(),
                     on: false,
                 },
             );
             self.carry_out(inner, outs);
-            self.ears.state(&u.chat, true, false);
+            self.ears.state(chat, true, false);
         }
-        if let Some(ms) = u.then_follow {
-            self.ears.send(EngineUp::Follow { src: u.chat, ms });
+        if let Some(ms) = inner.follows.remove(chat) {
+            self.ears.send(EngineUp::Follow {
+                src: chat.to_owned(),
+                ms,
+            });
         }
     }
 
@@ -469,7 +479,6 @@ impl SpeechChannel {
             drafted: String::new(),
             cut: None,
             volume,
-            then_follow: None,
         });
         inner.utterances.len() - 1
     }
@@ -480,11 +489,11 @@ impl SpeechChannel {
             Next::Say(s) => s,
             Next::Restarted(s) => {
                 let u = &mut inner.utterances[at];
+                // Only its own lines: a notice or question playing beside it goes on.
                 for l in u.lines.drain(..) {
+                    self.ears.stop(&u.chat, Some(&l.id));
                     self.ears.send(EngineUp::Hush { id: Some(l.id) });
                 }
-                let chat = u.chat.clone();
-                self.ears.stop(&chat, None);
                 s
             }
         };
@@ -522,9 +531,12 @@ impl SpeechChannel {
         let at = self.fresh(&mut inner, chat);
         let next = inner.utterances[at].sentences.finish(text);
         self.speak(&mut inner, at, next);
+        if let Some(ms) = then_follow {
+            let f = inner.follows.entry(chat.to_owned()).or_default();
+            *f = (*f).max(ms);
+        }
         let u = &mut inner.utterances[at];
         u.finished = true;
-        u.then_follow = then_follow;
         let id = u.id.clone();
         self.end_if_done(&mut inner, at);
         id
@@ -548,7 +560,12 @@ impl SpeechChannel {
                 break;
             }
         }
-        self.inner().asking.remove(chat);
+        {
+            let mut inner = self.inner();
+            inner.asking.remove(chat);
+            // Asked and done: no follow-up still waits for it.
+            inner.follows.remove(chat);
+        }
         self.ears.send(EngineUp::Follow {
             src: chat.to_owned(),
             ms: 0,
@@ -723,6 +740,7 @@ impl Channel for SpeechChannel {
             inner
                 .utterances
                 .retain(|u| u.chat != chat.chat || u.finished || u.cut.is_none());
+            self.settle(&mut inner, &chat.chat);
             return Ok(());
         };
         let at = self.current(&mut inner, &chat.chat);
@@ -741,6 +759,8 @@ impl Channel for SpeechChannel {
         u.drafted = text.to_owned();
         let next = u.sentences.draft(text);
         self.speak(&mut inner, at, next);
+        // A restart may have left nothing to play.
+        self.settle(&mut inner, &chat.chat);
         Ok(())
     }
 
@@ -1088,8 +1108,8 @@ mod tests {
             .expect("the old sentence is hushed");
         let stop = acts
             .iter()
-            .position(|a| *a == Act::Stop("hub".into(), None))
-            .expect("playback stops");
+            .position(|a| *a == Act::Stop("hub".into(), Some(first.clone())))
+            .expect("its playback stops");
         let say = acts
             .iter()
             .position(|a| matches!(a, Act::Send(EngineUp::Say { text, .. }) if text == "Bye now."))
@@ -1308,13 +1328,13 @@ mod tests {
         r.render("hub", &id_of(&r, "The build finished.")).await;
         assert_eq!(playing_off(&r), 0, "the reply still plays: {:?}", r.acts());
         r.render("hub", &hello).await;
+        assert_eq!(playing_off(&r), 1, "off once both played: {:?}", r.acts());
         r.speech
             .send(&chat("hub"), &out("Hello there. How are you?"))
             .await
             .unwrap();
-        assert_eq!(playing_off(&r), 0, "{:?}", r.acts());
         r.render("hub", &id_of(&r, "How are you?")).await;
-        assert_eq!(playing_off(&r), 1, "off once both ended: {:?}", r.acts());
+        assert_eq!(playing_off(&r), 2, "{:?}", r.acts());
         // A notice that ends first leaves the barge working.
         r.speech
             .draft(&chat("hub"), Some("Next one. And"))
@@ -1449,6 +1469,84 @@ mod tests {
         assert_eq!(yes_no("jasně"), Some(true));
         assert_eq!(yes_no("Ne."), Some(false));
         assert_eq!(yes_no("nevím"), None);
+    }
+
+    #[tokio::test]
+    async fn question_during_unfinished_reply_follows_up() {
+        let r = Rig::new();
+        r.engine(EngineDown::Ready {
+            wake: "alexia".into(),
+            langs: vec!["en".into()],
+            enrolled: true,
+        })
+        .await;
+        r.speech
+            .draft(&chat("hub"), Some("Hello there. How are"))
+            .await
+            .unwrap();
+        let hello = id_of(&r, "Hello there.");
+        r.engine(audio(&hello)).await;
+        // The turn asks while its reply is still being written: it never finishes it meanwhile.
+        let speech = r.speech.clone();
+        let asked = tokio::spawn(async move {
+            speech
+                .ask(&chat("hub"), "Delete the file?", CancellationToken::new())
+                .await
+        });
+        let question = |a: &Act| matches!(a, Act::Send(EngineUp::Say { text, .. }) if text == "Delete the file?");
+        r.until_act("the question is said", question).await;
+        r.render("hub", &id_of(&r, "Delete the file?")).await;
+        let follow = Act::Send(EngineUp::Follow {
+            src: "hub".into(),
+            ms: ASK_FOLLOW_MS,
+        });
+        assert!(!r.acts().contains(&follow), "the reply still plays");
+        r.event(ListenEvent::Played {
+            src: "hub".into(),
+            id: hello,
+        })
+        .await;
+        r.until_act("it listens 15 s", |a| *a == follow).await;
+        assert_eq!(playing_off(&r), 1, "{:?}", r.acts());
+        r.engine(EngineDown::Heard {
+            src: "hub".into(),
+            text: "yes".into(),
+            lang: "en".into(),
+            speaker: Speaker::Owner,
+        })
+        .await;
+        let answer = tokio::time::timeout(WAIT, asked).await.unwrap().unwrap();
+        assert_eq!(answer.unwrap(), Some(true));
+    }
+
+    #[tokio::test]
+    async fn restart_leaves_a_notice_playing() {
+        let r = Rig::new();
+        VoiceSettings {
+            speak_notices: true,
+            ..VoiceSettings::default()
+        }
+        .save(&r.store)
+        .unwrap();
+        r.speech
+            .draft(&chat("hub"), Some("Hello there. More"))
+            .await
+            .unwrap();
+        r.speech
+            .notify(&chat("hub"), "Mail came.", &[])
+            .await
+            .unwrap();
+        r.engine(audio(&id_of(&r, "Mail came."))).await;
+        r.clear();
+        r.speech
+            .draft(&chat("hub"), Some("Bye now. Then"))
+            .await
+            .unwrap();
+        assert!(
+            !r.acts().iter().any(|a| matches!(a, Act::Stop(_, None))),
+            "{:?}",
+            r.acts()
+        );
     }
 
     struct Elsewhere {
