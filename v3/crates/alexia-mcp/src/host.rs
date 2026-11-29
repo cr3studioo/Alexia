@@ -5,7 +5,7 @@
 //! resolved here, by capability name only.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, Weak};
@@ -44,9 +44,10 @@ struct Inner {
     plugins: Mutex<BTreeMap<PluginId, Slot>>,
     /// Cancelled by `shutdown`: nothing spawns after it.
     closing: CancellationToken,
-    /// (P2-62) Stopped while a game runs: nothing in here spawns until `release`. Read with
-    /// `plugins` locked (taken after it), where `ensure_running` decides to spawn.
-    held: Mutex<HashSet<PluginId>>,
+    /// (P2-62) Held plugins, each with why: nothing in here spawns until every reason it is
+    /// held for is released. Read with `plugins` locked (taken after it), where
+    /// `ensure_running` decides to spawn.
+    held: Mutex<HashMap<PluginId, HashSet<Hold>>>,
     /// Serializes the read-modify-writes of `_core.unreviewed`, `_core.known_plugins` and
     /// `_core.servers`.
     lists: Mutex<()>,
@@ -216,6 +217,17 @@ impl Slot {
         self.tools = None;
         self.tools_epoch += 1;
     }
+}
+
+/// (G-02) Why a plugin is held ([`McpHost::hold_for`]). Each is released on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hold {
+    /// A game wants the GPU (P2-62); also what plain [`McpHost::hold`] holds for.
+    Game,
+    /// The kill switch.
+    Kill,
+    /// Local-only: the plugins that need the network.
+    LocalOnly,
 }
 
 /// What a watcher holds, so the host can still be dropped.
@@ -867,7 +879,7 @@ impl McpHost {
             let held = lock(&self.inner.held);
             candidates
                 .into_iter()
-                .filter(|id| !held.contains(id))
+                .filter(|id| !held.contains_key(id))
                 .collect()
         };
         let mut calls = tokio::task::JoinSet::new();
@@ -977,7 +989,7 @@ impl McpHost {
         let mut held = None;
         for id in candidates {
             // Held for a game: another provider, or core, may still answer.
-            if lock(&self.inner.held).contains(&id) {
+            if lock(&self.inner.held).contains_key(&id) {
                 held = held.or_else(|| self.manifest(&id).map(|m| paused(&m.name)));
                 continue;
             }
@@ -1131,18 +1143,38 @@ impl McpHost {
 
     /// (P2-62, D213) Stop these plugins and keep them stopped until `release`: a call to one is
     /// `Off` ("<name> is paused while a game runs.") and supervision does not respawn it.
+    /// Held for [`Hold::Game`].
     pub async fn hold(&self, ids: &[PluginId]) {
+        self.hold_for(Hold::Game, ids).await;
+    }
+
+    /// (G-02) [`McpHost::hold`] for `why`: a plugin stays held until each reason it is held
+    /// for is released.
+    pub async fn hold_for(&self, why: Hold, ids: &[PluginId]) {
         // Recorded first: from here on `ensure_running` refuses, so after each stop below
         // (which waits out a spawn under way) nothing brings the process back.
-        lock(&self.inner.held).extend(ids.iter().cloned());
+        {
+            let mut held = lock(&self.inner.held);
+            for id in ids {
+                held.entry(id.clone()).or_default().insert(why);
+            }
+        }
         for id in ids {
             self.stop(id).await;
         }
     }
 
-    /// The game is over: the next call spawns as usual.
+    /// The game is over: [`Hold::Game`]'s holds are released; a kill's or local-only's stay.
     pub fn release(&self) {
-        lock(&self.inner.held).clear();
+        self.release_for(Hold::Game);
+    }
+
+    /// (G-02) Releases `why`'s holds only: a plugin also held for another reason stays held.
+    pub fn release_for(&self, why: Hold) {
+        lock(&self.inner.held).retain(|_, reasons| {
+            reasons.remove(&why);
+            !reasons.is_empty()
+        });
     }
 
     /// (P2-62) The owner's word on a plugin: `false` adds it to `_core.unreviewed`, `true`
@@ -1369,7 +1401,7 @@ impl McpHost {
                 }
                 // Under the plugins lock and the spawn lock: `hold` records, then stops under
                 // the spawn lock, so a call that got past this one is stopped by it.
-                if lock(&self.inner.held).contains(id) {
+                if lock(&self.inner.held).contains_key(id) {
                     return Err(paused(&slot.dir.manifest.name));
                 }
                 match &slot.running {

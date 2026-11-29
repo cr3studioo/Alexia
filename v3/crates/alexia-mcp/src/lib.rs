@@ -31,7 +31,7 @@ pub mod testing {
 
 pub use alexia_store::{Cond, Dir, Operator, Row, Scalar, Where};
 pub use error::{Error, Result};
-pub use host::McpHost;
+pub use host::{Hold, McpHost};
 pub use manifest::{discover, Manifest, ManifestError, PluginDir};
 pub use process::redact;
 pub use uri::{file_uri_path, is_network_path};
