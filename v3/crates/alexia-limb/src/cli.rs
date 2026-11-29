@@ -7,12 +7,13 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use alexia_core::{commands, free};
 use alexia_mcp::{HostConfig, McpHost, PluginId, Timings};
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::ops::HubOp;
 use alexia_mesh::pair::{parse_pair_uri, BAD_URI};
 use alexia_mesh::{DeviceId, Hello, Reach, Role, KEYCHAIN_LIMB};
-use alexia_store::{DeviceRow, Layout, Store};
+use alexia_store::{now_ms, secrets, DeviceRow, Layout, Store};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
@@ -32,7 +33,11 @@ usage:
   alexia-limb status                      this device, its hub and its plugins
   alexia-limb plugins                     the plugins found on this device
   alexia-limb plugins enable|disable <id> switch one on or off
-  alexia-limb install | uninstall         start the limb with this device, or stop that";
+  alexia-limb install | uninstall         start the limb with this device, or stop that
+  alexia-limb kill                        stop everything, on this device and the hub
+  alexia-limb resume                      let this device serve the hub again (after /resume)
+  alexia-limb secret set|clear <key>      store (value asked, never shown) or remove a key for
+                                          the fallback: _core.telegram_bot_token, provider_<id>";
 
 /// kv namespace and key of the enabled plugin ids. Absent: none (the limb enables nothing by default).
 const KV_NS: &str = "_limb";
@@ -41,6 +46,12 @@ const KV_ENABLED: &str = "enabled";
 const TICK: Duration = Duration::from_secs(30);
 /// How long `status` waits to learn how the hub is reached.
 const REACH_WAIT: Duration = Duration::from_secs(20);
+/// (P4-39) kv `_limb`/`killed`: `{"at", "from"}`, set by `kill`, cleared by `resume`. While it is
+/// set `run` does not start, and a running limb stops within [`KILL_LOOK`].
+const KV_KILLED: &str = "killed";
+const KILL_LOOK: Duration = Duration::from_secs(1);
+const STOPPED: &str = "Stopped. Say /resume to Alexia to start again.";
+const STOPPED_HERE: &str = "This device was stopped with `alexia-limb kill`. After /resume, run `alexia-limb resume` here.";
 
 type Res<T> = Result<T, String>;
 
@@ -71,6 +82,10 @@ pub async fn main(args: &[String]) -> ExitCode {
         ["plugins", verb @ ("enable" | "disable"), id] => switch(id, *verb == "enable"),
         ["install"] => service::install(),
         ["uninstall"] => service::uninstall(),
+        ["kill"] => kill().await,
+        ["resume"] => resume(),
+        ["secret", "set", key] => secret_set(key),
+        ["secret", "clear", key] => secret_clear(key),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -265,6 +280,139 @@ fn switch(id: &str, on: bool) -> Res<()> {
     Ok(())
 }
 
+// ---- kill, resume, secrets (P4-39) ----
+
+fn killed(store: &Store) -> bool {
+    matches!(store.kv_get(KV_NS, KV_KILLED), Ok(Some(v)) if !v.is_null())
+}
+
+/// The flag first (a running limb stops on it: plugins held, link closed, the fallback ended
+/// with the process), then the hub's kill operation. An unreachable hub is said, not an error.
+async fn kill() -> Res<()> {
+    let store = open_store(&layout())?;
+    store
+        .kv_set(
+            KV_NS,
+            KV_KILLED,
+            &serde_json::json!({ "at": now_ms(), "from": "limb" }),
+        )
+        .map_err(|e| format!("The stop could not be saved ({e})."))?;
+    let hubs = hubs(&store)?;
+    let mut reached = false;
+    if !hubs.is_empty() {
+        match start_node(store.clone()).await {
+            Ok(node) => {
+                for hub in &hubs {
+                    let id = DeviceId(hub.id.clone());
+                    let op = HubOp::Kill { from: id.clone() };
+                    match node.send_op(&id, &op).await {
+                        Ok(()) => reached = true,
+                        Err(e) => tracing::info!("the kill did not reach {}: {e}", hub.name),
+                    }
+                }
+                node.close().await;
+            }
+            Err(e) => tracing::info!("the mesh did not start: {e}"),
+        }
+    }
+    println!("{STOPPED}");
+    if !reached {
+        println!("The hub could not be reached, so only this device stopped.");
+    }
+    Ok(())
+}
+
+fn resume() -> Res<()> {
+    let store = open_store(&layout())?;
+    if !killed(&store) {
+        println!("This device is not stopped.");
+        return Ok(());
+    }
+    store
+        .kv_delete(KV_NS, KV_KILLED)
+        .map_err(|e| format!("The stop could not be cleared ({e})."))?;
+    println!("This device may serve the hub again: `alexia-limb run`, or sign in again.");
+    Ok(())
+}
+
+/// The keychain key a fallback key is kept under, as the hub names it (owner `_core`). Never
+/// echoes `key`: it may be a pasted token.
+fn secret_key(key: &str) -> Res<String> {
+    let k = key.strip_prefix("_core.").unwrap_or(key);
+    let providers: Vec<String> = free::ladder()
+        .into_iter()
+        .map(|r| format!("provider_{}", r.id))
+        .collect();
+    if k == "telegram_bot_token" || providers.iter().any(|p| p == k) {
+        return Ok(k.to_owned());
+    }
+    Err(format!(
+        "That is not a key this device keeps. Known keys: _core.telegram_bot_token, {}",
+        providers.join(", ")
+    ))
+}
+
+fn refuse_in_memory() -> Res<()> {
+    if secrets::in_memory() {
+        return Err("Secrets are in memory for tests, so nothing would be saved. Unset ALEXIA_SECRETS_IN_MEMORY.".into());
+    }
+    Ok(())
+}
+
+/// Turns the terminal's echo off (`stty -echo`) or back on. false where that cannot be done.
+fn echo(on: bool) -> bool {
+    if cfg!(not(unix)) {
+        return false;
+    }
+    std::process::Command::new("stty")
+        .arg(if on { "echo" } else { "-echo" })
+        .stdin(std::process::Stdio::inherit())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// One line from stdin; at a terminal, with echo off, as the hub's `secret set` reads it.
+fn read_secret() -> Res<String> {
+    use std::io::IsTerminal;
+    let stdin = std::io::stdin();
+    let tty = stdin.is_terminal();
+    if tty {
+        if !echo(false) {
+            return Err("This terminal cannot hide what is typed. Pipe the value in instead: `<command> | alexia-limb secret set <key>`.".into());
+        }
+        eprint!("Paste the value (it won't be shown): ");
+    }
+    let mut line = String::new();
+    let read = stdin.read_line(&mut line);
+    if tty {
+        echo(true);
+        eprintln!();
+    }
+    read.map_err(|e| format!("The value could not be read ({e})."))?;
+    Ok(line)
+}
+
+fn secret_set(key: &str) -> Res<()> {
+    let key = secret_key(key)?;
+    refuse_in_memory()?;
+    let value = read_secret()?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("No value was given; nothing was saved.".into());
+    }
+    secrets::set("_core", &key, value).map_err(|e| format!("It could not be saved ({e})."))?;
+    println!("Saved.");
+    Ok(())
+}
+
+fn secret_clear(key: &str) -> Res<()> {
+    let key = secret_key(key)?;
+    refuse_in_memory()?;
+    secrets::delete("_core", &key).map_err(|e| format!("It could not be removed ({e})."))?;
+    println!("Cleared.");
+    Ok(())
+}
+
 // ---- run ----
 
 /// `ALEXIA_NODE`, else `node` on PATH, else the literal `node`.
@@ -321,6 +469,11 @@ async fn run() -> Res<()> {
     service::rotate_log();
     let layout = layout();
     let store = open_store(&layout)?;
+    if killed(&store) {
+        // Exit 0: the sign-in service does not restart a clean exit.
+        println!("{STOPPED_HERE}");
+        return Ok(());
+    }
     let (changes, _) = broadcast::channel(16);
     let forward = Forward::new(store.clone(), device_name());
     let host = host(&layout, store.clone(), forward.clone(), changes.clone());
@@ -370,9 +523,17 @@ async fn run() -> Res<()> {
     let stop = tokio::signal::ctrl_c();
     tokio::pin!(stop);
     let mut tick = tokio::time::interval(TICK);
+    let mut look = tokio::time::interval(KILL_LOOK);
     loop {
         tokio::select! {
             _ = &mut stop => break,
+            // `alexia-limb kill`: plugins held, then the link closed and the process ended below,
+            // which ends the fallback brain with it.
+            _ = look.tick() => if killed(&store) {
+                commands::hold_capped(&host, commands::all_plugins(&host)).await;
+                println!("{STOPPED}");
+                break;
+            },
             _ = tick.tick() => {
                 sync_enabled(&host, &store).await;
                 let hub = lock(&current)
