@@ -295,9 +295,9 @@
 | P6-09 | live-voice: speaking (local voices, chosen voice, tuning, ex | P6 | sonnet | P6-07 | plugins/live-voice/{speak.js, tts.js, test/speak.test.js, test/tts.test.js} | merged | 0 | cr3studioo/v3-P6-09 | CEO JS check, 1 lint fix |
 | P6-10 | live-voice: knows your voice | P6 | sonnet | P6-07 | plugins/live-voice/{speaker.js, test/speaker.test.js} | merged | 0 | cr3studioo/v3-P6-10 | CEO JS check ok; sherpa API unverified |
 | P6-11 | Hub: the engine session and the PC's own mic | P6 | opus | P6-02, P6-03, P6-04 | alexia-hub/{src/listen.rs (new), src/main.rs, Cargo.toml}, v3/Cargo.lock | merged | 1 | cr3studioo/v3-P6-11 | merged ba3751df |
-| P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | running | 3 | cr3studioo/v3-P6-12 | fixer: hush leaks, steer muted, speaking overlap |
+| P6-12 | Hub: the speech channel | P6 | opus | P6-05, P6-06, P6-11 | alexia-hub/{src/speech.rs (new), src/main.rs} | merged | 4 | cr3studioo/v3-P6-12 | merged 1b1ad197 after fixer x2 |
 | P6-13 | Window: live captions stream and page | P6 | sonnet |  | alexia-api/{src/captions.rs (new), src/lib.rs, tests/captions.rs} | merged | 0 | cr3studioo/v3-P6-13 | vm gate (lib + captions tests) |
-| P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | todo | 0 |  |  |
+| P6-14 | Hub: in-call mode and captions | P6 | sonnet | P6-12, P6-13 | alexia-hub/{src/call.rs (new), src/main.rs} | running | 1 | cr3studioo/v3-P6-14 | fast sonnet |
 | P6-15 | Limb: the Mac's mic and speaker over the voice link | P6 | sonnet | P6-03, P6-04 | alexia-limb/{src/voice.rs (new), src/cli.rs, Cargo.toml, tests/voice.rs}, v3/Cargo.lock | merged | 0 | cr3studioo/v3-P6-15 | vm gate; CLI renamed speech |
 | P6-16 | Gateway: voice notes to text | P6 | sonnet |  | alexia-gateway/{src/voice.rs, src/gateway.rs, tests/voice_notes.rs} | merged | 1 | cr3studioo/v3-P6-16 | fix round; vm gate |
 | P6-17 | alexia-phone: voice over the voice link | P6 | opus | P6-03 | alexia-phone/{src/phone.rs, src/ffi.rs, tests/voice.rs} | merged | 0 | cr3studioo/v3-P6-17 | vm gate; events renamed speech |

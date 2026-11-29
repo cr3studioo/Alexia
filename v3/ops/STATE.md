@@ -1,4 +1,4 @@
-RUNNING: CEO #32 (c1). P6-11 merged; P6-12 building (opus, c1, ctx_b7cbf054a564). Then P6-14, P6-20, P6-21.
+RUNNING: CEO #32 (c1). P6-11, P6-12 merged; P6-14 building (sonnet, ctx_b662d4d6c075). Then P6-20, P6-21, phase gate.
 P4+P5 done and green; owner notice sent. P6 (Voice): 16 of 22 merged. P6-11 blocked-owner (A-36: go to rebuild hub after low-memory kill). P6-12, 14, 20, 21, 22 behind it.
 Merge Rust only with vm in C:/dev/Alexia-wt/vb.sh. One build at a time. See HANDOFF.md.
 Live workers: none.
