@@ -1143,3 +1143,167 @@ async fn stopped_run_finishes_one_shot() {
     cancel.cancel();
     run.await.unwrap().unwrap();
 }
+
+// ---- (G-02, D-P4-10) paused: nothing fires, nothing is lost ----
+
+async fn wait_turns(brain: &FakeBrain, n: usize) {
+    tokio::time::timeout(Duration::from_secs(3600), async {
+        while brain.count() < n {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the turns came");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_shot_due_while_paused_fires_once_after_resume() {
+    let brain = Arc::new(FakeBrain::default());
+    let (_, _, sched) = setup(brain.clone());
+    sched
+        .add(
+            Trigger::At { at: now_ms() + MIN },
+            "once",
+            Urgency::Normal,
+            telegram(),
+        )
+        .unwrap();
+    sched.pause();
+    let cancel = CancellationToken::new();
+    let run = tokio::spawn(sched.clone().run(cancel.clone()));
+    tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+    assert_eq!(brain.count(), 0, "nothing fires while paused");
+    assert_eq!(sched.jobs().unwrap().len(), 1, "and the one-shot is kept");
+    sched.resume();
+    wait_turns(&brain, 1).await;
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    assert_eq!(brain.count(), 1, "it fires once");
+    assert!(sched.jobs().unwrap().is_empty(), "and is finished");
+    cancel.cancel();
+    run.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn recurring_fires_once_after_resume_not_per_missed_slot() {
+    let brain = Arc::new(FakeBrain::default());
+    let (_, _, sched) = setup(brain.clone());
+    let now = now_ms();
+    sched
+        .add(
+            Trigger::Every {
+                period_ms: HOUR as u64,
+                from: now + MIN,
+            },
+            "tick",
+            Urgency::Normal,
+            telegram(),
+        )
+        .unwrap();
+    sched.pause();
+    let cancel = CancellationToken::new();
+    let run = tokio::spawn(sched.clone().run(cancel.clone()));
+    // Five slots pass while paused; the next regular one is 30 minutes after the resume.
+    tokio::time::sleep(Duration::from_secs(5 * 3600 + 1800)).await;
+    assert_eq!(brain.count(), 0);
+    sched.resume();
+    wait_turns(&brain, 1).await;
+    // Ten minutes on, still the one catch-up turn.
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(brain.count(), 1);
+    cancel.cancel();
+    run.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_kill_flag_pauses_and_a_resume_fires_the_one_shot() {
+    let brain = Arc::new(FakeBrain::default());
+    let (store, bus, sched) = setup(brain.clone());
+    sched
+        .add(
+            Trigger::At { at: now_ms() + MIN },
+            "once",
+            Urgency::Normal,
+            telegram(),
+        )
+        .unwrap();
+    alexia_core::commands::set_killed(&store, "pc", now_ms()).unwrap();
+    let cancel = CancellationToken::new();
+    let run = tokio::spawn(sched.clone().run(cancel.clone()));
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    assert_eq!(brain.count(), 0, "nothing fires while killed");
+    assert!(sched.paused());
+    alexia_core::commands::clear_killed(&store).unwrap();
+    bus.publish(Event::Resumed { at: now_ms() });
+    wait_turns(&brain, 1).await;
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(brain.count(), 1);
+    assert!(sched.jobs().unwrap().is_empty());
+    cancel.cancel();
+    run.await.unwrap().unwrap();
+}
+
+/// A brain like the kill switch's `Killable` in the race where the kill lands after the
+/// scheduler looked: the first turn sets the flag and is refused `Cancelled`, as a scheduled
+/// turn is while killed; later turns answer.
+struct KilledOnce {
+    store: Arc<Store>,
+    inner: FakeBrain,
+    refused: AtomicUsize,
+}
+#[async_trait::async_trait]
+impl Brain for KilledOnce {
+    async fn reply(
+        &self,
+        turn: Turn,
+        draft: DraftSink,
+        cancel: CancellationToken,
+    ) -> Result<Reply, BrainError> {
+        if self.refused.fetch_add(1, Ordering::SeqCst) == 0 {
+            alexia_core::commands::set_killed(&self.store, "pc", now_ms()).unwrap();
+        }
+        if alexia_core::commands::is_killed(&self.store) {
+            return Err(BrainError::Cancelled);
+        }
+        self.inner.reply(turn, draft, cancel).await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_one_shot_refused_by_the_switch_is_kept_and_fires_after_resume() {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let bus = Bus::new(64);
+    let brain = Arc::new(KilledOnce {
+        store: store.clone(),
+        inner: FakeBrain::default(),
+        refused: AtomicUsize::new(0),
+    });
+    let sched = Scheduler::with_parts(
+        store.clone(),
+        bus.clone(),
+        brain.clone(),
+        paused_clock(),
+        Box::new(Store::jobs),
+        Arc::new(NoSources),
+    );
+    sched
+        .add(
+            Trigger::At { at: now_ms() + MIN },
+            "once",
+            Urgency::Normal,
+            telegram(),
+        )
+        .unwrap();
+    let cancel = CancellationToken::new();
+    let run = tokio::spawn(sched.clone().run(cancel.clone()));
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    assert_eq!(brain.refused.load(Ordering::SeqCst), 1, "refused once, then paused");
+    assert_eq!(sched.jobs().unwrap().len(), 1, "the refused one-shot is kept");
+    alexia_core::commands::clear_killed(&store).unwrap();
+    bus.publish(Event::Resumed { at: now_ms() });
+    wait_turns(&brain.inner, 1).await;
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(brain.inner.count(), 1, "it fires once after the resume");
+    assert!(sched.jobs().unwrap().is_empty());
+    cancel.cancel();
+    run.await.unwrap().unwrap();
+}
