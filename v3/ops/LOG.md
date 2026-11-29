@@ -1034,3 +1034,5 @@
 - 2026-11-29 CEO #32: A-36 answered (go; no-answer + no-risk = proceed, standing rule). Building P6-11 alone, Comet left open.
 - 2026-11-29 CEO #32: P6-11 merged ba3751df (tests needed mcp-fixture bins built first).
 - 2026-11-29 CEO #32: P6-12 dispatched opus c1 ctx_b7cbf054a564.
+- 2026-11-29 CEO #32: P6-12 review changes (barge re-says reply; say_whole hijacks draft); fixed test seed myself; opus fix round.
+- 2026-11-29 CEO #32: P6-12 re-review changes (hush mutes steered answer, leaks on CH-09; notice/reply speaking overlap). Fixer (opus) hired.
