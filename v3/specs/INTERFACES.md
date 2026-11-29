@@ -60,6 +60,7 @@ v3/
     alexia-scheduler/        lib
     alexia-api/              lib  (P2D) the window's HTTP server
     alexia-mesh/             lib  (P4) the mesh: connect in-process, pairing, the link, presence
+    alexia-phone/            lib + staticlib  (P5) the iPhone's core, linked into apps/ios
     alexia-hub/              bin  alexia-hub.exe
     alexia-limb/             bin  alexia-limb(.exe)
   specs/
@@ -82,12 +83,14 @@ Changing `connect/` itself needs a task spec that names it (CEO rule 4).
 | `alexia-scheduler` | lib | The proactivity engine: triggers, watches, do-not-disturb. | `alexia-store`, `alexia-core` |
 | `alexia-api` | lib | (P2D, D-P2D-1) The window's HTTP server: the gate, the static shell (`packages/ui`), one module per screen answering v2's `/api/*` shapes. | `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-scheduler` |
 | `alexia-mesh` | lib | (P4, P4-02..P4-07) The device mesh: connect in-process, endpoint identity, the allowlist from `devices`, pairing and its QR, the link (MCP over the mesh) and the hub's operations, presence, Wake-on-LAN (§2.9). | `alexia-store` (and `alexia-connect`, outside the workspace) |
-| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh` |
+| `alexia-phone` | lib + staticlib | (P5, D-P5-3) The iPhone's core: a limb-role node, a small store, the phone link, a C ABI of JSON strings for Swift (§2.10). | `alexia-store`, `alexia-mesh` |
+| `alexia-hub` | bin | Wires everything together on the Windows PC; CLI; the v2 bridge (V3-1). | all six libs; (P4) `alexia-mesh`; (P5) `alexia-phone` as a dev-dependency only (tests/phone_day.rs) |
 | `alexia-limb` | bin | The per-device process (Mac first): exposes the device to the hub as an MCP server over the mesh; (P4, D-P4-6) the Mac's fallback brain. | (P4) `alexia-store`, `alexia-mcp`, `alexia-core`, `alexia-gateway`, `alexia-mesh` |
 
 The graph is a strict DAG: `store ← mcp ← core ← {gateway, scheduler} ← api ← hub` (P2D: `api`
 sits between the gateway/scheduler and the hub), and (P4) `store ← mesh ← {hub, limb}`,
-`{store, mcp, core, gateway} ← limb`. The mesh depends on nothing above the store, and no lib
+`{store, mcp, core, gateway} ← limb`, and (P5) `store ← mesh ← phone`: no crate depends on
+`alexia-phone` except the hub's tests (a dev-dependency, P5-21). The mesh depends on nothing above the store, and no lib
 depends on the mesh: the host reaches a limb through `alexia_mcp::Dial` (§2.2), which the hub
 implements with `alexia-mesh`. The limb never depends on `alexia-scheduler` or `alexia-api`: its
 fallback brain runs no scheduler and no window (D-P4-6). Nothing below
@@ -140,7 +143,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio-stream = "0.1"       # (P2D-01) `ReceiverStream` for `axum::response::Sse` (/api/chat)
 
 [workspace.lints.rust]
-unsafe_code = "deny"     # alexia-mcp's Job Object code opts out with a module-level allow (the only one, P2-64)
+# Two modules opt out with a module-level allow: alexia-mcp's Job Objects (P2-64) and
+# (P5, D-P5-3) alexia-phone/src/ffi.rs, the C ABI. Nothing else in either crate is unsafe.
+unsafe_code = "deny"
 ```
 
 Crate-level dependencies that are not in the workspace table (refreshed by the review-6 planner
@@ -580,8 +585,9 @@ pub fn redact(line: &str, secrets: &[String]) -> String;
 /// (P2-63) A JSON key that names a secret (the env-assignment row's keywords); core's
 /// `redact_json` replaces such a key's long string value whole (P2-51).
 pub fn is_secret_key(key: &str) -> bool;
-/// (P2-64, review 5 #9) The Windows Job Object with KILL_ON_JOB_CLOSE (a no-op elsewhere), the
-/// only unsafe code in the workspace; core's managed llama.cpp reuses it.
+/// (P2-64, review 5 #9) The Windows Job Object with KILL_ON_JOB_CLOSE (a no-op elsewhere), one of
+/// the two unsafe modules in the workspace ((P5) the other is `alexia-phone/src/ffi.rs`, §2.10);
+/// core's managed llama.cpp reuses it.
 pub use job::Job;
 
 // ---- manifest (plugin.json, manifest_version 1; manifest.md is normative) ----
