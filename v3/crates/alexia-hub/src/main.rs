@@ -7,6 +7,7 @@ mod devices;
 mod face;
 mod latency;
 mod media;
+mod phone;
 mod proactive;
 mod watchdog;
 
@@ -508,6 +509,18 @@ async fn serve(
         host.set_prefer(m.prefer());
         tooling.set_prefer(m.prefer());
         channels.add(m.face.clone());
+        // P5-07: the phone is a channel; its links come in through the node (D-P5-1).
+        let phone = phone::PhoneChannel::new(
+            store.clone(),
+            bus.clone(),
+            layout.cache(),
+            m.presence.clone(),
+        );
+        channels.add(phone.clone());
+        m.set_phones(phone.clone());
+        if let Err(e) = m.node.accept_phones(move |d, l| phone.attach(d, l)).await {
+            tracing::warn!("phones can't reach the hub: {e}");
+        }
     }
 
     // 8. Skills: the data folder's and each enabled plugin's declared folders (filled by `start`).
@@ -1370,7 +1383,7 @@ fn devices_list() -> Res<()> {
             "{}\t{}\t{}\t{reach}\t{seen}\t{}",
             d.id,
             d.name,
-            d.platform,
+            devices::platform(&d),
             plugins.join(", ")
         );
     }
