@@ -528,11 +528,13 @@ mod tests {
         }
     }
 
+    type Opened = (&'static str, mpsc::Sender<Vec<i16>>);
+
     struct FakeSound {
         cable: Arc<FakeCable>,
         has_cable: AtomicBool,
         /// Opened streams: ("mic" | "loopback", the sender of its frames).
-        opened: Mutex<Vec<(&'static str, mpsc::Sender<Vec<i16>>)>>,
+        opened: Mutex<Vec<Opened>>,
         cable_asked: Mutex<Vec<String>>,
     }
 
