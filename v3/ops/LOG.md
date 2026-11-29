@@ -919,3 +919,6 @@
 - 2026-11-29 01:30 CEO #28 started (c1 3%; c2 week 95%). Run run_538b6a8b3c5a re-bound. Build resumed (owner asked at 00:14).
 - 2026-11-29 01:31 P4-35 had finished before the stop (report done, 2 commits): merged (fast mode) instead of restarting it.
 - 2026-11-29 01:35 Resumed in kept worktrees, no try counted: P4-14 (opus, ctx_9d6ff10ba37e), P4-37 (opus, ctx_770c2ddf03c2), P5 planner (opus, ctx_58c36ce000b7; finishes P5-08..P5-22).
+- 2026-11-29 01:40 LATER (P4-35 concerns): Prefer (alexia-mcp) and Follow (alexia-gateway) not re-exported; D-P4-6 fallback timers worded differently from P4-36 spec.
+- 2026-11-29 01:45 P4-14 merged untested (A-30). LATER: compute/run not forwarded by the limb (Upcalls has no method for it). P4-36 ready.
+- 2026-11-29 01:47 P4-36 dispatched (sonnet, c1, fast) ctx_69b0ca239dd9.
