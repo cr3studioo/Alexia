@@ -1,0 +1,31 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "kitchen",
+  "name": "Kitchen",
+  "summary": "Your recipes, a week of meals, and the shopping list that goes with it.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.request", "why": "To read a recipe from a web page you give her." },
+    { "cap": "tasks.add", "why": "To put the shopping list on your to-do list." }
+  ],
+  "provides": ["brief.section"],
+  "settings": [
+    { "type": "number", "key": "people", "label": "People to cook for", "default": 2, "min": 1, "step": 1 },
+    { "type": "text", "key": "avoid", "label": "Avoid", "hint": "Allergies and dislikes, comma-separated." },
+    {
+      "type": "choice",
+      "key": "diet",
+      "label": "Diet",
+      "options": ["any", "vegetarian", "vegan", "pescatarian"],
+      "default": "any"
+    },
+    { "type": "text", "key": "list_name", "label": "Shopping list name", "default": "Groceries" }
+  ],
+  "storage": { "namespace": "kitchen", "tables": ["recipes", "plans", "pantry", "list"] }
+}
