@@ -28,6 +28,7 @@
       "why": "To read the recording and save the notes in the folder you chose."
     }
   ],
+  "skills": ["skills/tutor"],
   "provides": [
     "notice.items",
     "notice.done"
