@@ -275,3 +275,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Reply "go" (I run it again once the 2 JS workers finish, with nothing else running), or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 so I can rerun builds myself.
 **Until then:** P7 JavaScript tasks keep going; the P6 gate, the P6 notice and every Rust P7 task wait.
 **Answer:** (Telegram, update 363458140) "A-40 go". Gate tests rerun once the running JS workers finish, nothing else running.
+
+## A-41 · 2026-12-03 · open
+**What I need:** Say "go" so I may rerun the full test build for P7-05 that Claude Code stopped for low memory, or make "go" standing for every such stop.
+**Why:** The full workspace test ran with 1 job beside 2 Claude workers and was stopped; Claude Code says to restart only when you ask. fmt and clippy passed, and the reviewer's alexia-gateway tests passed.
+**How:** Reply "A-41 go" (once only) or "A-41 always" (standing: I rerun stopped builds myself once nothing else is building). Or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1.
+**Until then:** P7-05 is merged locally but not pushed; P7 JavaScript tasks keep going; P7-06 and P7-03 (Rust) wait.
+**Answer:**

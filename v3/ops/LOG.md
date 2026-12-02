@@ -1125,3 +1125,4 @@
 - 2026-12-03 00:10 P7-26 merged (CEO check: vitest 14, lint, typecheck, invariants ok; args arrays, inputs within MCP roots, new output names). LATER: Mac ffmpeg x86_64 only (Rosetta); host tool-call cap 10 min vs spec 30; subtitle timing 10 s coarse; not run on real ffmpeg.
 - 2026-12-03 00:11 Dispatched P7-08 (sonnet, D217 + no script splicing rule).
 - 2026-12-03 00:11 P7-19 built (vitest 43). Submit/buy guard is security: full Opus review.
+- 2026-12-03 00:46 P7-05 Opus approve, merged locally. Workspace test killed for low memory (fmt, clippy ok). Not pushed; asked A-41. LATER/P7-06 note: echo suppression relies on poll id == send id.
