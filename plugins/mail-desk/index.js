@@ -2,7 +2,9 @@
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { fromJsonSchema, log, plugin } from '@alexia/sdk'
+import { createComplaints, KINDS } from './complaint.js'
 import { createDesk } from './desk.js'
+import { createOrders } from './orders.js'
 import { CLASSES } from './triage.js'
 import { createReplies } from './voice.js'
 
@@ -41,15 +43,30 @@ const desk = createDesk({
   settings: () => alexia.settings(),
 })
 
+/** The folder both kinds of draft are kept under. */
+async function ownDir() {
+  const own = (await alexia.host()).paths?.ownDir
+  if (!own) throw new Error('no own folder')
+  return own
+}
+
 const replies = createReplies({
   capability: (cap, args) => alexia.capability(cap, args),
   sample,
   storage: alexia.storage,
-  dir: async () => {
-    const own = (await alexia.host()).paths?.ownDir
-    if (!own) throw new Error('no own folder')
-    return own
-  },
+  dir: ownDir,
+})
+
+const orders = createOrders({
+  capability: (cap, args) => alexia.capability(cap, args),
+  storage: alexia.storage,
+})
+
+const complaints = createComplaints({
+  capability: (cap, args) => alexia.capability(cap, args),
+  sample,
+  storage: alexia.storage,
+  dir: ownDir,
 })
 
 const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
@@ -120,6 +137,40 @@ alexia.tool(
   },
 )
 
+alexia.tool(
+  'orders',
+  {
+    description: 'Orders found in shop mail: shop, order number, stage (ordered, shipped, delivered, cancelled, refunded) and parcel. Optionally only open ones.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: { open: { type: 'boolean', description: 'Only orders still on their way.' } },
+    }),
+    annotations: RO,
+  },
+  async (args = {}) => {
+    const rows = await orders.list(args)
+    return out(rows.length === 0 ? 'No orders.' : rows.map((r) => `- ${r.text}`).join('\n'), { orders: rows })
+  },
+)
+
+alexia.tool(
+  'order_done',
+  {
+    description: 'Mark one order as dealt with, so it stops coming up. Takes the shop and number from `orders`.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: { shop: { type: 'string', description: 'The shop, as `orders` names it.' }, number: { type: 'string', description: 'The order number.' } },
+      required: ['shop', 'number'],
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  async (args = {}) => {
+    const result = await orders.orderDone(args)
+    if (!result.found) return { isError: true, content: [{ type: 'text', text: 'There is no order with that shop and number.' }] }
+    return out('Closed the order.', result)
+  },
+)
+
 const noticeSchema = fromJsonSchema({
   type: 'object',
   properties: {
@@ -133,13 +184,13 @@ alexia.tool(
   'notice_items',
   {
     description:
-      'Mail worth raising now (what needs the owner or a reply), parcels out for delivery or delivered, and bills and renewals coming due.',
+      'Mail worth raising now (what needs the owner or a reply), parcels out for delivery or delivered, late orders, and bills and renewals coming due.',
     inputSchema: noticeSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     _meta: { 'alexia/provides': ['notice.items'] },
   },
   async (args = {}) => {
-    const items = await desk.noticeItems(args)
+    const items = [...(await desk.noticeItems(args)), ...(await orders.noticeItems(args))]
     return out(items.map((i) => `- ${i.text}`).join('\n'), { items })
   },
 )
@@ -147,7 +198,7 @@ alexia.tool(
 alexia.tool(
   'notice_done',
   {
-    description: 'Stop raising the mail or parcel a notice was about, when its key is `mail:<id>` or `parcel:<id>`. Any other key does nothing.',
+    description: 'Stop raising the mail, parcel or late order a notice was about, when its key is `mail:<id>`, `parcel:<id>` or `mail-desk:order:<shop>:<number>`. Any other key does nothing.',
     inputSchema: fromJsonSchema({
       type: 'object',
       properties: { key: { type: 'string', description: 'The notice’s key.' } },
@@ -157,7 +208,7 @@ alexia.tool(
     _meta: { 'alexia/provides': ['notice.done'] },
   },
   async ({ key } = {}) => {
-    const result = await desk.noticeDone(key)
+    const result = String(key).startsWith('mail-desk:order:') ? await orders.noticeDone(key) : await desk.noticeDone(key)
     return out(result.closed ? 'Closed.' : 'Nothing to close.', result)
   },
 )
@@ -166,7 +217,7 @@ alexia.tool(
   'brief_section',
   {
     description:
-      'The mail section of a brief. Morning: counts per class and what needs acting on. Evening: what still needs a reply. Weekly: bills and renewals of the coming week.',
+      'The mail section of a brief. Morning: counts per class, what needs acting on, and open orders. Evening: what still needs a reply. Weekly: bills and renewals of the coming week, and open orders.',
     inputSchema: fromJsonSchema({
       type: 'object',
       properties: {
@@ -180,7 +231,7 @@ alexia.tool(
     _meta: { 'alexia/provides': ['brief.section'] },
   },
   async (args = {}) => {
-    const text = await desk.briefSection(args)
+    const text = [await desk.briefSection(args), await orders.briefSection(args)].filter(Boolean).join('\n\n')
     return out(text, { title: 'Mail', text })
   },
 )
@@ -246,6 +297,37 @@ alexia.tool(
   },
 )
 
+alexia.tool(
+  'draft_complaint',
+  {
+    description:
+      'Write a complaint, return or refund request about one order, in the owner’s voice, citing the order and the rights that apply, ' +
+      'and keep it as a draft on this computer. No email goes out; send_draft sends it, after the owner’s yes.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: {
+        shop: { type: 'string', description: 'The shop, as `orders` names it.' },
+        number: { type: 'string', description: 'The order number.' },
+        kind: { type: 'string', enum: KINDS, description: 'What is wrong.' },
+        details: { type: 'string', description: 'What happened, in the owner’s words.' },
+      },
+      required: ['shop', 'number', 'kind'],
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async (args = {}) => {
+    try {
+      const draft = await complaints.draftComplaint(args)
+      return out(
+        `Draft ${draft.id}, to ${draft.to}, “${draft.subject}”:\n\n${draft.text}\n\nThe legal points are information, not advice: check them. Say send to send it.`,
+        draft,
+      )
+    } catch (error) {
+      return refusal(error)
+    }
+  },
+)
+
 /** The line at the top of the settings pane. */
 async function report() {
   try {
@@ -265,6 +347,7 @@ async function tick() {
   try {
     const result = await desk.poll()
     if (result.filed > 0) log.info(`sorted ${result.filed} new messages`)
+    await orders.scan()
   } catch (error) {
     // The message is the error's own; mail text never reaches it.
     log.warn('could not look at the inbox', error instanceof Error ? error.message : 'unknown error')
