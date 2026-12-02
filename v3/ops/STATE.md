@@ -1,9 +1,9 @@
-RUNNING: CEO #34 on c2 (12-02, handoff at owner request). P6-21 re-review (opus, c2): ctx_6a0bdd715aee, term_cfb72e97-0163-48fa-8762-3524e6b6c81a. On approve: merge, core lib + mesh tests + vm voice_day, then P6 gate.
-P4+P5 done. P6 (Voice): 20 of 22 merged. P6-21 running (fixer above). P6-22 is the owner's.
-P7 planned and merged (c88debd9): 40 tasks P7-01..40 on the board, 3 ready (P7-01, P7-02, P7-22). Running, no Rust compile: P7-01 (opus) ctx_dba256b3689b, P7-02 (sonnet) ctx_6b5889366993, P7-22 (opus) ctx_720050e6e2bb, all c2, worktrees C:/dev/Alexia-wt/<id>. No Rust P7 task until P6-21 merged and the P6 gate (alone) is done. Owner accounts for P7 -> A-37.
-Then: P6 phase gate (build bins + C:/dev/Alexia-wt/gate.sh, alone), whole-phase reviewer, P6 notice, plan P7.
+RUNNING: CEO #35 on c2, starts 12-02 23:05 (both accounts were full at 20:26: c2 95% 5h resets 23:00; c1 week-full until 12-04 12:00).
+P6 (Voice): P6-01..21, P6-24 merged; P6 gate PASSED 12-02 (known same-drive fails only). P6-23 (opus, SECURITY voice owner gating + urgent notices) BUILT on cr3studioo/v3-P6-23 (pushed), worktree C:/dev/Alexia-wt/P6-23: needs Opus review then merge (touches alexia-voice, alexia-hub speech.rs, alexia-gateway channel.rs; add Channel::unprompted to INTERFACES.md). P6-22 is the owner's (e2e on devices).
+P7: 18 merged, 13 ready (P7-03 05 07 08 09 10 11 19 21 25 26 27 35), 9 todo. Nothing running.
+Then: P6-23 review+merge, P6 notice on Telegram (voice works; owner tries it = P6-22), then P7 rounds. Rust P7 tasks (P7-03, P7-05 opus) one at a time.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
+Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-39 STANDING: push every task branch to origin when its worker finishes, keep after merge. A-40 answered (go). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
 Telegram: last update_id processed 363458140.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.

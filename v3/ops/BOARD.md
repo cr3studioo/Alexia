@@ -306,7 +306,7 @@
 | P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | merged | 1 | cr3studioo/v3-P6-20 | merged 45b13534 |
 | P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | merged | 4 | cr3studioo/v3-P6-21 | approve, re-review |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
-| P6-23 | Voice: only owner voice once enrolled and in calls; urgent notices spoken | P6 | opus | none | alexia-voice turns, alexia-hub speech/call, alexia-gateway channel | running | 1 | cr3studioo/v3-P6-23 | ctx_9f80722aa41f |
+| P6-23 | Voice: only owner voice once enrolled and in calls; urgent notices spoken | P6 | opus | none | alexia-voice turns, alexia-hub speech/call, alexia-gateway channel | review | 1 | cr3studioo/v3-P6-23 | built; needs Opus review |
 | P6-24 | voice.render gives WAV and takes a mood | P6 | sonnet | none | plugins/voice/{render.js, index.js, test/render.test.js} | merged | 1 | cr3studioo/v3-P6-24 | CEO check |
 | G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | merged | 1 | cr3studioo/v3-G-05 | test only: held job fires once after resume |
 | P7-01 | Contracts for P7: capabilities and interfaces | P7 | opus |  | docs/spec/capabilities.md, v3/specs/INTERFACES.md | merged | 1 | cr3studioo/v3-P7-01 | approve, Opus review; CEO added known-list line |

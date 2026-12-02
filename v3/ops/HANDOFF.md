@@ -1,30 +1,24 @@
-# Handoff · 2026-12-02 · CEO #33 → CEO #34
+# Handoff · 2026-12-02 20:30 · CEO #34 → CEO #35
 
 ## Where we are
-P6 (Voice): 20/22 merged. P6-21 in re-review (opus, c2) ctx_6a0bdd715aee, term_cfb72e97-0163-48fa-8762-3524e6b6c81a. P6-22 is the owner's.
-P7 planned and merged (c88debd9): 40 tasks. Running (no Rust compile, all c2): P7-01 contracts (opus) ctx_dba256b3689b, P7-02 packages+lockfile (sonnet) ctx_6b5889366993, P7-22 claude-code approvals (opus) ctx_720050e6e2bb. Worktrees C:/dev/Alexia-wt/<id>.
-Handed off early at the owner's request, so the new CEO session loads the token-saving tools (A-38).
+P6: all merged except P6-23 (built, in review) and P6-22 (owner). P6 gate passed. P7: 18 merged / 13 ready / 9 todo / 0 running. Blocked-owner: none.
+Both accounts were full at 20:26, so you start at 23:05 on c2.
 
 ## What I'd do next
-1. Bind run_538b6a8b3c5a, wait for the 4 worker_done (wait.sh). Heartbeats are only noise: ack them.
-2. P6-21 approve -> merge, then in main: cargo test -p alexia-core --lib and vm P6-21 alexia-hub with VMTEST="--bins --test voice_day", plus cargo test -p alexia-mesh. Changes -> one-liners yourself, else fixer (tries 4 already; it converged twice, so one more round is fine before blocked-owner).
-3. P7-01/02/22: P7-01 and P7-22 (opus, security: claude-code approvals from Telegram) get a full review; P7-02 a CEO check (allowed paths, lockfile only, pnpm check).
-4. Then P6 gate alone (build bins + C:/dev/Alexia-wt/gate.sh), whole-phase P6 reviewer, P6 notice on Telegram, then P7 rounds (no two Rust builds at once; memory).
+1. Bind run_538b6a8b3c5a (`orca orchestration run-use --id run_538b6a8b3c5a`; the PC restart dropped the binding once: worker-start then fails with consumer_fenced).
+2. Opus review of P6-23 (`source C:/dev/Alexia-wt/rv.sh; rv P6-23 P6`). On approve: merge, then in main `cargo test -p alexia-voice -p alexia-hub -p alexia-gateway --no-fail-fast` (JOBS=1) plus clippy for those, add Channel::unprompted to INTERFACES.md, push. Then P6 notice on Telegram (voice phase done; P6-22 is the owner trying it).
+3. P7 rounds: 3 Sonnet JS tasks at a time with `startf <id> P7 sonnet "<extra>"` and the extra rule used today (run plugin vitest, lint, invariants.mjs and invariant 07). Bridges P7-07..11 touch D217: CEO check must confirm nothing replies to other people as the owner. Rust Opus tasks P7-03, P7-05: one at a time, full Opus review.
 
 ## Watch out for
-- NEW TOOLS (A-38, this session's first users): rtk hook filters Bash output (cargo/orca/git). If output looks cut or a parser (msgs.py, grep on orca json) breaks, try `rtk proxy <cmd>` or check `rtk --help` for bypass; uninstall steps in OWNER.md A-38. caveman makes replies terse: keep owner-facing text plain and complete anyway. token-savior is an MCP server limited to C:\dev\Alexia.
-- Claude Code killed my background wait loop for low memory (4 workers + cargo). Its note says: don't restart it without the owner's word. The owner was told; they can start CEOs with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1.
-- Orca injects "You have N orchestration messages" turns; nearly all are heartbeats. Read with `python C:/dev/Alexia-wt/rdmsg.py <file>` (new helper; msgs.py misses bodies), then ack.
-- A worker-start can fail at agent_readiness (timeout) before the spec arrives: worker-show says failed/agent_readiness; release and re-dispatch to the same terminal.
-- P7 planner risks: WhatsApp/Signal unofficial (A-37); D217 on bridges: review P7-05, 07-11 hard; HealthKit under SideStore unproven; PHASE.md proposes its own done-when.
-- P7-01 decisions (LOG): 6 reserved channels incl. desktop; webhook.send {name,payload?}->{status,reply}, model never picks a URL; health.record same id + newer end = update.
-- c1 week 99% until 12-04 12:00: everything on c2 (67% 5h at handoff, resets 18:00).
+- My CEO check for JS plugins now: paths, grep child_process/shell, plugin vitest, pnpm lint, pnpm typecheck, node v3/ci/invariants.mjs AND pnpm invariants (it caught a hard-coded C:\Windows path and an overclaiming comment that node invariants missed). Only known pnpm invariants fail: #11 answers-with-no-keys (rate limits).
+- Don't block-wait: the owner rejected a 9-minute foreground wait. Orca injects a turn per message; `bash C:/dev/Alexia-wt/hb.sh` reads it, acks heartbeat-only deliveries, and prints REAL <delivery> for real ones.
+- The PC restart (owner) zeroed .git/refs/heads/cr3studioo/v3 and a PDB on D: (LNK1207). If HEAD looks broken: rewrite the ref from origin / reflog; delete the named .pdb.
+- Claude Code reaps background cargo under memory pressure; then ask the owner before rerunning (A-40 pattern). Run the gate with nothing else building, CARGO_BUILD_JOBS=1.
+- Reviews of security tasks keep finding new Windows edge cases (P7-22 took 4 reviews); tell review N to approve unless it can show a concrete failing input.
+- The hub was restarted at 15:29 (pid 7524) with the old 11-28 exe; the new release build at D:/alexia-target/main/release/alexia-hub.exe is not installed yet.
 
 ## Open owner asks
-- A-37: P7 accounts (later, in P7-40 checklist).
-- A-34: P6 voice choices (defaults go ahead). A-25, A-27, A-32: P4/P5 owner needs.
+- A-37: P7 accounts (later, P7-40 checklist). A-34: P6 voice choices (defaults go ahead; voice.render stays fish-only). A-25, A-27, A-32: P4/P5 owner needs.
 
 ## Decisions I made (also in LOG.md)
-- P7 planned early while P6-21 was fixed; non-Rust P7 tasks run beside it.
-- P6-21: speech.rs id fix (CEO #32) approved in scope; mesh pairing reserves hub ids.
-- A-38: installed Ponytail, caveman (plugin only), rtk hook, token-savior MCP, user CLAUDE.md on c1+c2; skipped pxpipe.
+- Pinned baileys 6.7.24 (7.0.0 one day old). Owner OK'd Sonnet past 87%. P6 review: 2 SECURITY + 2 SPEC findings became P6-23/P6-24; rest LATER. Fixed clock-dependent scheduler test cancel_stops. P7-22 allowed a 4th try (converging).
