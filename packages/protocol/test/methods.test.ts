@@ -75,6 +75,8 @@ describe('the specs and the code say the same thing', () => {
       ADULT_META,
       // v3 only (P5-01): marks a tool the hub feeds itself; v2 core never reads it.
       'alexia/hub-only',
+      // v3 only (P7-01): names the service a chat.poll tool speaks for; v2 core never reads it.
+      'alexia/service',
     ] as string[]
     const unknown = [...new Set(named)].filter((n) => !isAlexiaMethod(n) && !known.includes(n))
     expect(unknown, 'documented but not implemented').toEqual([])
