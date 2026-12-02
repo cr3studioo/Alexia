@@ -1065,3 +1065,5 @@
 - 2026-12-02 CEO #34: P7-01 question (add alexia/service to protocol methods.test.ts known list) went unanswered 40 min; worker sent failed. CEO added the one line (ae473e54, P5-01 precedent), test passes. Opus review ctx_b6ca9103755e.
 - 2026-12-02 CEO #34: P7-22 done (approve-server over token-guarded 127.0.0.1 socket, deny on every error). Opus review ctx_b8ca665c7e06. LATER: host 120 s tool limit denies late questions in long jobs.
 - 2026-12-02 CEO #34: P7-22 review changes: '~' path counted inside job dir (fail-open), unauthenticated socket holds slot (DoS), null JSON-RPC line unanswered. Opus fix round ctx_06e832e8eb75 (try 2).
+- 2026-12-02 CEO #34: P7-01 approve; merged 8f198f2e (protocol vitest 88/88, invariants, lint). 25 P7 tasks now ready.
+- 2026-12-02 CEO #34: P6 gate started (full workspace fmt/clippy/test/invariants + release hub build). No new workers: c2 at 87% 5h (resets 18:00), c1 week-full until 12-04.
