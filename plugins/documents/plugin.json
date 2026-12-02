@@ -3,8 +3,8 @@
   "manifest_version": 1,
   "id": "documents",
   "name": "Documents",
-  "summary": "Reads a document you give her — PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages, spreadsheets, notes and code — and changes text in Word, Markdown, text and CSV files.",
-  "version": "0.3.0",
+  "summary": "Reads PDF, Office, EPUB, web and text documents, edits Word, Markdown, text and CSV, and translates into a new file. Translating Word loses formatting inside a paragraph, such as a bold word.",
+  "version": "0.4.0",
   "license": "AGPL-3.0-only",
   "entry": {
     "run": "node",

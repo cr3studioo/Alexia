@@ -6,6 +6,7 @@ import { editDocument, Refused } from './edit.js'
 import { kindOf, READABLE } from './kinds.js'
 import { pageImages } from './pdf.js'
 import { cut, DEFAULT_LIMIT, read } from './read.js'
+import { translateDocument } from './translate.js'
 
 /**
  * Reading a document, which turns out to be the same sentence as hearing one.
@@ -310,6 +311,54 @@ alexia.tool(
     return {
       content: [{ type: 'text', text: `Made ${times}. Saved: ${done.path}` }],
       structuredContent: done,
+    }
+  },
+)
+
+alexia.tool(
+  'translate',
+  {
+    description:
+      'Translate a whole document in a folder the user has opened, into a new file beside it; the original is ' +
+      'never changed. Word (.docx) is translated paragraph by paragraph in a copy, keeping styles, tables and ' +
+      'pictures, though formatting inside a paragraph (one bold word) is lost. Markdown and plain text keep ' +
+      'their structure, with code and links untouched. Anything else readable (PDF, EPUB, PowerPoint, web ' +
+      'pages) comes back as a Word document. `to` and `from` are language codes or names.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'The full path of the document.' },
+        to: { type: 'string', description: 'The language to translate into, e.g. "cs" or "Czech".' },
+        from: { type: 'string', description: 'The language it is written in, if known.' },
+        glossary: {
+          type: 'object',
+          description: 'Terms that must be translated a particular way: term to translation.',
+          additionalProperties: { type: 'string' },
+        },
+      },
+      required: ['path', 'to'],
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async (args, ctx) => {
+    const sample = async (prompt, systemPrompt, maxTokens) => {
+      const answer = await alexia.server.server.createMessage(
+        { messages: [{ role: 'user', content: { type: 'text', text: prompt } }], systemPrompt, maxTokens },
+        { signal: ctx.mcpReq.signal, timeout: 120_000 },
+      )
+      return answer.content?.type === 'text' ? answer.content.text : ''
+    }
+    try {
+      const { text, ...done } = await translateDocument(args ?? {}, {
+        roots,
+        sample,
+        progress: (at, total, message) => alexia.progress(ctx, at, total, message),
+      })
+      return { content: [{ type: 'text', text }, alexia.file(done.path)], structuredContent: done }
+    } catch (error) {
+      if (error instanceof Refused) return refuse(error.message)
+      log.warn(`a document could not be translated (${String(error?.code ?? error?.name)})`)
+      return refuse('That file could not be translated, and the original was not changed.')
     }
   },
 )
