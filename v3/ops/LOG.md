@@ -1093,3 +1093,4 @@
 - 2026-12-02 CEO #34: dispatched P7-18 ctx_f77184ed4e94, P7-20 ctx_732760694bf4, P7-30 ctx_e5f803ed1ee5 (sonnet, c2 62%, JS; prompt adds invariant 07).
 - 2026-12-02 CEO #34: Plan P6 follow-ups merged (P6-23 opus, P6-24 sonnet). Planner: Channel lives in alexia-gateway (P6-23 adds Channel::unprompted with Urgency, also closes plain Says reaching speech with no policy); P6-24 keeps render fish-only (Piper/Qwen under speaker: chosen stays an owner choice, A-34). Dispatched P6-23 ctx_9f80722aa41f (opus, compiles, -p only). P6-24 waits for a slot (A-26: 4 workers).
 - 2026-12-02 CEO #34: P7-30 CEO check (paths, vitest 13, lint, typecheck, invariants, starts from its folder). Merged.
+- 2026-12-02 CEO #34: dispatched P6-24 ctx_736e80c9cccf (sonnet, c2, JS).
