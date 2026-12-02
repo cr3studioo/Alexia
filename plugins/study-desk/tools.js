@@ -3,6 +3,7 @@ import { open, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addDays, day, dueWithExams, grade, newCard, parseCards } from './cards.js'
+import { MathsError, calc, derivative, simplify, solve, tex } from './maths.js'
 import { CHUNK_MINUTES, chunkTranscript, fileStem, renderNote } from './notes.js'
 
 /**
@@ -91,6 +92,46 @@ export async function writeNew(folder, stem, content) {
     return file
   }
   throw new Error('Too many notes with the same name.')
+}
+
+/** A maths answer as a tool result: "= value" with the LaTeX alongside; a MathsError is the tool's error. */
+function worked(work) {
+  try {
+    const { text, ...structured } = work()
+    return say(text, structured)
+  } catch (error) {
+    if (error instanceof MathsError) return fail(error.message)
+    throw error
+  }
+}
+
+const equals = (out, value) => ({ text: `= ${value}`, ...out })
+
+/** The maths tools. They need nothing handed to them. */
+export const mathsTools = {
+  calc: ({ expr } = {}) =>
+    worked(() => {
+      const out = calc(expr)
+      return equals(out, out.value)
+    }),
+  simplify: ({ expr } = {}) =>
+    worked(() => {
+      const out = simplify(expr)
+      return equals(out, out.expr)
+    }),
+  derivative: ({ expr, variable } = {}) =>
+    worked(() => {
+      const out = derivative(expr, variable)
+      return equals(out, out.expr)
+    }),
+  solve: ({ equation, variable } = {}) =>
+    worked(() => {
+      const out = solve(equation, variable)
+      const latex = out.solutions.map((s) => `${variable.trim()} = ${tex(s)}`).join(', ')
+      if (out.solutions.length > 0) return equals({ ...out, latex }, out.solutions.join(', '))
+      const text = out.method === 'numeric' ? 'No real solution found between -1e6 and 1e6.' : 'There is no solution.'
+      return { text, ...out, latex }
+    }),
 }
 
 export function createStudy({ storage, capability, answers, sample, settings, roots, now = () => Date.now(), tz = () => 0 }) {

@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { fromJsonSchema, log, plugin } from '@alexia/sdk'
-import { createStudy } from './tools.js'
+import { createStudy, mathsTools } from './tools.js'
 
 /**
  * Study desk: notes from a lecture or meeting recording, and study sessions over those notes.
@@ -100,6 +100,25 @@ alexia.tool(
 )
 
 alexia.tool('exams', { description: 'The exams coming up. Takes no arguments.', annotations: RO }, () => study.exams())
+
+const string = (description) => ({ type: 'string', description })
+const maths = (name, description, properties) =>
+  alexia.tool(name, { description, inputSchema: object(properties, Object.keys(properties)), annotations: RO }, (args) =>
+    mathsTools[name](args ?? {}),
+  )
+
+maths(
+  'calc',
+  'Work out an expression exactly instead of guessing: arithmetic, unit conversion ("5 km/h to m/s"), physical constants (speedOfLight, gravitationConstant, planckConstant), complex numbers, matrices.',
+  { expr: string('The expression.') },
+)
+maths('simplify', 'Simplify an algebraic expression.', { expr: string('The expression.') })
+maths('derivative', 'Differentiate an expression.', { expr: string('The expression.'), variable: string('The variable, such as x.') })
+maths(
+  'solve',
+  'Solve an equation in one variable: linear and quadratic exactly, anything else numerically (up to 5 real roots between -1e6 and 1e6).',
+  { equation: string('The equation, such as x^2 = 4.'), variable: string('The variable, such as x.') },
+)
 
 alexia.tool(
   'notice_items',
