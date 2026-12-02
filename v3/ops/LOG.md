@@ -1084,3 +1084,4 @@
 - 2026-12-02 CEO #34: P6 GATE PASSED (known D: same-drive only: trust_makes_tools_reviewed, servers_persist, add_server_hosted_unreviewed, + mcp remote tools_carry_device same cause). First rerun hit LNK1207 corrupt PDB from the restart (deleted). CEO fixed clock-dependent scheduler test cancel_stops (failed in the evening). 161 suites ok.
 - 2026-12-02 CEO #34: P6 whole-phase Opus review ctx_d34c674a6e69 (main checkout, read-only). Dispatched P7-16 ctx_830ea523eb0b, P7-17 ctx_3501533eba07 (sonnet, c2, JS).
 - 2026-12-02 CEO #34: P7-22 fix round 2 done (68b9e4ca: unresolved existing path parts outside; cmdArg escapes every win32 arg). Focused Opus review 3 ctx_3d0c89ea5e7e (incl. claude_path escaping).
+- 2026-12-02 CEO #34: P7-22 review 3 changes: claude_path command unescaped on win32 (space breaks, & runs), .cmd shims re-parse args (BatBadBut). Path checks (1) and deny paths (3) now OK. Opus fix round 3 (try 4); converging, so one more before blocked-owner.
