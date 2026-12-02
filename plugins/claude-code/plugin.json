@@ -12,7 +12,7 @@
       "index.js"
     ]
   },
-  "alexia_protocol": 2,
+  "alexia_protocol": 7,
   "mcp_protocol": "2025-11-25",
   "requires": [
     {
@@ -26,6 +26,10 @@
     {
       "cap": "fs.write_scoped",
       "why": "Because writing code means changing files in that folder."
+    },
+    {
+      "cap": "net.listen",
+      "why": "To hear Claude Code's permission questions on this PC only (127.0.0.1), so you can answer them from your phone."
     }
   ],
   "provides": [
@@ -55,6 +59,18 @@
       "step": 1,
       "default": 10,
       "hint": "Minutes. A coding job that has not finished by then is stopped."
+    },
+    {
+      "type": "choice",
+      "key": "ask_me",
+      "label": "Ask me before",
+      "default": "edits_and_commands",
+      "hint": "When Claude Code wants permission, you get the question where you are, with Yes and No. No answer in time is No.",
+      "options": [
+        { "value": "edits_and_commands", "label": "Edits and commands", "hint": "You are asked before it changes a file or runs a command." },
+        { "value": "commands", "label": "Commands only", "hint": "It changes files in the project folder without asking. Commands, and anything outside the folder, are still asked." },
+        { "value": "never", "label": "Never", "hint": "Nothing is asked. Claude Code does only what its own settings already allow." }
+      ]
     },
     {
       "type": "status",
