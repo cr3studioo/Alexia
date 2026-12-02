@@ -25,7 +25,11 @@ use tokio_util::sync::CancellationToken;
 use crate::phone::PhoneChannel;
 
 /// The only capabilities a phone may feed (D-P5-5), with each one's batch limit (P5-01).
-pub const SENSE_CAPS: [(&str, usize); 2] = [("location.record", 500), ("photos.index", 200)];
+pub const SENSE_CAPS: [(&str, usize); 3] = [
+    ("location.record", 500),
+    ("photos.index", 200),
+    ("health.record", 500),
+];
 
 /// One Status push per this at most.
 const STATUS_EVERY: Duration = Duration::from_secs(1);
@@ -716,6 +720,22 @@ mod tests {
                 id: "batch-2".into()
             }
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn health_record_is_a_sense_cap() {
+        assert!(SENSE_CAPS.contains(&("health.record", 500)));
+        let mut r = rig("health", Some("health.record")).await;
+        r.phone
+            .say(&sense_line("batch-h", "health.record", 3))
+            .await;
+        assert_eq!(
+            r.phone.read().await,
+            PhoneDown::Took {
+                id: "batch-h".into()
+            }
+        );
+        assert_eq!(r.feed.batches_handed(), 1, "the provider got it");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

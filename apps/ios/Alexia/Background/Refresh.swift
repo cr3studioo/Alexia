@@ -29,6 +29,7 @@ enum Refresh {
     /// Must run before the app finishes launching.
     static func register() {
         _ = path // start watching the network now, so it has reported by the time a task asks
+        HealthSync.start() // sends when the app becomes active
         _ = BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshID, using: nil) { task in
             handle(task) { await syncOnce() }
         }
@@ -78,6 +79,7 @@ enum Refresh {
         if !Task.isCancelled, SyncPolicy.decide(conditions()).contains(.places) {
             await PlacesSync.send()
         }
+        if !Task.isCancelled { await HealthSync.send() }
         if !Task.isCancelled { await DigestSync.afterSync() }
         if !Task.isCancelled { await StatusSync.afterSync() }
         await letGo()

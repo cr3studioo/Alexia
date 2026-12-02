@@ -28,6 +28,8 @@
 	<string>So Alexia can remember where you have been. It stays on your PC.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>So Alexia can remember where you have been. It stays on your PC.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>So Alexia can tell you about your sleep, workouts, steps and resting heart rate. It stays on your own devices.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>So Alexia can find your photos by what is in them. Photos never leave this iPhone.</string>
 	<key>NSLocalNetworkUsageDescription</key>
