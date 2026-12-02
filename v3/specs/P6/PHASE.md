@@ -276,6 +276,8 @@ Crate paths are under `v3/crates/`; app paths under `apps/ios/`.
 | P6-20 | INTERFACES.md for P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | `v3/specs/INTERFACES.md` |
 | P6-21 | A voice day, simulated | sonnet | P6-12, P6-14, P6-16 | `alexia-hub/tests/voice_day.rs (new)` |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | `v3/ops/reports/P6-e2e.md` |
+| P6-23 | Follow-up: only the owner's voice once enrolled and in calls; urgent notices spoken | opus | none (P6 merged) | `alexia-voice/{src/turns.rs, tests/turns.rs}`, `alexia-hub/src/speech.rs`, `alexia-gateway/{src/channel.rs, src/gateway.rs, tests/unprompted.rs (new)}` |
+| P6-24 | Follow-up: `voice.render` gives WAV and takes a mood | sonnet | none (P6 merged) | `plugins/voice/{render.js (new), index.js, test/render.test.js (new)}` |
 
 22 tasks: 8 opus (new cross-crate interfaces, audio threads, the turn machine, the hub's
 concurrency, FFI), 14 sonnet.
