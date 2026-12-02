@@ -1100,3 +1100,4 @@
 - 2026-12-02 CEO #34: dispatched P7-34 ctx_e06f3b6616ff (sonnet). c2 at 85% 5h (resets 23:00): no new dispatch until reset.
 - 2026-12-02 CEO #34: P6-24 CEO check (paths, voice+live-voice vitest 104, lint, typecheck, invariants). Merged.
 - 2026-12-02 CEO #34: P7-34 asked to update 2 expected arrays in persona tests outside its paths (new provides/command); allowed.
+- 2026-12-02 CEO #34: P7-31 CEO check (paths, vitest 10, lint, typecheck, starts). pnpm invariants caught an overclaiming comment ('nothing finer leaves this computer'); CEO reworded. Merged. LATER: home_lat/lon kept in plugin kv, not settings.
