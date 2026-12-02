@@ -677,6 +677,175 @@ Engine → hub (`EngineDown`):
 plugin opens a port in v3; it is loopback-only, declared with `net.listen`, and authenticated by
 a token that was handed over the plugin's own stdio.
 
+### P7: everything else
+
+Added for v3's phase P7 (`v3/specs/P7/PHASE.md`). **These names are final**: plugin manifests copy
+them into `provides`, and the hub calls some of them by name. Like P5 and P6, **arguments and
+results are camelCase** (`waitMs`, `fromSelf`, `replyTo`). A result is a `CallToolResult` whose
+`structuredContent` holds the shape given below and whose text is a readable version of it. Times
+are Unix milliseconds. The right-hand column is history: the P7 task that first provides each
+name. No contract depends on that provider, and any plugin may provide the same name.
+
+| Name | Contract | First provided by |
+|---|---|---|
+| `chat.poll` | how long to wait in; the new messages in the owner's chat on some messaging service out. Read-only. The tool names the service it speaks for. The hub calls it itself; a model never needs to | P7-07..P7-11 |
+| `chat.send` | a chat, text and optional files in; the new message's id out. Refused for any chat that is not the owner's own | P7-07..P7-11 |
+| `chat.edit` | a chat, a message id and new text in; nothing out. Optional: without it the hub sends a new message instead | P7-07..P7-11 |
+| `chat.react` | a chat, a message id and an emoji in; nothing out. Optional: without it nothing happens | P7-07..P7-11 |
+| `chat.typing` | a chat in; nothing out. Optional: without it nothing happens | P7-07..P7-11 |
+| `turn.finished` | one answered turn of the owner's in (what was said, what she answered, where, when); **nothing out**. Fanned out to every provider | P7-34 |
+| `web.search` | words in; a list of public search results out. Read-only, needs no account and no key | P7-12 |
+| `browser.submit` | a browser tab (and, for a purchase, the total) in; whether the form was submitted out. **Always asks the owner first**, in every permission mode | P7-19 |
+| `document.create` | a title and Markdown in; a new Word, PowerPoint, PDF or Markdown file out, offered as an attachment | P7-14 |
+| `health.record` | a batch of health samples the owner's iPhone read in; how many were new out. The hub calls it itself | P7-28 |
+| `music.now` | nothing in; what this computer is playing right now out. Read-only | P7-33 |
+| `weather.forecast` | a place (or nothing, for home) in; the hourly and daily forecast out. Read-only | P7-31 |
+| `webhook.send` | the name of one of the owner's listed webhooks and a JSON payload in; the HTTP status out | P7-39 |
+
+**Why channels became plugins** (D-P7-1, D-P7-2). Until P7 every way to reach her (Telegram, the
+window, the phone, speech) was compiled into the hub. WhatsApp, iMessage, Discord, Signal and
+email are not: each is a plugin that provides `chat.poll` and `chat.send`, and the hub has one
+generic bridge that turns any such plugin into a channel. The channel's name is something the
+plugin declares, not something core knows, so no v3 source names a service. A channel is a way
+in; deleting it must leave her reachable everywhere else, and so it is: delete the plugin folder
+and that channel is gone, while every other channel works as before. Because these plugins can
+speak through the owner's own accounts, **she never writes to anyone but the owner** (D217), and
+that rule is enforced twice. The hub's bridge answers only chats the owner paired with a six-digit
+code and refuses to send to any other. And each plugin refuses, in its own code, any recipient
+that is not the owner's own self-chat ("Message yourself", "Note to Self", the owner's own
+handle) or a chat the owner paired with it (a bot's direct message, a mailbox's owner addresses).
+Either check alone stops a message to a stranger.
+
+**`turn.finished` is fanned out, not resolved**, like `notice.items` in the P3 section: core asks
+every provider at once (`McpHost::call_capability_all`), each under a five-second limit, and
+ignores what comes back. Every other name in this section resolves to one provider as usual.
+
+#### The shapes
+
+The parts several shapes share:
+
+- `ChatIn = { chat: string, id: string, fromSelf: boolean, sender: string, text: string, files: [InPart], at: number, replyTo?: string }`.
+  `chat` and `id` are the service's own ids, as strings. `fromSelf` is true when the message was
+  written by the account the plugin signs in as (the owner's own account, for a service that
+  speaks through it); a bot or a mailbox sets it false. `at` is Unix ms.
+- `InPart = OutPart = { name: string, mime: string, data: string }`. `data` is base64 (standard,
+  padded) of the file's bytes, at most 10 MB decoded, so a provider on another device needs no
+  shared path. A part that is larger or not base64 is dropped by the reader.
+- `HealthItem = { id: string, kind: "sleep" | "workout" | "steps" | "restingHr", start: number, end: number, value?: number, unit?: string, stage?: "inBed" | "asleep" | "awake" | "core" | "deep" | "rem", activity?: string, device?: string }`.
+  `id` is the HealthKit sample's UUID (a day's steps use `steps:<yyyy-mm-dd>`); `start` and `end`
+  are Unix ms.
+
+**`chat.poll`** — a messaging plugin (WhatsApp, iMessage, Discord, Signal, email).
+- In: `{ waitMs: integer 0..25000 }`.
+- Out: `structuredContent: { messages: [ChatIn] }`. A long poll: it returns at once when anything
+  is queued, else after at most `waitMs` with an empty list. Only messages the plugin would accept
+  are returned (for a service on the owner's own account: the self-chat only).
+- Annotations: `readOnlyHint: true`.
+- `_meta`: `{ "alexia/provides": ["chat.poll"], "alexia/service": "<name>", "alexia/hub-only": true }`.
+  `<name>` matches `[a-z][a-z0-9-]{1,23}` and is not one of `telegram`, `phone`, `device`,
+  `speech`, `window`, `desktop` (the built-in channels). It is the channel's name everywhere in
+  the hub. Two plugins naming one service: the hub uses the first and says so once in its log.
+- Called by nobody but the hub: it is fanned to no one, and the hub calls each provider's tool
+  itself.
+- Absent: there is no such channel. Nothing is said.
+
+**`chat.send`** — the same plugin.
+- In: `{ chat: string, text: string, files?: [OutPart], voice?: boolean, replyTo?: string }`.
+  `voice: true` asks for the text's audio file in `files` to be sent as a voice note where the
+  service has them.
+- Out: `structuredContent: { id: string }`, the new message's id.
+- Refused (`isError: true`, a sentence such as "I only write in your own WhatsApp chat.") for any
+  `chat` that is not the owner's own self-chat or a chat the owner paired. A plugin may support
+  fewer fields (no `voice`, no `files`); what it cannot send it says in the text.
+- Annotations: `openWorldHint: true`. `_meta`: `"alexia/hub-only": true`.
+
+**`chat.edit`**, **`chat.react`**, **`chat.typing`** — optional, the same plugin.
+- In: `chat.edit` `{ chat, id, text }`; `chat.react` `{ chat, id, emoji }`; `chat.typing` `{ chat }`.
+- Out: `structuredContent: {}`.
+- The same refusal as `chat.send`. `_meta`: `"alexia/hub-only": true`.
+- Absent: for `chat.edit` the hub sends a new message instead of changing one; for the other two
+  nothing happens.
+
+**`turn.finished`** — persona (styles, the bond, wins), and anything else that wants to know.
+- In: `{ said: string, answered: string, channel: string, at: number }`. `said` is the owner's
+  text, `answered` her reply's text, `channel` the name of the channel the turn came from, or
+  `"window"` / `"desktop"`.
+- Out: nothing core reads.
+- Core calls it after every answered turn of the owner's, in either lane, once the reply is
+  stored. Never for a guest, a scheduled or other background run, or a conversation holding
+  private pictures. Fanned out (see above), five seconds each, and nothing waits for it.
+- The provider must return at once and never sends anything to anyone because of it alone; what it
+  learns may change what it answers the next time it is asked (`persona.personality`, a brief).
+- Absent: nothing happens.
+
+**`web.search`** — web-research.
+- In: `{ query: string, limit?: integer 1..20 (default 8), fresh?: boolean }`. `fresh` asks for
+  recent results first.
+- Out: `structuredContent: { results: [{ title: string, url: string, snippet: string }] }`, best
+  first. `text`: one line per result, "title — url". No page is fetched.
+- A public search from this computer, with no account and no key.
+- Annotations: `readOnlyHint: true`.
+- Absent: "I can't search the web from here."
+
+**`browser.submit`** — browser-pilot.
+- In: `{ tab: string, selector?: string, purchase?: { total: string, currency: string, merchant: string } }`.
+  `selector` picks the form when a page has more than one; `purchase` is given whenever the
+  submit buys something.
+- Out: `structuredContent: { submitted: boolean, url: string }`. `submitted: false` when the owner
+  said no; `url` is the page's address afterwards.
+- **Always asks the owner first** through `elicitation/create`, in every permission mode and from
+  every kind of run (D-P7-4): the question names the site, the page and the form's fields, and
+  for a purchase the merchant and the total. A plugin that cannot ask refuses ("I can only submit
+  after asking you, and I can't ask from here."). It never types a card number.
+- Annotations: `openWorldHint: true`, `destructiveHint: true`, `readOnlyHint: false`.
+
+**`document.create`** — report-maker.
+- In: `{ kind: "report" | "slides", title: string, markdown: string, format?: "docx" | "pptx" | "pdf" | "md" }`.
+  Without `format`, a report is `docx` and slides are `pptx`.
+- Out: `structuredContent: { path: string, name: string, mime: string }`.
+- Writes a new file in the provider's own folder and offers it as an attachment. It never
+  overwrites: a name already taken becomes `name (2).docx`.
+
+**`health.record`** — life-log.
+- In: `{ items: [HealthItem] }`, at most 500 items.
+- Out: `structuredContent: { added: integer, skipped: integer }`. An item whose `id` and `end`
+  are both already kept is skipped (the phone resends after a lost link). An item whose `id` is
+  kept with an earlier `end` replaces it and counts as added (a day's steps grow during the day).
+- The hub feeds it the batches the phone's `sense` lines carry (P7-27), as for `location.record`.
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+  `_meta`: `{ "alexia/provides": ["health.record"], "alexia/hub-only": true }`.
+- Absent: the hub drops the batch and logs one line.
+
+**`music.now`** — now-playing.
+- In: `{}`.
+- Out: `structuredContent: { playing: boolean, title?: string, artist?: string, app?: string, since?: number }`,
+  read from the operating system's media session. Nothing playing: `{ playing: false }`.
+- Annotations: `readOnlyHint: true`.
+- Absent: the orb does not react to music.
+
+**`weather.forecast`** — weather-desk.
+- In: `{ lat?: number, lon?: number, place?: string, hours?: integer 1..72 (default 24) }`.
+  With neither a place nor coordinates, the owner's home from the provider's settings.
+- Out: `structuredContent: { place: string, hours: [{ at: number, tempC: number, rainMm: number, rainChance: number, windKmh: number, code: integer }], daily: [{ date: string, minC: number, maxC: number, rainMm: number }] }`.
+  `code` is the WMO weather code; `rainChance` a percentage; `date` is `YYYY-MM-DD`.
+- Needs no key (Open-Meteo).
+- Annotations: `readOnlyHint: true`.
+
+**`webhook.send`** — hook-bridge.
+- In: `{ name: string, payload?: object }`. `name` is one of the webhooks the owner listed in the
+  provider's settings; **the URL is never an argument**, so a model cannot pick where data goes.
+  `payload` is sent as the JSON body, at most 64 KiB.
+- Out: `structuredContent: { status: integer, reply: string }`. `reply` is at most 2 KiB of what
+  the webhook answered, and is untrusted text from outside.
+- An unknown name is refused with a sentence naming the listed ones.
+- Annotations: `openWorldHint: true`, `destructiveHint: false`.
+
+**Hidden from the model.** `chat.*` and `health.record` are fed or called by the hub, not chosen
+by a model: their tools carry `"alexia/hub-only": true`, as P5's `location.record` does. A host
+that does not know the key still works: a model that called `chat.send` itself would be refused
+by the plugin for any chat but the owner's, and would be asked first because the tool is
+open-world.
+
 ---
 
 ## Adding a name
