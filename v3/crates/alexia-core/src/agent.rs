@@ -338,12 +338,22 @@ pub(crate) fn guest_turn(store: &Store, origin: &Origin) -> Option<String> {
     )
 }
 
-/// Channels whose chat is a paired device's id (the hub's `device` and `phone` faces).
-const DEVICE_CHANNELS: &[&str] = &["device", "phone"];
+/// Channels whose chat is a paired device's id (the hub's `device` and `phone` faces, and
+/// `speech`, whose chat is the source that heard the owner).
+const DEVICE_CHANNELS: &[&str] = &["device", "phone", SPEECH];
+/// The gateway channel of a spoken turn (the hub's speech face).
+const SPEECH: &str = "speech";
+/// The speech chat of this PC's own microphone. This PC is the owner, as the window is.
+const HUB: &str = "hub";
 
-/// A non-primary chat the store knows is the owner's: a live paired device on a device face,
-/// or a chat in `_core/<channel>_owners` (Telegram keeps every paired chat there).
-fn owner_chat(store: &Store, channel: &str, chat: &str) -> alexia_store::Result<bool> {
+/// A non-primary chat the store knows is the owner's, failing closed: this PC's own mic on
+/// `speech`, a live (not revoked) paired device on a device face, or a chat in
+/// `_core/<channel>_owners` (Telegram keeps every paired chat there). Shared with the hub's
+/// kill switch (`kill::is_owner`), so both decide the owner alike.
+pub fn owner_chat(store: &Store, channel: &str, chat: &str) -> alexia_store::Result<bool> {
+    if channel == SPEECH && chat == HUB {
+        return Ok(true);
+    }
     if DEVICE_CHANNELS.contains(&channel)
         && store.device(chat)?.is_some_and(|d| d.revoked_at.is_none())
     {
@@ -1605,6 +1615,46 @@ mod tests {
             decide("7", Ok(None), || Ok(None), || Ok(false)).as_deref(),
             Some(SOMEONE)
         );
+    }
+
+    fn paired(store: &Store, id: &str) {
+        store
+            .device_put(&alexia_store::DeviceRow {
+                id: id.into(),
+                name: id.into(),
+                endpoint: format!("ep-{id}"),
+                role: "limb".into(),
+                platform: "test".into(),
+                hello: Value::Null,
+                hints: Value::Null,
+                paired_at: 1,
+                last_seen: None,
+                revoked_at: None,
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn spoken_turns_are_the_owner_only_from_this_pc_or_a_live_device() {
+        let store = Store::open_in_memory().unwrap();
+        paired(&store, "mac1");
+        paired(&store, "old");
+        assert!(store.device_revoke("old", 2).unwrap());
+        let said = |chat: &str| {
+            guest_turn(
+                &store,
+                &Origin::Channel {
+                    channel: SPEECH.into(),
+                    chat: chat.into(),
+                },
+            )
+        };
+        assert_eq!(said(HUB), None);
+        assert_eq!(said("mac1"), None);
+        assert_eq!(said("old").as_deref(), Some(SOMEONE));
+        assert_eq!(said("nobody").as_deref(), Some(SOMEONE));
+        // `hub` is this PC only on speech, not on another face.
+        assert!(!owner_chat(&store, "device", HUB).unwrap());
     }
 
     #[test]
