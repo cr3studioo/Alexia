@@ -1,0 +1,14 @@
+{
+  "name": "@alexia/plugin-report-maker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@alexia/sdk": "workspace:*",
+    "docx": "9.16.2",
+    "marked": "18.4.0",
+    "pdfkit": "0.21.0",
+    "pptxgenjs": "4.0.1"
+  }
+}

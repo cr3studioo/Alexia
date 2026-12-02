@@ -1,0 +1,14 @@
+{
+  "name": "@alexia/plugin-data-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@alexia/sdk": "workspace:*",
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@resvg/resvg-js": "2.6.2",
+    "vega": "6.4.0",
+    "vega-lite": "6.5.0"
+  }
+}
