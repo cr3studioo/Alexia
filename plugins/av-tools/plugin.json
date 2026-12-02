@@ -1,0 +1,27 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "av-tools",
+  "name": "Video and audio",
+  "summary": "Trims, joins, converts and shrinks video and audio on this computer, and adds subtitles.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.download", "why": "To fetch ffmpeg once: from github.com/BtbN/FFmpeg-Builds on Windows, and from evermeet.cx on a Mac." },
+    { "cap": "proc.spawn", "why": "To run ffmpeg, which it downloads." },
+    { "cap": "fs.read_scoped", "why": "To read your videos and save the results beside them." },
+    { "cap": "fs.write_scoped", "why": "To read your videos and save the results beside them." },
+    { "cap": "fs.own_dir", "why": "To keep ffmpeg and its working files in a folder of its own." },
+    { "cap": "voice.transcribe", "why": "To make subtitles from speech." }
+  ],
+  "storage": { "namespace": "av-tools", "dir": true },
+  "settings": [
+    { "type": "action", "key": "install", "label": "Download ffmpeg", "tool": "install", "hint": "Downloads it now rather than on first use." },
+    { "type": "progress", "key": "fetching", "label": "Downloading" },
+    { "type": "status", "key": "status", "label": "State" }
+  ]
+}
