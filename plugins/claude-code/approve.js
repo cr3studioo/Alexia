@@ -28,6 +28,9 @@ export const ELICIT_WAIT = 100_000
 /** Ours: a little over the host's, so its own `cancel` is what normally arrives. */
 export const ASK_MS = ELICIT_WAIT + 10_000
 
+/** How long a new connection has to send its token before it is closed. */
+export const TOKEN_MS = 3_000
+
 /** The one MCP tool name Claude Code is pointed at. */
 export const PROMPT_TOOL = 'mcp__alexia__approve'
 
@@ -49,8 +52,10 @@ const sameToken = (a, b) => {
  * Starts a 127.0.0.1 server on port 0 for one job. Resolves `{port, token, host, close}`.
  *
  * Each connection: first line `{"token"}`; then lines `{"id","tool","input"}`; each answered
- * `{"id","allow":bool,"message"?}`. At most one open connection (a second is closed at once);
- * a line over {@link MAX_LINE} closes the connection; a wrong token closes it.
+ * `{"id","allow":bool,"message"?}`. Only a connection that has sent the right token takes the
+ * one slot; once it is taken every other connection is closed. A connection that sends no right
+ * token within {@link TOKEN_MS} is closed, so a silent stranger cannot hold the job's questions.
+ * A line over {@link MAX_LINE} closes the connection; a wrong token closes it.
  *
  * `decide({tool, input})` resolves `{allow, message?}` or a boolean. Anything else, or a throw,
  * is deny.
@@ -58,14 +63,22 @@ const sameToken = (a, b) => {
 export function startApprovals({ decide, log = () => {} }) {
   const token = randomBytes(32).toString('hex')
   let open
+  const waiting = new Set()
   const server = createServer((socket) => {
     if (open !== undefined) {
       log('A second connection to the approval socket was refused.')
       socket.destroy()
       return
     }
-    open = socket
+    waiting.add(socket)
+    const late = setTimeout(() => {
+      log('A connection to the approval socket sent no token in time, so it was closed.')
+      socket.destroy()
+    }, TOKEN_MS)
+    late.unref()
     socket.on('close', () => {
+      clearTimeout(late)
+      waiting.delete(socket)
       if (open === socket) open = undefined
     })
     socket.on('error', () => {})
@@ -91,6 +104,15 @@ export function startApprovals({ decide, log = () => {} }) {
           socket.destroy()
           return
         }
+        if (open !== undefined) {
+          log('A second connection to the approval socket was refused.')
+          socket.destroy()
+          return
+        }
+        clearTimeout(late)
+        waiting.delete(socket)
+        open = socket
+        for (const other of waiting) other.destroy()
         trusted = true
         return
       }
@@ -147,6 +169,7 @@ export function startApprovals({ decide, log = () => {} }) {
         close: () =>
           new Promise((done) => {
             open?.destroy()
+            for (const socket of waiting) socket.destroy()
             server.close(() => done())
           }),
       })
@@ -240,11 +263,19 @@ function real(p) {
   }
 }
 
+/**
+ * Paths we will not try to place, so they count as outside: `~` (Claude Code expands it to the
+ * home folder), a drive-relative `C:x`, and on macOS/Linux anything written the Windows way.
+ */
+const unplaceable = (p) =>
+  /^~/.test(p) || /^[A-Za-z]:(?![\\/])/.test(p) || (process.platform !== 'win32' && /^([A-Za-z]:|\\)/.test(p))
+
 /** True when `p` (relative to `dir` if relative) is `dir` or inside it, links followed. */
 export function inside(p, dir) {
-  if (typeof dir !== 'string' || dir === '') return false
+  if (typeof dir !== 'string' || dir === '' || typeof p !== 'string' || p === '' || unplaceable(p)) return false
   const base = real(dir)
   const target = real(isAbsolute(p) ? p : join(dir, p))
+  if (!isAbsolute(base) || !isAbsolute(target)) return false
   const fold = (s) => (process.platform === 'win32' || process.platform === 'darwin' ? s.toLowerCase() : s)
   const rel = relative(fold(base), fold(target))
   return rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))

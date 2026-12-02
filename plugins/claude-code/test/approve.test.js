@@ -12,6 +12,7 @@ import {
   PROMPT_TOOL,
   SAID_NO,
   SERVER_PATH,
+  TOKEN_MS,
   decider,
   needsAsking,
   question,
@@ -130,6 +131,27 @@ describe('the approval socket', () => {
     await first.send({ id: 1, tool: 'Write', input: { file_path: 'x', content: 'y'.repeat(MAX_LINE + 10) } })
     await first.closed()
   })
+
+  test(
+    'a silent connection neither holds the slot nor lasts',
+    async () => {
+      const a = await approvals(async () => ({ allow: true }))
+      // Alone, it is closed once its time to send a token is up.
+      const alone = client(a.port)
+      await alone.ready
+      const started = Date.now()
+      await alone.closed()
+      expect(Date.now() - started).toBeGreaterThanOrEqual(TOKEN_MS - 200)
+
+      // First in, saying nothing: the real approve-server still gets its question answered.
+      const silent = client(a.port)
+      await silent.ready
+      const s = mcpServer({ ALEXIA_APPROVE_PORT: String(a.port), ALEXIA_APPROVE_TOKEN: a.token })
+      expect(await s.approve({ tool_name: 'Bash', input: { command: 'ls' } })).toEqual({ behavior: 'allow', updatedInput: { command: 'ls' } })
+      await silent.closed()
+    },
+    SLOW,
+  )
 
   test('a throw in decide is deny', async () => {
     const a = await approvals(async () => {
@@ -257,6 +279,19 @@ describe('the policy', () => {
     }
     expect(needsAsking('Edit', { file_path: 'x.js' }, { askMe: 'commands', dir: '' })).toBe(true)
 
+    // Claude Code expands ~ to the home folder, so ~ is never the job's dir.
+    const commands = { askMe: 'commands', dir }
+    expect(needsAsking('Edit', { file_path: '~/.bashrc' }, commands)).toBe(true)
+    expect(needsAsking('Write', { file_path: '~\\x' }, commands)).toBe(true)
+    expect(needsAsking('Write', { file_path: '~' }, commands)).toBe(true)
+    // A relative walk out, even one that starts inside.
+    expect(needsAsking('Write', { file_path: 'src/../../escape.txt' }, commands)).toBe(true)
+    // Another drive, a drive-relative path, and a UNC share.
+    const drive = /^[A-Za-z]:/.test(dir) && dir[0].toUpperCase() === 'Z' ? 'Y' : 'Z'
+    expect(needsAsking('Edit', { file_path: `${drive}:\\x.js` }, commands)).toBe(true)
+    expect(needsAsking('Edit', { file_path: `${drive}:x.js` }, commands)).toBe(true)
+    expect(needsAsking('Edit', { file_path: '\\\\server\\share\\x.js' }, commands)).toBe(true)
+
     const { elicit, asked } = owner({ action: 'decline' })
     const reply = await askThrough(elicit, { askMe: 'commands', dir, tool: 'Edit', input: { file_path: '../out.js' } })
     expect(reply).toEqual({ id: 7, allow: false, message: SAID_NO })
@@ -291,7 +326,13 @@ function mcpServer(env) {
     const r = await call('tools/call', { name: 'approve', arguments: args })
     return JSON.parse(r.result.content[0].text)
   }
-  return { call, approve }
+  /** A raw line whose reply carries `id: null`. */
+  const raw = (text) =>
+    new Promise((done) => {
+      waiting.set(null, done)
+      child.stdin.write(text + '\n')
+    })
+  return { call, approve, raw }
 }
 
 describe('approve-server.js', () => {
@@ -323,6 +364,13 @@ describe('approve-server.js', () => {
 
       const unknown = await s.call('tools/call', { name: 'something_else', arguments: {} })
       expect(unknown.error).toBeDefined()
+
+      // A line that is JSON but not a request object gets Invalid Request, not silence.
+      for (const text of ['null', '42', '"x"', '[]', 'true']) {
+        expect(await s.raw(text)).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } })
+      }
+      // And the server still answers after them.
+      expect((await s.call('ping', {})).result).toEqual({})
     },
     SLOW,
   )

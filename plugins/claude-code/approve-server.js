@@ -171,6 +171,10 @@ lines.on('line', (text) => {
     send({ id: null, error: { code: -32700, message: 'Parse error' } })
     return
   }
+  if (message === null || typeof message !== 'object' || Array.isArray(message)) {
+    send({ id: null, error: { code: -32600, message: 'Invalid Request' } })
+    return
+  }
   void handle(message).catch(() => {})
 })
 lines.on('close', () => process.exit(0))
