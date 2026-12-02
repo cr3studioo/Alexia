@@ -1114,3 +1114,4 @@
 - 2026-12-02 23:21 P7-11 built (vitest 13). Trust rests on topmost Authentication-Results (spoofable if a receiver does not stamp), so full Opus review per A-24.
 - 2026-12-02 23:21 P7-21 asked how orca_dispatch passes task text; answered B (existing task id, no text on argv, per spec).
 - 2026-12-02 23:29 P7-21 merged (CEO check: vitest 12, lint, typecheck, invariants ok; task text on stdin, dirs scoped to MCP roots, .cmd args escaped). LATER: orca reply --body puts the owner's reply on argv (Orca has no stdin option).
+- 2026-12-02 23:30 Dispatched P7-25 (sonnet, plugin tests allowed after pnpm typecheck).
