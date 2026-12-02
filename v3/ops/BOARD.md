@@ -335,7 +335,7 @@
 | P7-26 | av-tools: video and audio | P7 | sonnet | P7-01, P7-02 | plugins/av-tools/** (not package.json) | ready | 0 |  |  |
 | P7-27 | iPhone: health to the hub | P7 | sonnet | P7-01 | apps/ios/Alexia/{Sense/Health.swift, Sense/HealthSync.swift, Background/Refresh.swift, ... | ready | 0 |  |  |
 | P7-28 | life-log: sleep and fitness | P7 | sonnet | P7-01, P7-02 | plugins/life-log/** (not package.json) | merged | 1 | cr3studioo/v3-P7-28 | CEO check |
-| P7-29 | life-log: medication, habits, journal and mood | P7 | sonnet | P7-28 | plugins/life-log/{plugin.json, index.js, meds.js, habits.js, journal.js, test/meds.test... | running | 1 | cr3studioo/v3-P7-29 | ctx_73facae2ae6d |
+| P7-29 | life-log: medication, habits, journal and mood | P7 | sonnet | P7-28 | plugins/life-log/{plugin.json, index.js, meds.js, habits.js, journal.js, test/meds.test... | merged | 1 | cr3studioo/v3-P7-29 | CEO check |
 | P7-30 | kitchen: meals and groceries | P7 | sonnet | P7-01, P7-02 | plugins/kitchen/** (not package.json) | ready | 0 |  |  |
 | P7-31 | weather-desk: weather-aware suggestions | P7 | sonnet | P7-01, P7-02 | plugins/weather-desk/** (not package.json) | ready | 0 |  |  |
 | P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | todo | 0 |  |  |
