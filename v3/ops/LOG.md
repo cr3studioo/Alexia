@@ -1067,3 +1067,5 @@
 - 2026-12-02 CEO #34: P7-22 review changes: '~' path counted inside job dir (fail-open), unauthenticated socket holds slot (DoS), null JSON-RPC line unanswered. Opus fix round ctx_06e832e8eb75 (try 2).
 - 2026-12-02 CEO #34: P7-01 approve; merged 8f198f2e (protocol vitest 88/88, invariants, lint). 25 P7 tasks now ready.
 - 2026-12-02 CEO #34: P6 gate started (full workspace fmt/clippy/test/invariants + release hub build). No new workers: c2 at 87% 5h (resets 18:00), c1 week-full until 12-04.
+- 2026-12-02 15:28 CEO #34: owner restarted the PC. Main checkout ref refs/heads/cr3studioo/v3 was 41 null bytes (HEAD broken, 2314 files showed staged). Restored to 4aba2155 (= origin, last reflog); fsck clean. Hub restarted (pid 7524). P6 gate rerun (killed by restart).
+- 2026-12-02 CEO #34: P7-22 fix round finished before the restart (6b05ff28, vitest 18/18, pushed). Opus re-review held until c2 5h resets 18:00 (87% now).
