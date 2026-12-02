@@ -1069,3 +1069,4 @@
 - 2026-12-02 CEO #34: P6 gate started (full workspace fmt/clippy/test/invariants + release hub build). No new workers: c2 at 87% 5h (resets 18:00), c1 week-full until 12-04.
 - 2026-12-02 15:28 CEO #34: owner restarted the PC. Main checkout ref refs/heads/cr3studioo/v3 was 41 null bytes (HEAD broken, 2314 files showed staged). Restored to 4aba2155 (= origin, last reflog); fsck clean. Hub restarted (pid 7524). P6 gate rerun (killed by restart).
 - 2026-12-02 CEO #34: P7-22 fix round finished before the restart (6b05ff28, vitest 18/18, pushed). Opus re-review held until c2 5h resets 18:00 (87% now).
+- 2026-12-02 CEO #34: owner OK'd Sonnet workers past c2 87%. Orca run binding lost in the restart (consumer_fenced); run-use again. Dispatched P7-23 ctx_20bedba38b56, P7-28 ctx_a93bb5e92c05, P7-13 ctx_fe178cf3813e (sonnet, c2, JS only, plugin vitest allowed).
