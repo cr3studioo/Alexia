@@ -320,7 +320,7 @@
 | P7-11 | email-chat: a mailbox she reads and answers | P7 | sonnet | P7-01, P7-02 | plugins/email-chat/** (not package.json) | ready | 0 |  |  |
 | P7-12 | web-research: quick search, fact-check, deep research in the | P7 | sonnet | P7-01 | plugins/web-research/{plugin.json, index.js, worker.py, deep.js (new), factcheck.js (ne... | merged | 1 | cr3studioo/v3-P7-12 | CEO check |
 | P7-13 | source-reader: YouTube and papers | P7 | sonnet | P7-01, P7-02 | plugins/source-reader/** (not package.json) | merged | 1 | cr3studioo/v3-P7-13 | CEO check; CEO lint fix (error cause) |
-| P7-14 | report-maker: reports and slides | P7 | sonnet | P7-01, P7-02 | plugins/report-maker/** (not package.json) | running | 1 | cr3studioo/v3-P7-14 | ctx_32219b0dd6b7 |
+| P7-14 | report-maker: reports and slides | P7 | sonnet | P7-01, P7-02 | plugins/report-maker/** (not package.json) | merged | 1 | cr3studioo/v3-P7-14 | CEO check |
 | P7-15 | data-desk: data analysis and charts | P7 | sonnet | P7-01, P7-02 | plugins/data-desk/** (not package.json) | merged | 1 | cr3studioo/v3-P7-15 | CEO check; query DuckDB external access off+locked |
 | P7-16 | study-desk: maths and physics tutor | P7 | sonnet | P7-02 | plugins/study-desk/{plugin.json, index.js, tools.js, maths.js (new), skills/tutor/SKILL... | ready | 0 |  |  |
 | P7-17 | documents: translate a document | P7 | sonnet | P7-01 | plugins/documents/{plugin.json, index.js, translate.js (new), test/translate.test.js (n... | ready | 0 |  |  |
