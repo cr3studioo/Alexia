@@ -1073,3 +1073,4 @@
 - 2026-12-02 CEO #34: P6 gate: fmt+clippy pass; tests failed only at link: alexia-limb test voice, link.exe exit 1207 (likely load/memory, rerun alone). Hub release build OK. Usage limit hit; stopping. Running: P7-23, P7-28, P7-13 (sonnet). Next: rerun gate, P7-22 Opus re-review after 18:00.
 - 2026-12-02 18:05 CEO #34: P7-22 fix worker_done (already handled). P7-13, P7-23, P7-28 done; CEO check (paths, no shell exec, plugin vitest, lint, typecheck, invariants; pnpm invariants only known #11). P7-13 lint: CEO added { cause } to two rethrows. Merged 3027bf07, 89b78202, fced5fd9. P7-22 Opus re-review ctx_f979ebbfc454.
 - 2026-12-02 CEO #34: P6 gate test step rerun alone (JOBS=1). Dispatched P7-24 ctx_13a818a2287d, P7-29 ctx_73facae2ae6d (sonnet, c2, JS).
+- 2026-12-02 CEO #34: P6 gate test step stopped by Claude Code for low memory (beside 3 workers). Not restarted without the owner: A-40.
