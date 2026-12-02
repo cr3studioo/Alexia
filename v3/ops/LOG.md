@@ -1098,3 +1098,4 @@
 - 2026-12-02 CEO #34: dispatched P7-31 ctx_9f9d418867b7 (sonnet, c2, JS).
 - 2026-12-02 CEO #34: P7-20 CEO check (paths, drafts only, no send path added; vitest 72, lint, typecheck, invariants). Merged. LATER: mail-desk README line; legal citations unchecked.
 - 2026-12-02 CEO #34: dispatched P7-34 ctx_e06f3b6616ff (sonnet). c2 at 85% 5h (resets 23:00): no new dispatch until reset.
+- 2026-12-02 CEO #34: P6-24 CEO check (paths, voice+live-voice vitest 104, lint, typecheck, invariants). Merged.
