@@ -1,4 +1,4 @@
-RUNNING: CEO #35 on c2 since 12-02 23:05. Running: P6-23 review, P7-05, P7-10, P7-11. P7-07, P7-09 merged.
+RUNNING: CEO #35 on c2 since 12-02 23:05. Running: P6-23 review, P7-05 review, P7-10, P7-11. P7-07, P7-09 merged.
 P6 (Voice): P6-01..21, P6-24 merged; P6 gate PASSED 12-02 (known same-drive fails only). P6-23 (opus, SECURITY voice owner gating + urgent notices) BUILT on cr3studioo/v3-P6-23 (pushed), worktree C:/dev/Alexia-wt/P6-23: needs Opus review then merge (touches alexia-voice, alexia-hub speech.rs, alexia-gateway channel.rs; add Channel::unprompted to INTERFACES.md). P6-22 is the owner's (e2e on devices).
 P7: 18 merged, 13 ready (P7-03 05 07 08 09 10 11 19 21 25 26 27 35), 9 todo. Nothing running.
 Then: P6-23 review+merge, P6 notice on Telegram (voice works; owner tries it = P6-22), then P7 rounds. Rust P7 tasks (P7-03, P7-05 opus) one at a time.
