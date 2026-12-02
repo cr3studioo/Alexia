@@ -1058,3 +1058,7 @@
 - 2026-12-02 CEO #33: owner A-38: token-saving tools installed on c1+c2 (Ponytail, caveman, rtk hook, token-savior MCP, user CLAUDE.md); pxpipe skipped. New sessions only. If builders or the wait loop act odd (rtk-filtered cargo/orca output, terse caveman text), suspect these first.
 - 2026-12-02 CEO #33: P6-21 fix round 2 done (hub id reserved, Hub pairs as hub-2; device link with src hub refused; speech_owners/primary no owner on speech). Re-review ctx_6a0bdd715aee (opus, c2).
 - 2026-12-02 Handoff CEO #33 -> #34 on c2 (owner asked, to load A-38 tools). Running: P6-21 re-review, P7-01, P7-02, P7-22.
+- 2026-12-02 CEO #34: started on c2 (A-38 tools loaded). Owner rejected a 9-min foreground wait: rely on Orca's injected message turns instead of wait loops.
+- 2026-12-02 CEO #34: P6-21 re-review approve; merged 25dfd47f; fmt, clippy core/mesh/hub, core lib, mesh, hub bins+voice_day, invariants all pass; pushed.
+- 2026-12-02 CEO #34: owner A-39: pushed 10 local-only task branches to origin as backup; task branches now pushed when done and kept.
+- 2026-12-02 CEO #34: P7-02 CEO check pass (paths, frozen install, lint, typecheck, invariants; pnpm check fails only known tests). Pinned baileys 7.0.0 -> 6.7.24 (7.0.0 one day old, supply-chain). Merged 8095b386.
