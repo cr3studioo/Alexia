@@ -1117,3 +1117,4 @@
 - 2026-12-02 23:30 Dispatched P7-25 (sonnet, plugin tests allowed after pnpm typecheck).
 - 2026-12-02 23:31 P7-25 asked: spec marks draft_check read-only though it runs model-written code. Decided: not read-only (destructive) + owner elicitation before running draft code; static checks free. Spec departure, security.
 - 2026-12-03 00:02 P6-23 merged (Opus approve; main: fmt, clippy, tests voice/hub/gateway all pass). Added Channel::unprompted to INTERFACES.md. P6 complete except P6-22 (owner). LATER: call_warned fires on un-woken captions in a call.
+- 2026-12-03 00:03 Dispatched P7-26 (sonnet, plugin tests allowed).
