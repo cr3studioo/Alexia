@@ -12,7 +12,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use alexia_core::agent::owner_chat;
+use alexia_core::agent::{owner_chat, primary_counts};
 use alexia_core::lane::lane;
 use alexia_core::{commands, permissions};
 use alexia_core::{Brain, BrainError, Budget, Bus, DraftSink, Event, Lane, Origin, Reply, Turn};
@@ -274,18 +274,21 @@ pub async fn tell_macs(host: &McpHost, store: &Store) {
 }
 
 /// Positively the owner's chat, failing closed (as `agent::guest_turn` decides): the channel's
-/// primary chat, or, when no guest has it, [`owner_chat`] (shared with the agent): this PC's own mic on speech,
-/// a live paired device on a device face (speech too) or a chat in `_core/<channel>_owners`.
+/// primary chat (not on speech: [`primary_counts`]), or, when no guest has it, [`owner_chat`]
+/// (shared with the agent): this PC's own mic on speech, a live paired device on a device face
+/// (speech too) or, off speech, a chat in `_core/<channel>_owners`.
 /// A store error, a guest's chat, a revoked device or an unknown chat is not the owner. The
 /// window and this PC are the owner; the scheduler never is.
 pub fn is_owner(store: &Store, origin: &Origin) -> bool {
     let Origin::Channel { channel, chat } = origin else {
         return matches!(origin, Origin::Window | Origin::Desktop);
     };
-    match store.primary_chat(channel) {
-        Ok(Some(p)) if p == *chat => return true,
-        Ok(_) => {}
-        Err(_) => return false,
+    if primary_counts(channel) {
+        match store.primary_chat(channel) {
+            Ok(Some(p)) if p == *chat => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
     }
     if !matches!(store.guest_of(channel, chat), Ok(None)) {
         return false;
@@ -574,7 +577,7 @@ impl Channel for Pausable {
 mod tests {
     use super::*;
     use alexia_store::DeviceRow;
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
     fn paired(store: &Store, id: &str) {
         store
@@ -618,5 +621,31 @@ mod tests {
             chat: "hub".into(),
         };
         assert!(!is_owner(&store, &elsewhere));
+    }
+
+    /// (P6-21) On speech, a chat in `_core/speech_owners` or the channel's primary chat is
+    /// not the owner unless it is this PC or a live device. Other channels keep both rules.
+    #[test]
+    fn spoken_owner_ignores_owner_lists_and_the_primary_chat() {
+        let store = Store::open_in_memory().unwrap();
+        for channel in ["speech", "device"] {
+            store
+                .kv_set("_core", &format!("{channel}_owners"), &json!(["listed"]))
+                .unwrap();
+            store.channel_session(channel, "first").unwrap();
+            assert_eq!(
+                store.primary_chat(channel).unwrap().as_deref(),
+                Some("first")
+            );
+        }
+        for chat in ["listed", "first"] {
+            assert!(!is_owner(&store, &spoken(chat)), "{chat} on speech");
+            let elsewhere = Origin::Channel {
+                channel: "device".into(),
+                chat: chat.into(),
+            };
+            assert!(is_owner(&store, &elsewhere), "{chat} on device");
+        }
+        assert!(is_owner(&store, &spoken("hub")));
     }
 }
