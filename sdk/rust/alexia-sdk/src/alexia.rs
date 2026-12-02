@@ -78,7 +78,10 @@ impl Ctx {
 
     /// Every declared setting, with the owner's value or the default.
     pub async fn settings(&self) -> Result<Map<String, Value>, RpcError> {
-        let r = self.client.request("alexia/settings/get", json!({})).await?;
+        let r = self
+            .client
+            .request("alexia/settings/get", json!({}))
+            .await?;
         match field(r, "settings")? {
             Value::Object(map) => Ok(map),
             _ => Err(wrong("settings")),
@@ -170,7 +173,10 @@ impl Ctx {
     /// Asks the owner's model and returns the text of its answer.
     pub async fn sample(&self, messages: Value, max_tokens: u32) -> Result<String, RpcError> {
         let params = json!({"messages": messages, "maxTokens": max_tokens});
-        let r = self.client.request("sampling/createMessage", params).await?;
+        let r = self
+            .client
+            .request("sampling/createMessage", params)
+            .await?;
         let content = field(r, "content")?;
         // MCP allows one block or a list of them.
         let blocks = match content {
