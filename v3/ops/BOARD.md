@@ -335,7 +335,7 @@
 | P7-24 | dev-desk: CI, issues and PRs, previews on the phone | P7 | sonnet | P7-23 | plugins/dev-desk/{plugin.json, index.js, github.js (new), ci.js (new), triage.js (new),... | merged | 1 | cr3studioo/v3-P7-24 | CEO check; posts ask (open-world) |
 | P7-25 | plugin-smith: she writes her own plugins | P7 | sonnet | P7-01, P7-02 | plugins/plugin-smith/** (not package.json) | merged | 1 | cr3studioo/v3-P7-25 | CEO check; draft_check destructive + owner yes before running |
 | P7-26 | av-tools: video and audio | P7 | sonnet | P7-01, P7-02 | plugins/av-tools/** (not package.json) | merged | 1 | cr3studioo/v3-P7-26 | CEO check; ffmpeg sha256-pinned, roots-scoped, never overwrites |
-| P7-27 | iPhone: health to the hub | P7 | sonnet | P7-01 | apps/ios/Alexia/{Sense/Health.swift, Sense/HealthSync.swift, Background/Refresh.swift, ... | ready | 0 |  |  |
+| P7-27 | iPhone: health to the hub | P7 | sonnet | P7-01 | apps/ios/Alexia/{Sense/Health.swift, Sense/HealthSync.swift, Background/Refresh.swift, ... | running | 0 | cr3studioo/v3-P7-27 | fast |
 | P7-28 | life-log: sleep and fitness | P7 | sonnet | P7-01, P7-02 | plugins/life-log/** (not package.json) | merged | 1 | cr3studioo/v3-P7-28 | CEO check |
 | P7-29 | life-log: medication, habits, journal and mood | P7 | sonnet | P7-28 | plugins/life-log/{plugin.json, index.js, meds.js, habits.js, journal.js, test/meds.test... | merged | 1 | cr3studioo/v3-P7-29 | CEO check |
 | P7-30 | kitchen: meals and groceries | P7 | sonnet | P7-01, P7-02 | plugins/kitchen/** (not package.json) | merged | 1 | cr3studioo/v3-P7-30 | CEO check; loads |
@@ -343,7 +343,7 @@
 | P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | todo | 0 |  |  |
 | P7-33 | App: the orb window; now-playing | P7 | sonnet | P7-02, P7-32 | src-tauri/{src/orb.rs (new), src/main.rs, capabilities/orb.json (new)}, plugins/now-pla... | todo | 0 |  |  |
 | P7-34 | persona: conversation styles, a bond that grows, celebrating | P7 | sonnet | P7-01 | plugins/persona/{plugin.json, index.js, styles.js (new), bond.js (new), test/styles.tes... | merged | 1 | cr3studioo/v3-P7-34 | CEO check |
-| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | ready | 0 |  |  |
+| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | running | 0 | cr3studioo/v3-P7-35 | fast |
 | P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | todo | 0 |  |  |
 | P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | todo | 0 |  |  |
 | P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | todo | 0 |  |  |

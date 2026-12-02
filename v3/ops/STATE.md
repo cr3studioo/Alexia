@@ -1,4 +1,4 @@
-RUNNING: CEO #35 on c2 since 12-02 23:05. Running: P7-19 review; P7-08. P7-05 merged LOCALLY, not pushed (workspace test killed, A-41). Merged this run: P6-23, P7-07, P7-09, P7-10, P7-11, P7-21, P7-25, P7-26.
+RUNNING: CEO #35 on c2 since 12-02 23:05. Running: P7-19 review; P7-27, P7-35. P7-05 and P7-08 merged LOCALLY, not pushed (workspace test killed, A-41). Pushed this run: P6-23, P7-07, P7-09, P7-10, P7-11, P7-21, P7-25, P7-26.
 P6 (Voice): all merged incl. P6-23 (12-03). P6-22 is the owner trying voice on devices.
 P7: 18 merged, 13 ready (P7-03 05 07 08 09 10 11 19 21 25 26 27 35), 9 todo. Nothing running.
 Then: P6-23 review+merge, P6 notice on Telegram (voice works; owner tries it = P6-22), then P7 rounds. Rust P7 tasks (P7-03, P7-05 opus) one at a time.
