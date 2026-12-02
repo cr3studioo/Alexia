@@ -1095,3 +1095,4 @@
 - 2026-12-02 CEO #34: P7-30 CEO check (paths, vitest 13, lint, typecheck, invariants, starts from its folder). Merged.
 - 2026-12-02 CEO #34: dispatched P6-24 ctx_736e80c9cccf (sonnet, c2, JS).
 - 2026-12-02 CEO #34: P7-18 CEO check (paths, vitest 11, lint, typecheck, invariants, starts). Merged. LATER: Heureka/Zbozi selectors and fixtures invented, verify against live sites (P7-40 owner e2e).
+- 2026-12-02 CEO #34: dispatched P7-31 ctx_9f9d418867b7 (sonnet, c2, JS).
