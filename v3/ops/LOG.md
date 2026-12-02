@@ -1085,3 +1085,4 @@
 - 2026-12-02 CEO #34: P6 whole-phase Opus review ctx_d34c674a6e69 (main checkout, read-only). Dispatched P7-16 ctx_830ea523eb0b, P7-17 ctx_3501533eba07 (sonnet, c2, JS).
 - 2026-12-02 CEO #34: P7-22 fix round 2 done (68b9e4ca: unresolved existing path parts outside; cmdArg escapes every win32 arg). Focused Opus review 3 ctx_3d0c89ea5e7e (incl. claude_path escaping).
 - 2026-12-02 CEO #34: P7-22 review 3 changes: claude_path command unescaped on win32 (space breaks, & runs), .cmd shims re-parse args (BatBadBut). Path checks (1) and deny paths (3) now OK. Opus fix round 3 (try 4); converging, so one more before blocked-owner.
+- 2026-12-02 CEO #34: P7-16 CEO check (paths, vitest 30, lint, typecheck, both invariant runs; only known #11). Merged. pnpm invariants caught P7-14's hard-coded C:\Windows\Fonts path (my P7-14 check skipped pnpm invariants): CEO fixed with SystemRoot. LATER: study-desk mathjs no time/memory limit.
