@@ -1,0 +1,18 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "data-desk",
+  "name": "Data desk",
+  "summary": "Answers questions about your spreadsheets and data files, and draws charts.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "skills": ["skills/data-analysis"],
+  "requires": [
+    { "cap": "fs.read_scoped", "why": "To read the data files you point her at." },
+    { "cap": "fs.own_dir", "why": "To keep the charts it draws." }
+  ]
+}

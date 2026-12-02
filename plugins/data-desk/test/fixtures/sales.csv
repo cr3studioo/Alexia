@@ -1,0 +1,7 @@
+month,region,product,units,revenue
+2025-01-01,North,Kettle,12,360.00
+2025-01-01,South,Kettle,7,210.00
+2025-02-01,North,Toaster,5,200.00
+2025-02-01,South,Toaster,,
+2025-03-01,North,Kettle,15,450.00
+2025-03-01,South,Blender,4,260.00
