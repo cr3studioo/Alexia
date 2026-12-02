@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { fromJsonSchema } from '@alexia/sdk'
+import { NO_CARDS, isPaymentField, isSubmitLike, submit } from './submit.js'
 
 /**
  * The plugin's side of the conversation with the extension: numbered requests, one answer each,
@@ -88,13 +89,28 @@ const TAB = { type: 'integer', description: 'Which tab, from browser_tabs. The a
  * Every tool, as `{ name, config, run(args) }`. `run` never throws: a failure is an `isError`
  * result with a sentence in it. index.js registers these; the tests call `run` directly.
  */
-export function browserTools(pilot) {
+export function browserTools(pilot, { elicit } = {}) {
   const ask = async (what, args, shape) => {
     try {
       return shape(await pilot.request(what, defined(args)))
     } catch (error) {
       return refuse(error.message)
     }
+  }
+  const send = async ({ tabId, selector, purchase }) => {
+    try {
+      const done = await submit({ tab: tabId, selector, purchase, pilot, elicit })
+      return ok(done.submitted ? `Submitted; the page is ${done.url}.` : 'Not submitted: you did not say yes.', done)
+    } catch (error) {
+      return refuse(error.message)
+    }
+  }
+  /** What `by` points at, as the page describes it, before anything is done to it. */
+  const look = async (tabId, by) => {
+    const seen = await pilot.request('describeForm', defined({ tabId, ...by }))
+    // No description, no action: guessing would let a Buy button through unasked.
+    if (typeof seen?.target?.ref !== 'string') throw new Error('I could not tell what that is on the page, so I left it alone.')
+    return { tabId: num(seen.tabId) ?? tabId, target: seen.target }
   }
   const bound = (cap, config) => ({ ...config, _meta: { 'alexia/provides': [cap] } })
 
@@ -164,7 +180,7 @@ export function browserTools(pilot) {
       name: 'browser_click',
       config: bound('browser.click', {
         description:
-          'Click a control on a page in the owner’s browser, by its ref from browser_read or by the text it shows.',
+          'Click a control on a page in the owner’s browser, by its ref from browser_read or by the text it shows. A button that submits, buys or pays asks the owner first; for a purchase use browser_submit.',
         inputSchema: schema({
           tabId: TAB,
           ref: { type: 'string', description: 'The control’s ref, from browser_read.' },
@@ -172,10 +188,19 @@ export function browserTools(pilot) {
         }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       }),
-      run: (args = {}) => {
+      run: async (args = {}) => {
         const by = str(args.ref) !== undefined ? { ref: args.ref } : str(args.text) !== undefined ? { text: args.text } : undefined
         if (!by) return refuse('Say which control: its ref from browser_read, or the text it shows.')
-        return ask('click', { tabId: num(args.tabId), ...by }, (result) => {
+        let seen
+        try {
+          seen = await look(num(args.tabId), by)
+        } catch (error) {
+          return refuse(error.message)
+        }
+        const { ref } = seen.target
+        if (isSubmitLike(seen.target)) return send({ tabId: seen.tabId, selector: `[data-alexia-ref="${ref}"]` })
+        // By the ref just looked at, so the text cannot come to mean another button in between.
+        return ask('click', { tabId: seen.tabId, ref }, (result) => {
           const after = defined({ clicked: true, title: str(result?.title), url: str(result?.url) })
           return ok(`Clicked${after.url ? `; the page is now ${after.url}` : ''}.`, after)
         })
@@ -196,13 +221,39 @@ export function browserTools(pilot) {
         ),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       }),
-      run: (args = {}) => {
+      run: async (args = {}) => {
         const by = str(args.ref) !== undefined ? { ref: args.ref } : str(args.label) !== undefined ? { label: args.label } : undefined
         if (!by) return refuse('Say which field: its ref from browser_read, or its label.')
         if (typeof args.value !== 'string') return refuse('Say what to type.')
         // The answer is acknowledged, never echoed: what is in the field stays in the page.
-        return ask('fill', { tabId: num(args.tabId), ...by, value: args.value }, () => ok('Filled.', { filled: true }))
+        let seen
+        try {
+          seen = await look(num(args.tabId), by)
+        } catch (error) {
+          return refuse(error.message)
+        }
+        if (isPaymentField(seen.target)) return refuse(NO_CARDS)
+        return ask('fill', { tabId: seen.tabId, ref: seen.target.ref, value: args.value }, () => ok('Filled.', { filled: true }))
       },
+    },
+    {
+      name: 'browser_submit',
+      config: bound('browser.submit', {
+        description:
+          'Submit a form, or complete a purchase, on a page in the owner’s browser. The owner is always asked first. For a purchase give the total, currency and shop.',
+        inputSchema: schema({
+          tab: TAB,
+          selector: { type: 'string', description: 'CSS selector of the form or its button. The page’s only form when left out.' },
+          purchase: {
+            type: 'object',
+            description: 'Only when this buys something.',
+            properties: { total: { type: ['string', 'number'] }, currency: { type: 'string' }, merchant: { type: 'string' } },
+            required: ['total', 'currency', 'merchant'],
+          },
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+      }),
+      run: (args = {}) => send({ tabId: num(args.tab), selector: str(args.selector), purchase: args.purchase }),
     },
     {
       name: 'browser_focus',

@@ -84,23 +84,35 @@ test('open: request shape, only http and https', async () => {
 })
 
 test('click: by ref or by text, tab passed through', async () => {
-  const { ext, tools } = setup(() => ({ ok: true, result: { url: 'https://x.example/next', title: 'Next' } }))
+  const link = { ref: 'c4', tag: 'a', type: '', text: 'Sign in', inForm: false }
+  const { ext, tools } = setup((r) =>
+    r.do === 'describeForm'
+      ? { ok: true, result: { target: link } }
+      : { ok: true, result: { url: 'https://x.example/next', title: 'Next' } },
+  )
   const byRef = await tools.browser_click.run({ ref: 'c4', tabId: 2 })
-  assert.deepEqual(ext.requests[0], { id: 1, do: 'click', args: { tabId: 2, ref: 'c4' } })
+  assert.deepEqual(ext.requests[0], { id: 1, do: 'describeForm', args: { tabId: 2, ref: 'c4' } })
+  assert.deepEqual(ext.requests[1], { id: 2, do: 'click', args: { tabId: 2, ref: 'c4' } })
   assert.deepEqual(byRef.structuredContent, { clicked: true, title: 'Next', url: 'https://x.example/next' })
   await tools.browser_click.run({ text: 'Sign in' })
-  assert.deepEqual(ext.requests[1], { id: 2, do: 'click', args: { text: 'Sign in' } })
+  assert.deepEqual(ext.requests[2], { id: 3, do: 'describeForm', args: { text: 'Sign in' } })
+  assert.deepEqual(ext.requests[3], { id: 4, do: 'click', args: { ref: 'c4' } })
   assert.equal((await tools.browser_click.run({})).isError, true)
-  assert.equal(ext.requests.length, 2)
+  assert.equal(ext.requests.length, 4)
 })
 
 test('fill: by ref or label, value sent, result only acknowledges', async () => {
-  const { ext, tools } = setup((r) => ({ ok: true, result: { value: r.args.value } }))
+  const { ext, tools } = setup((r) =>
+    r.do === 'describeForm'
+      ? { ok: true, result: { target: { ref: r.args.ref ?? 'c1', tag: 'input', type: 'email', label: 'Email' } } }
+      : { ok: true, result: { value: r.args.value } },
+  )
   const result = await tools.browser_fill.run({ label: 'Email', value: 'me@example.com' })
-  assert.deepEqual(ext.requests[0], { id: 1, do: 'fill', args: { label: 'Email', value: 'me@example.com' } })
+  assert.deepEqual(ext.requests[0], { id: 1, do: 'describeForm', args: { label: 'Email' } })
+  assert.deepEqual(ext.requests[1], { id: 2, do: 'fill', args: { ref: 'c1', value: 'me@example.com' } })
   assert.deepEqual(result.structuredContent, { filled: true })
   await tools.browser_fill.run({ ref: 'c2', value: 'x', tabId: 5 })
-  assert.deepEqual(ext.requests[1], { id: 2, do: 'fill', args: { tabId: 5, ref: 'c2', value: 'x' } })
+  assert.deepEqual(ext.requests[3], { id: 4, do: 'fill', args: { tabId: 5, ref: 'c2', value: 'x' } })
   assert.equal((await tools.browser_fill.run({ value: 'x' })).isError, true)
   assert.equal((await tools.browser_fill.run({ ref: 'c2' })).isError, true)
 })
