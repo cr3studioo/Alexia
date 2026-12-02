@@ -134,7 +134,7 @@ export async function readPaper({ ref, fetchText, fetchPdf, capability }) {
   try {
     got = await capability('document.extract', { file })
   } catch (error) {
-    if (error?.code === NOT_AVAILABLE) throw new Error(NO_EXTRACTOR)
+    if (error?.code === NOT_AVAILABLE) throw new Error(NO_EXTRACTOR, { cause: error })
     throw error
   }
   const text = (got.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')

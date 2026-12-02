@@ -125,7 +125,7 @@ export async function readVideo({ url, lang = 'en', dir, run, capability }) {
   try {
     heard = await capability('voice.transcribe', { file: audio })
   } catch (error) {
-    if (error?.code === NOT_AVAILABLE) throw new Error(NO_TRANSCRIBER)
+    if (error?.code === NOT_AVAILABLE) throw new Error(NO_TRANSCRIBER, { cause: error })
     throw error
   } finally {
     await rm(audio, { force: true })
