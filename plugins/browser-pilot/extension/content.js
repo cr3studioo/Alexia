@@ -138,6 +138,104 @@ globalThis.__alexiaPilot ??= (() => {
     return pick(list, forFill ? by.label : by.text, what)
   }
 
+  /**
+   * What `args` points at: `{ ref | text | label }` a control, `{ selector }` a form or its button,
+   * nothing the page's only form. `{ el, form }` (`el` may be the form itself) or `{ error }`.
+   */
+  function subject(doc, args) {
+    let el
+    if (args.ref !== undefined || args.text !== undefined || args.label !== undefined) {
+      const found = find(doc, args, args.label !== undefined)
+      if (found.error) return found
+      el = found.el
+    } else if (typeof args.selector === 'string') {
+      try {
+        el = doc.querySelector(args.selector)
+      } catch {
+        return { error: 'That is not a valid selector.' }
+      }
+      if (!el) return { error: 'Nothing on the page matches that selector.' }
+    } else {
+      const forms = [...doc.querySelectorAll('form')].filter(visible)
+      if (forms.length !== 1) return { error: `There are ${forms.length} forms on the page. Say which by a selector.` }
+      el = forms[0]
+    }
+    return { el, form: el.tagName === 'FORM' ? el : (el.form ?? el.closest?.('form') ?? null) }
+  }
+
+  /** What submitting `form` would send. Password and card values never leave the page. */
+  function fieldsOf(form) {
+    const out = []
+    for (const el of form?.elements ?? []) {
+      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) continue
+      const type = String(el.type || 'text').toLowerCase()
+      if (type === 'hidden' || BUTTON_INPUTS.has(type) || ((type === 'checkbox' || type === 'radio') && !el.checked)) continue
+      let value = String((el.tagName === 'SELECT' ? [...(el.selectedOptions ?? [])].map((o) => squash(o.textContent)).join(', ') : el.value) ?? '')
+      if (!value) continue
+      if (type === 'password' || attr(el, 'autocomplete').includes('cc-')) value = '••••'
+      out.push({ name: attr(el, 'name'), label: name(el), type, value: value.slice(0, 500) })
+    }
+    return out
+  }
+
+  /** A control as submit.js judges it. A field's value is left out; a button's is its caption. */
+  function targetOf(el, form) {
+    let ref = el.getAttribute(REF)
+    if (!ref) {
+      ref = `e${nextRef++}`
+      el.setAttribute(REF, ref)
+    }
+    const type = String(el.type || attr(el, 'type')).toLowerCase()
+    const button = el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && BUTTON_INPUTS.has(type))
+    const label = name(el)
+    return {
+      ref,
+      tag: el.tagName.toLowerCase(),
+      type,
+      text: label,
+      ariaLabel: attr(el, 'aria-label'),
+      value: button ? squash(el.value) : '',
+      inForm: form !== null,
+      name: attr(el, 'name'),
+      id: attr(el, 'id'),
+      autocomplete: attr(el, 'autocomplete'),
+      label,
+    }
+  }
+
+  function describeForm(doc, args) {
+    const { el, form, error } = subject(doc, args)
+    if (error) return { ok: false, error }
+    return {
+      ok: true,
+      result: {
+        ...here(doc),
+        host: String(doc.location?.host ?? ''),
+        // The attribute, not `.action`: a field named "action" would shadow the property.
+        action: form ? attr(el, 'formaction') || attr(form, 'action') : '',
+        fields: fieldsOf(form),
+        ...(el.tagName !== 'FORM' && { target: targetOf(el, form) }),
+      },
+    }
+  }
+
+  function submitForm(doc, args) {
+    const { el, form, error } = subject(doc, args)
+    if (error) return { ok: false, error }
+    const whole = el.tagName === 'FORM'
+    if (!whole && !el.matches?.(CONTROLS)) return { ok: false, error: 'There is no form or button there.' }
+    const submits = whole || (form !== null && ['submit', 'image'].includes(String(el.type).toLowerCase()) && !el.formNoValidate)
+    // An invalid form silently does nothing, and must not be reported as sent.
+    if (submits && form.checkValidity?.() === false) {
+      form.reportValidity?.()
+      return { ok: false, error: 'The form is not filled in properly yet, so nothing was sent.' }
+    }
+    badge(doc)
+    if (whole) form.requestSubmit()
+    else el.click()
+    return { ok: true, result: here(doc) }
+  }
+
   /** The small "Alexia" mark in the corner while she acts on the page. */
   function badge(doc) {
     if (!doc.documentElement || !doc.createElement) return
@@ -193,6 +291,10 @@ globalThis.__alexiaPilot ??= (() => {
         const refused = setValue(el, args.value)
         return refused ? { ok: false, error: refused } : { ok: true, result: {} }
       }
+      case 'describeForm':
+        return describeForm(doc, args)
+      case 'submitForm':
+        return submitForm(doc, args)
       default:
         return { ok: false, error: 'The page cannot do that.' }
     }

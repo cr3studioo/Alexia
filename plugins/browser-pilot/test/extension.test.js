@@ -269,6 +269,7 @@ test('act_switch_off_refuses', async () => {
     { id: 1, do: 'click', args: { text: 'Buy now' } },
     { id: 2, do: 'fill', args: { label: 'Card', value: '4' } },
     { id: 3, do: 'open', args: { url: 'https://example.com/' } },
+    { id: 7, do: 'submitForm', args: {} },
   ]) {
     reset()
     const reply = await bg.answer(request, false)

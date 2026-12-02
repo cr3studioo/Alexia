@@ -63,7 +63,7 @@ async function inPage(tab, request) {
   return answer.result
 }
 
-const ACTS = new Set(['open', 'click', 'fill'])
+const ACTS = new Set(['open', 'click', 'fill', 'submitForm'])
 
 /** What each request does. Each returns the answer's `result` or throws a sentence. */
 const DO = {
@@ -92,6 +92,11 @@ const DO = {
     await inPage(await tabFor(tabId), { do: 'fill', args: { ...(ref !== undefined ? { ref } : { label }), value } })
     return {}
   },
+  describeForm: async ({ tabId, ...args }) => {
+    const tab = await tabFor(tabId)
+    return { ...(await inPage(tab, { do: 'describeForm', args })), tabId: tab.id }
+  },
+  submitForm: async ({ tabId, ...args }) => inPage(await tabFor(tabId), { do: 'submitForm', args }),
   focus: async ({ tabId }) => {
     const tab = await chrome.tabs.update(tabId, { active: true })
     await chrome.windows?.update(tab.windowId, { focused: true })
