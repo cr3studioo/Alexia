@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,7 @@ import {
   SAID_NO,
   SERVER_PATH,
   TOKEN_MS,
+  cmdArg,
   decider,
   needsAsking,
   question,
@@ -296,6 +297,77 @@ describe('the policy', () => {
     const reply = await askThrough(elicit, { askMe: 'commands', dir, tool: 'Edit', input: { file_path: '../out.js' } })
     expect(reply).toEqual({ id: 7, allow: false, message: SAID_NO })
     expect(asked).toHaveLength(1)
+  })
+})
+
+/** A folder link at `path` to `target` (which may not exist). Windows without the right: a junction. */
+function folderLink(target, path) {
+  try {
+    symlinkSync(target, path, 'dir')
+    return true
+  } catch (error) {
+    if (error?.code !== 'EPERM') throw error
+  }
+  try {
+    symlinkSync(target, path, 'junction')
+    return true
+  } catch {
+    return false
+  }
+}
+
+describe('links that lead nowhere', () => {
+  test('dangling_link_inside_pointing_outside_is_asked', (ctx) => {
+    const dir = tempDir()
+    const away = tempDir()
+    // Like ~/.config/autostart/x.desktop: outside, and not there yet.
+    if (!folderLink(join(away, 'autostart'), join(dir, 'link'))) ctx.skip('cannot make a symlink or a junction here')
+    const commands = { askMe: 'commands', dir }
+    expect(needsAsking('Write', { file_path: join(dir, 'link') }, commands)).toBe(true)
+    expect(needsAsking('Write', { file_path: join(dir, 'link', 'x.desktop') }, commands)).toBe(true)
+    expect(needsAsking('Write', { file_path: 'link/x.desktop' }, commands)).toBe(true)
+  })
+
+  test('dangling_link_chain_is_asked', (ctx) => {
+    const dir = tempDir()
+    const away = tempDir()
+    if (!folderLink(join(away, 'nowhere'), join(dir, 'b')) || !folderLink(join(dir, 'b'), join(dir, 'a'))) ctx.skip('cannot make a symlink or a junction here')
+    const commands = { askMe: 'commands', dir }
+    expect(needsAsking('Write', { file_path: join(dir, 'a') }, commands)).toBe(true)
+    expect(needsAsking('Write', { file_path: join(dir, 'a', 'x.desktop') }, commands)).toBe(true)
+    expect(needsAsking('Edit', { file_path: 'a/deep/x.js' }, commands)).toBe(true)
+  })
+
+  test('new_file_inside_is_still_inside', () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'src'))
+    const commands = { askMe: 'commands', dir }
+    expect(needsAsking('Write', { file_path: join(dir, 'src', 'new.js') }, commands)).toBe(false)
+    expect(needsAsking('Write', { file_path: join(dir, 'not', 'yet', 'there.js') }, commands)).toBe(false)
+    expect(needsAsking('Write', { file_path: 'fresh.js' }, commands)).toBe(false)
+  })
+})
+
+describe('arguments through cmd.exe', () => {
+  const nasty = ['C:\\cache & dir\\%PATH%\\a&b', '%USERPROFILE%', 'x^y!z', '(a)|<b>', 'say "hi"', 'C:\\trailing\\', '-p']
+
+  test('cmd_arg_escapes_every_metacharacter', () => {
+    expect(cmdArg('C:\\a&b%PATH%')).toBe('^"C:\\a^&b^%PATH^%^"')
+    expect(cmdArg('plain')).toBe('^"plain^"')
+    for (const arg of nasty) expect(cmdArg(arg)).not.toMatch(/(^|[^^])[&|<>()%!]/)
+  })
+
+  test.runIf(process.platform === 'win32')('path_with_ampersand_and_percent_arrives_unchanged', async () => {
+    const dir = tempDir()
+    const echo = join(dir, 'echo.mjs')
+    writeFileSync(echo, 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
+    // The way runIt spawns claude: through the shell, every argument escaped.
+    const child = spawn('node', [echo, ...nasty].map(cmdArg), { shell: true, stdio: ['ignore', 'pipe', 'inherit'] })
+    let out = ''
+    child.stdout.on('data', (chunk) => (out += String(chunk)))
+    const code = await new Promise((done) => child.on('close', done))
+    expect(code).toBe(0)
+    expect(JSON.parse(out)).toEqual(nasty)
   })
 })
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -247,7 +247,12 @@ function pathsOf(input) {
   return found
 }
 
-/** The real path, or the real path of the nearest folder that exists with the rest joined on. */
+/**
+ * The real path, or the real path of the nearest folder that exists with the rest joined on.
+ * `undefined` when it cannot be placed: a part that does not resolve but is there (a dangling
+ * link, a link chain ending nowhere) or any error but "not there". A dangling `dir/link` to
+ * `~/.config/autostart/x.desktop` is not inside `dir`, so it is asked about.
+ */
 function real(p) {
   let head = resolve(p)
   const rest = []
@@ -255,12 +260,28 @@ function real(p) {
     try {
       return join(realpathSync.native(head), ...rest)
     } catch {
+      try {
+        lstatSync(head)
+        return undefined
+      } catch (error) {
+        if (error?.code !== 'ENOENT') return undefined
+      }
       const up = dirname(head)
-      if (up === head) return resolve(p)
+      if (up === head) return undefined
       rest.unshift(head.slice(up.length).replace(/^[\\/]+/, ''))
       head = up
     }
   }
+}
+
+/**
+ * One argument for `cmd.exe /d /s /c` (spawn's `shell: true` on Windows): quoted for the
+ * program's own parser, then every cmd metacharacter (`& | < > ( ) ^ % ! "` and the rest)
+ * caret-escaped, so cmd hands it over unchanged and never expands or runs any of it.
+ */
+export function cmdArg(arg) {
+  const quoted = `"${String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`
+  return quoted.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1')
 }
 
 /**
@@ -275,7 +296,7 @@ export function inside(p, dir) {
   if (typeof dir !== 'string' || dir === '' || typeof p !== 'string' || p === '' || unplaceable(p)) return false
   const base = real(dir)
   const target = real(isAbsolute(p) ? p : join(dir, p))
-  if (!isAbsolute(base) || !isAbsolute(target)) return false
+  if (base === undefined || target === undefined || !isAbsolute(base) || !isAbsolute(target)) return false
   const fold = (s) => (process.platform === 'win32' || process.platform === 'darwin' ? s.toLowerCase() : s)
   const rel = relative(fold(base), fold(target))
   return rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))

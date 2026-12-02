@@ -3,7 +3,7 @@ import { fromJsonSchema, log, plugin } from '@alexia/sdk'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
-import { withApprovals } from './approve.js'
+import { cmdArg, withApprovals } from './approve.js'
 
 /**
  * Claude Code (M4-7, D53) — built, shipped **off**, and never auto-enabled.
@@ -179,12 +179,13 @@ const coded = alexia.tool(
  * to be quoting either.
  *
  * `flags` are the approval flags (`--mcp-config <file> --permission-prompt-tool …`), or none.
- * On Windows the command goes through a shell, so a flag with a space in it is quoted.
+ * On Windows the command goes through cmd.exe (a `claude.cmd` shim cannot start without it), so
+ * every argument is quoted and cmd-escaped: a cache path with `&` or `%` in it stays a path.
  */
 function runIt(command, task, cwd, timeoutMs, signal, flags = []) {
-  const quoted = process.platform === 'win32' ? flags.map((f) => (/[\s"]/.test(f) ? `"${f.replace(/"/g, '\\"')}"` : f)) : flags
+  const args = ['-p', ...flags]
   return new Promise((resolve, reject) => {
-    const child = spawn(command, ['-p', ...quoted], {
+    const child = spawn(command, process.platform === 'win32' ? args.map(cmdArg) : args, {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
