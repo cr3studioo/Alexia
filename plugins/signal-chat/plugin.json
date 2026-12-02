@@ -1,0 +1,41 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "signal-chat",
+  "name": "Signal",
+  "summary": "Talk to Alexia in your own Signal Note to Self. She never writes to anyone else.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    { "cap": "net.download", "why": "To fetch signal-cli once from GitHub and a Java runtime once from adoptium.net." },
+    { "cap": "net.request", "why": "To connect to Signal as a linked device of your phone." },
+    { "cap": "proc.spawn", "why": "To run signal-cli, which it downloads." },
+    { "cap": "fs.own_dir", "why": "To keep signal-cli, its Java and the link's keys." }
+  ],
+  "provides": [
+    "chat.poll",
+    "chat.send",
+    "channel.chat"
+  ],
+  "settings": [
+    { "type": "status", "key": "status", "label": "State" },
+    { "type": "status", "key": "link_qr", "label": "Link code", "hint": "In Signal on your phone: Settings, Linked devices, +, then scan this." },
+    { "type": "action", "key": "install", "label": "Install", "tool": "install", "hint": "Downloads signal-cli and Java, about 190 MB." },
+    { "type": "progress", "key": "fetching", "label": "Downloading" },
+    { "type": "action", "key": "link", "label": "Link", "tool": "link", "hint": "Shows a code to scan with your phone." },
+    { "type": "action", "key": "unlink", "label": "Unlink", "tool": "unlink", "confirm": "Delete the link to your Signal from this computer?" }
+  ],
+  "storage": {
+    "namespace": "signal-chat",
+    "dir": true
+  },
+  "lifetime": "resident"
+}
