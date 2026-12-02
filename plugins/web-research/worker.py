@@ -246,6 +246,24 @@ class Research:
             self.cache.put('search:' + self.query, results)
         return results
 
+    async def discover(self):
+        """Quick search: discovery only, in engine order. No page is fetched."""
+        limit = self.request.get('limit', 8)
+        results, seen = [], set()
+        for row in await self.search():
+            try:
+                url = canonical(row.get('href') or row.get('url', ''))
+            except (ValueError, TypeError):
+                continue
+            if url in seen:
+                continue
+            seen.add(url)
+            results.append({'title': (row.get('title') or url)[:1000], 'url': url, 'snippet': (row.get('body') or '')[:500]})
+            if len(results) >= limit:
+                break
+        emit(self.id, 'results', results=results)
+        emit(self.id, 'done')
+
     async def http(self, url):
         from scrapling.fetchers import AsyncFetcher
         for _ in range(6):
@@ -480,7 +498,7 @@ async def main():
                 research = Research(request, cache, proxy, browser, previews)
                 async def serve(research):
                     try:
-                        await research.run()
+                        await (research.discover() if research.request.get('type') == 'search' else research.run())
                     except asyncio.CancelledError:
                         pass
                     except Exception as error:

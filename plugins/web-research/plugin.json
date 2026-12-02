@@ -33,10 +33,13 @@
     }
   ],
   "provides": [
-    "web.research"
+    "web.research",
+    "web.search"
   ],
   "skills": [
-    "skills/web-research"
+    "skills/web-research",
+    "skills/fact-check",
+    "skills/deep-research"
   ],
   "settings": [
     {
