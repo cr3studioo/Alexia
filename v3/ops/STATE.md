@@ -1,9 +1,9 @@
 RUNNING: CEO #33 on c2 (12-02). P6-21 fix round 2 (opus, c2): ctx_6df3d3a9d560, term_e088102f-152b-493a-bcd2-36d6a5095db2 (prompt C:/dev/Alexia-wt/fix2-P6-21.txt); then re-review.
 P4+P5 done. P6 (Voice): 20 of 22 merged. P6-21 running (fixer above). P6-22 is the owner's.
-P7 planner running (opus, c2, worktree C:/dev/Alexia-wt/P7-plan, branch cr3studioo/v3-P7-plan): ctx_cbebb85058a5, term_e6865d39-a69b-4b28-abfd-5aa515629227; prompt plan-P7.txt. Merge its specs when done.
+P7 planned and merged (c88debd9): 40 tasks P7-01..40 on the board, 3 ready (P7-01, P7-02, P7-22). Hold P7 dispatch until P6-21 merged and the P6 gate (alone) is done. Owner accounts for P7 -> A-37.
 Then: P6 phase gate (build bins + C:/dev/Alexia-wt/gate.sh, alone), whole-phase reviewer, P6 notice, plan P7.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
-Open owner asks: A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
+Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
 Telegram: last update_id processed 363458139.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.

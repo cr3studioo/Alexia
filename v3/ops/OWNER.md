@@ -253,3 +253,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Reply "go" (I build as is), "go, close Comet", or restart me with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 so I can rerun builds myself.
 **Until then:** P6-11 waits (fmt, clippy, invariants already pass; only its unit tests are left). P6-18 (iPhone call screen) keeps going; it needs no build.
 **Answer:** (chat, 11-29) Go. Standing rule: when the owner doesn't answer and a step is without risk, just do it; don't ask again.
+
+## A-37 · 2026-12-02 · open
+**What I need:** The accounts and permissions the last phase (P7, "everything else") uses. Nothing is needed now; each one is only needed when its task reaches you in the P7-40 checklist.
+**Why:** P7 adds chat channels, dev tools and health; each reaches an outside account only you can sign in to.
+**How:** When you get to it (no keys in files or chat; keys go in Windows Credential Manager or an environment variable the task names): WhatsApp linked device (scan a QR, P7-07; unofficial for bots, so a small account-block risk); Mac Full Disk Access + Messages automation for iMessage (P7-08); a Discord bot token (P7-09); Signal linked device (P7-10; unofficial, same risk); a mailbox for Alexia with an app password (P7-11); `gh auth login` (P7-24); Codex/OpenCode CLIs signed in (P7-21); Claude Code token (P7-22); iPhone Health permission (P7-27); n8n on the PC optional (P7-38/39). Say "skip WhatsApp/Signal" if you don't want the unofficial ones.
+**Until then:** P7 builds everything with tests and no real accounts. Default: all channels built, each off until you link it.
+**Answer:**
