@@ -1928,6 +1928,10 @@ pub trait Channel: Send + Sync {
     /// (P3-12; recorded by P5-20) A message with one row of buttons `(label, data)`. The default
     /// sends the text without buttons, for a channel that has none.
     async fn notify(&self, chat: &ChatRef, text: &str, _buttons: &[(String, String)]) -> Result<MsgRef> { /* self.send(..) */ }
+    /// (P6-23) Unprompted words (an `Event::Say`): the default calls `notify` when there are
+    /// buttons, else `send`. A channel that treats unprompted words apart from replies overrides
+    /// it (speech: quiet hours, in a call, `Urgency::Urgent` still spoken).
+    async fn unprompted(&self, chat: &ChatRef, text: &str, buttons: Option<&[(String, String)]>, _urgency: Urgency) -> Result<MsgRef> { /* notify or send */ }
     /// (V3-1) Show `text` as the message being written. `None` clears it. Rate limits come back
     /// as `Error::RateLimited`; the gateway paces itself.
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()>;
