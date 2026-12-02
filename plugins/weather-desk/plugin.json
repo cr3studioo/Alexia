@@ -1,0 +1,36 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "weather-desk",
+  "name": "Weather",
+  "summary": "The forecast, and a word from her when the weather changes your plans.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.request", "why": "To read the forecast from api.open-meteo.com, which needs no account." },
+    { "cap": "calendar.events", "why": "To know when you'll be out." },
+    { "cap": "location.history", "why": "To know where you usually are, when you have not set a home." }
+  ],
+  "provides": ["weather.forecast", "notice.items", "notice.done", "brief.section"],
+  "settings": [
+    { "type": "text", "key": "home", "label": "Home", "placeholder": "Brno", "hint": "A town or city name." },
+    { "type": "number", "key": "home_lat", "label": "Home latitude", "min": -90, "max": 90, "hint": "Optional. With longitude, used instead of looking up the name." },
+    { "type": "number", "key": "home_lon", "label": "Home longitude", "min": -180, "max": 180 },
+    {
+      "type": "choice",
+      "key": "units",
+      "label": "Units",
+      "options": [
+        { "value": "metric", "label": "Metric" },
+        { "value": "imperial", "label": "Imperial" }
+      ],
+      "default": "metric"
+    },
+    { "type": "toggle", "key": "suggest", "label": "Weather suggestions", "default": true }
+  ],
+  "storage": { "namespace": "weather-desk" }
+}
