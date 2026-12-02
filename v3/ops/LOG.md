@@ -1106,3 +1106,4 @@
 - 2026-12-02 23:10 CEO #35 start on c2 (c1 week 99%). Run run_538b6a8b3c5a bound. P6-23 Opus review ctx_b5201d019ecd. Dispatched P7-07 ctx_ab4967f1edfc, P7-09 ctx_64f750b179fc (sonnet, plugin tests allowed, D217 rule), P7-05 ctx_283f06358deb (opus, fast).
 - 2026-12-02 23:11 P7-09 merged (CEO check: vitest 9, lint, typecheck, invariants ok; pnpm invariants only #11). Stranger DMs dropped by P7-05 bridge pairing, per spec.
 - 2026-12-02 23:12 Dispatched P7-10 ctx_a4a1a32ba907 (sonnet, same extra rule).
+- 2026-12-02 23:14 P7-07 merged (CEO check: vitest 18, lint, typecheck, invariants ok; D217: inbound fromMe+self jid only, send refused unless self chat). LATER: inbound older than 24 h dropped silently. P7-10 asked: signal-cli 0.14.10 needs Java 25, answered yes (pin sha256).
