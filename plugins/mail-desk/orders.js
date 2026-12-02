@@ -69,7 +69,7 @@ const CURRENCY = { 'kč': 'CZK', czk: 'CZK', '€': 'EUR', eur: 'EUR', $: 'USD',
 
 function totalOf(text) {
   const m =
-    /(?<![\p{L}])(?:grand total|order total|total|celkem|celková cena|k úhradě)(?![\p{L}])[^\d\n€$£]{0,20}([€$£])?\s?(\d(?:[\d\t ., ]*\d)?)\s?(Kč|CZK|EUR|€|USD|GBP|£|\$)?/iu.exec(
+    /(?<![\p{L}])(?:grand total|order total|total|celkem|celková cena|k úhradě)(?![\p{L}])[^\d\n€$£]{0,20}([€$£])?\s?(\d(?:(?:[\d.,]|(?!\n)\s)*\d)?)\s?(Kč|CZK|EUR|€|USD|GBP|£|\$)?/iu.exec(
       text,
     )
   if (!m) return undefined
