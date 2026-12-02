@@ -306,18 +306,18 @@
 | P6-20 | INTERFACES.md for P6 | P6 | opus | P6-03, P6-11, P6-12, P6-13, P6-14, P6-17 | v3/specs/INTERFACES.md | merged | 1 | cr3studioo/v3-P6-20 | merged 45b13534 |
 | P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | merged | 4 | cr3studioo/v3-P6-21 | approve, re-review |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
-| P6-23 | Voice: only owner voice once enrolled and in calls; urgent notices spoken | P6 | opus | none | alexia-voice turns, alexia-hub speech/call, alexia-gateway channel | review | 1 | cr3studioo/v3-P6-23 | built; needs Opus review |
+| P6-23 | Voice: only owner voice once enrolled and in calls; urgent notices spoken | P6 | opus | none | alexia-voice turns, alexia-hub speech/call, alexia-gateway channel | review | 1 | cr3studioo/v3-P6-23 | Opus review ctx_b5201d019ecd |
 | P6-24 | voice.render gives WAV and takes a mood | P6 | sonnet | none | plugins/voice/{render.js, index.js, test/render.test.js} | merged | 1 | cr3studioo/v3-P6-24 | CEO check |
 | G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | merged | 1 | cr3studioo/v3-G-05 | test only: held job fires once after resume |
 | P7-01 | Contracts for P7: capabilities and interfaces | P7 | opus |  | docs/spec/capabilities.md, v3/specs/INTERFACES.md | merged | 1 | cr3studioo/v3-P7-01 | approve, Opus review; CEO added known-list line |
 | P7-02 | New plugins' packages and the lockfile | P7 | sonnet |  | 18 new plugins/<id>/package.json, plugins/study-desk/package.json, pnpm-lock.yaml | merged | 1 | cr3studioo/v3-P7-02 | CEO check; baileys pinned 6.7.24 |
 | P7-03 | Core: deep-thinking switch and the local code model | P7 | opus | P7-01 | alexia-core/{src/router.rs, src/catalog.rs, src/local.rs, src/commands.rs, src/lane.rs,... | ready | 0 |  |  |
 | P7-04 | Core: plan first, reads the room, says what she can't do, tu | P7 | opus | P7-03 | alexia-core/{src/agent.rs, src/prompt.rs, src/commands.rs, src/plan.rs (new), src/room.... | todo | 0 |  |  |
-| P7-05 | Gateway: channels that plugins provide | P7 | opus | P7-01 | alexia-gateway/{src/bridge.rs (new), src/ask.rs, src/gateway.rs, src/lib.rs, tests/brid... | ready | 0 |  |  |
+| P7-05 | Gateway: channels that plugins provide | P7 | opus | P7-01 | alexia-gateway/{src/bridge.rs (new), src/ask.rs, src/gateway.rs, src/lib.rs, tests/brid... | running | 0 | cr3studioo/v3-P7-05 | ctx_283f06358deb |
 | P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | todo | 0 |  |  |
-| P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | ready | 0 |  |  |
+| P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | running | 0 | cr3studioo/v3-P7-07 | ctx_ab4967f1edfc |
 | P7-08 | imessage-chat: iMessage on the Mac, own handle only | P7 | sonnet | P7-01, P7-02 | plugins/imessage-chat/** (not package.json) | ready | 0 |  |  |
-| P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | ready | 0 |  |  |
+| P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | running | 0 | cr3studioo/v3-P7-09 | ctx_64f750b179fc |
 | P7-10 | signal-chat: Signal Note to Self | P7 | sonnet | P7-01, P7-02 | plugins/signal-chat/** (not package.json) | ready | 0 |  |  |
 | P7-11 | email-chat: a mailbox she reads and answers | P7 | sonnet | P7-01, P7-02 | plugins/email-chat/** (not package.json) | ready | 0 |  |  |
 | P7-12 | web-research: quick search, fact-check, deep research in the | P7 | sonnet | P7-01 | plugins/web-research/{plugin.json, index.js, worker.py, deep.js (new), factcheck.js (ne... | merged | 1 | cr3studioo/v3-P7-12 | CEO check |

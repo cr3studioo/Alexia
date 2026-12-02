@@ -1103,3 +1103,4 @@
 - 2026-12-02 CEO #34: P7-31 CEO check (paths, vitest 10, lint, typecheck, starts). pnpm invariants caught an overclaiming comment ('nothing finer leaves this computer'); CEO reworded. Merged. LATER: home_lat/lon kept in plugin kv, not settings.
 - 2026-12-02 CEO #34: P7-34 CEO check (paths + 2 approved test arrays, vitest 130, lint, typecheck, invariants). Running jokes not kept: spec interfaces only allow counts/dates/nickname/wins from turn.finished (privacy), so correct. Merged.
 - 2026-12-02 20:30 CEO #34: P6-23 built (pushed), review pending. Both accounts full (c2 95%, c1 week). Handoff to CEO #35, sleeping to 23:05 on c2.
+- 2026-12-02 23:10 CEO #35 start on c2 (c1 week 99%). Run run_538b6a8b3c5a bound. P6-23 Opus review ctx_b5201d019ecd. Dispatched P7-07 ctx_ab4967f1edfc, P7-09 ctx_64f750b179fc (sonnet, plugin tests allowed, D217 rule), P7-05 ctx_283f06358deb (opus, fast).
