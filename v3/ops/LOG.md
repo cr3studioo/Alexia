@@ -1111,3 +1111,4 @@
 - 2026-12-02 23:17 P7-05 built (fast, not compiled; bridge.rs D217 guard, 18 tests). Opus review ctx_1844e1427cf9.
 - 2026-12-02 23:19 P7-10 merged (CEO check: vitest 9, lint, typecheck, invariants ok; Note to Self only both ways; downloads sha256-checked; spawn with arg arrays). LATER: link QR in pane status widget collapses newlines (packages/ui).
 - 2026-12-02 23:20 Dispatched P7-21 ctx_97552a2837fd (sonnet, plugin tests allowed).
+- 2026-12-02 23:21 P7-11 built (vitest 13). Trust rests on topmost Authentication-Results (spoofable if a receiver does not stamp), so full Opus review per A-24.
