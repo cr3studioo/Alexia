@@ -1407,11 +1407,16 @@ async fn no_engine_no_microphone() {
         let status = w.listen.status();
         assert_eq!(status["open"], json!(false), "{status}");
         assert_eq!(status["mic"], json!(false), "{status}");
-        // The hub runs: a message on Telegram is answered.
+        // The hub runs: a message on Telegram is answered. With no plugin the agent offers the
+        // model no tool, so the scripted model answers it as it answers a helper: "Noted.".
+        let before = w.tg.texts().len();
         w.tg.say("are you there");
         let tg = w.tg.clone();
         eventually("an answer on Telegram", || {
-            tg.texts().iter().any(|t| t.contains(REPLY)).then_some(())
+            tg.texts()[before..]
+                .iter()
+                .any(|t| t.contains("Noted."))
+                .then_some(())
         })
         .await;
     })
