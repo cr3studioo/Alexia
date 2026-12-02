@@ -269,9 +269,9 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **Owner (chat):** "push to github so if this machine gets corrupted i will not lose everything. i think on github i didnt push in like a week"
 **Answer:** cr3studioo/v3 was already on GitHub up to the CEO #33 handoff (12-02 14:01); main last changed 10-29 because only the owner merges into main. CEO #34 pushed the 10 local-only task branches (P2-28, P2-39, P4-06, P4plan, P6-21, P7-01, P7-02, P7-22, plan-P1, plan-p3fu) as backup. STANDING RULE: push every task branch to origin when its worker finishes; keep remote task branches after merge.
 
-## A-40 · 2026-12-02 18:30 · open
+## A-40 · 2026-12-02 18:30 · answered
 **What I need:** Say "go" so I may rerun the voice phase (P6) gate tests that Claude Code stopped for low memory.
 **Why:** The full workspace test build ran with 1 job beside 3 Claude workers; the PC ran critically low on memory and Claude Code stopped it, and it says to restart only when you ask. fmt, clippy and the hub release build already passed.
 **How:** Reply "go" (I run it again once the 2 JS workers finish, with nothing else running), or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 so I can rerun builds myself.
 **Until then:** P7 JavaScript tasks keep going; the P6 gate, the P6 notice and every Rust P7 task wait.
-**Answer:**
+**Answer:** (Telegram, update 363458140) "A-40 go". Gate tests rerun once the running JS workers finish, nothing else running.

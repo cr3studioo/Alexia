@@ -4,7 +4,7 @@ P7 planned and merged (c88debd9): 40 tasks P7-01..40 on the board, 3 ready (P7-0
 Then: P6 phase gate (build bins + C:/dev/Alexia-wt/gate.sh, alone), whole-phase reviewer, P6 notice, plan P7.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
-Telegram: last update_id processed 363458139.
+Telegram: last update_id processed 363458140.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 New flakes 11-28 (LATER): gateway notice_buttons.rs, alexia-api local_models token_not_echoed (shared Credential Manager entry), wasm slow_compile. All pass alone.
