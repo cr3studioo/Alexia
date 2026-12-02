@@ -343,7 +343,7 @@
 | P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | todo | 0 |  |  |
 | P7-33 | App: the orb window; now-playing | P7 | sonnet | P7-02, P7-32 | src-tauri/{src/orb.rs (new), src/main.rs, capabilities/orb.json (new)}, plugins/now-pla... | todo | 0 |  |  |
 | P7-34 | persona: conversation styles, a bond that grows, celebrating | P7 | sonnet | P7-01 | plugins/persona/{plugin.json, index.js, styles.js (new), bond.js (new), test/styles.tes... | merged | 1 | cr3studioo/v3-P7-34 | CEO check |
-| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | running | 0 | cr3studioo/v3-P7-35 | fast |
+| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | review | 1 | cr3studioo/v3-P7-35 | python 5 ok; Rust SDK build waits A-41 |
 | P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | todo | 0 |  |  |
 | P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | todo | 0 |  |  |
 | P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | todo | 0 |  |  |
