@@ -1,0 +1,70 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "whatsapp-chat",
+  "name": "WhatsApp",
+  "summary": "Talk to Alexia in your own WhatsApp “Message yourself” chat. She never writes to anyone else.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "net.request",
+      "why": "To connect to WhatsApp as a linked device of your phone."
+    },
+    {
+      "cap": "fs.own_dir",
+      "why": "To keep the link's keys, so you pair once."
+    }
+  ],
+  "provides": [
+    "chat.poll",
+    "chat.send",
+    "chat.react",
+    "channel.chat"
+  ],
+  "settings": [
+    {
+      "type": "text",
+      "key": "phone",
+      "label": "Your WhatsApp number",
+      "placeholder": "+420 600 000 000",
+      "hint": "In international form. Used only to ask WhatsApp for the pairing code."
+    },
+    {
+      "type": "status",
+      "key": "status",
+      "label": "State"
+    },
+    {
+      "type": "action",
+      "key": "link",
+      "label": "Link my phone",
+      "tool": "link",
+      "hint": "Shows a code to type on your phone."
+    },
+    {
+      "type": "action",
+      "key": "unlink",
+      "label": "Unlink",
+      "tool": "unlink",
+      "hint": "Removes this linked device and deletes its keys.",
+      "confirm": "Unlink WhatsApp"
+    }
+  ],
+  "storage": {
+    "namespace": "whatsapp-chat",
+    "tables": [
+      "seen"
+    ],
+    "dir": true
+  },
+  "lifetime": "resident"
+}
