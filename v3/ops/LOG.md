@@ -1047,3 +1047,4 @@
 - 2026-11-29 CEO #32: P6-21 try 2 found real bug: speech channel missing from DEVICE_CHANNELS, owner's spoken turns ran as guest. Opus fixer (core + kill.rs + finish voice_day).
 - 2026-11-29 21:20 CEO #32: both accounts full (c1 98% week, c2 100%). P6-21 fixer paused, auto-continues 12-02 03:00. Handoff to CEO #33 sleeping to 12-02 03:05.
 - 2026-12-02 CEO #32: P6-21 fixer re-dispatched on c2 (ctx_b2b236443f4f); CEO #33 launched on c2 at owner request.
+- 2026-12-02 CEO #33: ctx_b2b236443f4f failed at agent_readiness (timeout, never started). Released; same terminal re-dispatched as ctx_ac7b979e5787 (opus, c2), continuing the paused fixer's uncommitted diff.
