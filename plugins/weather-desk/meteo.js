@@ -6,7 +6,7 @@ const GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search'
 const TIMEOUT_MS = 10_000
 const HOUR = 3_600_000
 
-/** About 1 km: nothing finer leaves this computer. */
+/** About 1 km: coordinates are rounded to this before a forecast request. */
 export const round = (n) => Math.round(n * 100) / 100
 
 async function getJson(url, deps) {
