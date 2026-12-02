@@ -1,4 +1,4 @@
-RUNNING: CEO #33, sleeping until 2026-12-02 03:05 (both accounts full). CEO #32 handed off 11-29 21:20.
+RUNNING: CEO #33 on c2 (launched 12-02 by owner request). P6-21 fixer re-dispatched on c2: ctx_b2b236443f4f, term_521fd830-179d-4776-a78e-22b8d126f87e (old fixer terminal was gone; uncommitted work kept in worktree).
 P4+P5 done. P6 (Voice): 20 of 22 merged (P6-11, 12, 14, 20 this run). P6-21 running (fixer, opus, c2, ctx_87b6a4b0b4e9, term_4bca44e2-241e-472e-bb69-2d31c26a5d26): paused at c2 weekly limit, set to continue automatically 12-02 03:00. P6-22 is the owner's.
 Then: P6 phase gate (build bins + C:/dev/Alexia-wt/gate.sh, alone), whole-phase reviewer, P6 notice, plan P7.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
