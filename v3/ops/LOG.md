@@ -1064,3 +1064,4 @@
 - 2026-12-02 CEO #34: P7-02 CEO check pass (paths, frozen install, lint, typecheck, invariants; pnpm check fails only known tests). Pinned baileys 7.0.0 -> 6.7.24 (7.0.0 one day old, supply-chain). Merged 8095b386.
 - 2026-12-02 CEO #34: P7-01 question (add alexia/service to protocol methods.test.ts known list) went unanswered 40 min; worker sent failed. CEO added the one line (ae473e54, P5-01 precedent), test passes. Opus review ctx_b6ca9103755e.
 - 2026-12-02 CEO #34: P7-22 done (approve-server over token-guarded 127.0.0.1 socket, deny on every error). Opus review ctx_b8ca665c7e06. LATER: host 120 s tool limit denies late questions in long jobs.
+- 2026-12-02 CEO #34: P7-22 review changes: '~' path counted inside job dir (fail-open), unauthenticated socket holds slot (DoS), null JSON-RPC line unanswered. Opus fix round ctx_06e832e8eb75 (try 2).
