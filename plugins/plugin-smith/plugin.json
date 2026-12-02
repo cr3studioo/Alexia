@@ -1,0 +1,18 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "plugin-smith",
+  "name": "Plugin smith",
+  "summary": "Writes a small plugin for something she can't do yet, for you to read and install.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "fs.own_dir", "why": "To keep the plugins it drafts." },
+    { "cap": "proc.spawn", "why": "To run node to test a draft." }
+  ],
+  "skills": ["skills/write-a-plugin"]
+}
