@@ -1,0 +1,50 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "imessage-chat",
+  "name": "iMessage",
+  "summary": "Talk to Alexia by texting yourself in Messages on your Mac. She never writes to anyone else.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "proc.spawn",
+      "why": "To run macOS's own sqlite3 to read new messages in your chat with yourself, and osascript to answer there."
+    },
+    {
+      "cap": "fs.own_dir",
+      "why": "To remember the last message read."
+    }
+  ],
+  "provides": [
+    "chat.poll",
+    "chat.send",
+    "channel.chat"
+  ],
+  "settings": [
+    {
+      "type": "text",
+      "key": "handles",
+      "label": "Your own number and Apple ID",
+      "placeholder": "+420 600 000 000, you@icloud.com",
+      "hint": "Required. Comma-separated. Only your chat with these is read and answered."
+    },
+    {
+      "type": "status",
+      "key": "status",
+      "label": "State"
+    }
+  ],
+  "storage": {
+    "namespace": "imessage-chat"
+  },
+  "lifetime": "resident"
+}
