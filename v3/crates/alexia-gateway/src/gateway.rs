@@ -705,7 +705,7 @@ async fn say(
         // The urgent copies already out, so a fallback does not repeat them.
         let mut reached: Vec<Key> = Vec::new();
         if let Some((ch, chat)) = followed {
-            let there = say_to(&g, &*ch, &chat, &text, &buttons).await;
+            let there = say_to(&g, &*ch, &chat, &text, &buttons, *urgency).await;
             if *urgency == Urgency::Urgent {
                 // Urgent ones also reach the messenger (Telegram): the primary chat of every
                 // channel that is not a device.
@@ -713,7 +713,7 @@ async fn say(
                     if m.name() == DEVICE || (m.name() == ch.name() && primary == chat) {
                         continue;
                     }
-                    if say_to(&g, &*m, &primary, &text, &buttons).await {
+                    if say_to(&g, &*m, &primary, &text, &buttons, *urgency).await {
                         reached.push((m.name(), primary.chat));
                     }
                 }
@@ -728,7 +728,7 @@ async fn say(
                 .iter()
                 .any(|(name, c)| *name == ch.name() && *c == chat.chat);
             if !had_it {
-                say_to(&g, &*ch, &chat, &text, &buttons).await;
+                say_to(&g, &*ch, &chat, &text, &buttons, *urgency).await;
             }
         }
     }
@@ -759,21 +759,27 @@ async fn say_to(
     chat: &ChatRef,
     text: &str,
     buttons: &Option<(i64, Vec<(String, String)>)>,
+    urgency: Urgency,
 ) -> bool {
     // P4-33: never a guest, whoever named the chat (`to`, `follow`, a primary).
     if not_for_owner(&g.store, ch.name(), &chat.chat) {
         return false;
     }
-    let sent = match buttons {
-        Some((id, b)) => ch.notify(chat, text, b).await.map(|m| Some((m, *id))),
-        None => ch.send(chat, &plain(text)).await.map(|_| None),
-    };
+    let sent = ch
+        .unprompted(
+            chat,
+            text,
+            buttons.as_ref().map(|(_, b)| b.as_slice()),
+            urgency,
+        )
+        .await;
     match sent {
-        Ok(Some((msg, id))) => {
-            remember(&g.store, ch.name(), &chat.chat, &msg.id, id);
+        Ok(msg) => {
+            if let Some((id, _)) = buttons {
+                remember(&g.store, ch.name(), &chat.chat, &msg.id, *id);
+            }
             true
         }
-        Ok(None) => true,
         Err(e) => {
             tracing::warn!(channel = ch.name(), "gateway: say failed: {e}");
             false

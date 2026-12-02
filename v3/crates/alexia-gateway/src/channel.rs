@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The channel contract: what every chat surface implements, and what the gateway hands on.
 
-use alexia_core::{Budget, OutFile};
+use alexia_core::{Budget, OutFile, Urgency};
 use alexia_store::{Content, Ms};
 use tokio_util::sync::CancellationToken;
 
@@ -74,6 +74,31 @@ pub trait Channel: Send + Sync {
             },
         )
         .await
+    }
+    /// Unprompted words (an `Event::Say`): `notify` when it carries buttons, else `send`. A
+    /// channel that treats unprompted words apart from replies overrides it (speech: quiet hours,
+    /// Urgent).
+    async fn unprompted(
+        &self,
+        chat: &ChatRef,
+        text: &str,
+        buttons: Option<&[(String, String)]>,
+        _urgency: Urgency,
+    ) -> Result<MsgRef> {
+        match buttons {
+            Some(b) => self.notify(chat, text, b).await,
+            None => {
+                self.send(
+                    chat,
+                    &Outbound {
+                        text: text.to_string(),
+                        files: Vec::new(),
+                        voice: false,
+                    },
+                )
+                .await
+            }
+        }
     }
     /// Show `text` as the message being written. `None` clears it. Rate limits come back as
     /// `Error::RateLimited`; the gateway paces itself.
