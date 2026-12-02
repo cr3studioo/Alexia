@@ -307,7 +307,7 @@
 | P6-21 | A voice day, simulated | P6 | sonnet | P6-12, P6-14, P6-16 | alexia-hub/tests/voice_day.rs (new) | merged | 4 | cr3studioo/v3-P6-21 | approve, re-review |
 | P6-22 | Owner: voice on the PC, the Mac and the iPhone | P6 | sonnet | P6-08, P6-09, P6-10, P6-15, P6-18, P6-19, P6-21 | v3/ops/reports/P6-e2e.md | todo | 0 |  |  |
 | G-05 | mesh_day limb kill regression | P5 | opus | G-01, G-02, G-03 | hub mesh_day/kill/fallback, core commands.rs, limb src, mcp host.rs | merged | 1 | cr3studioo/v3-G-05 | test only: held job fires once after resume |
-| P7-01 | Contracts for P7: capabilities and interfaces | P7 | opus |  | docs/spec/capabilities.md, v3/specs/INTERFACES.md | running | 1 | cr3studioo/v3-P7-01 | ctx_dba256b3689b |
+| P7-01 | Contracts for P7: capabilities and interfaces | P7 | opus |  | docs/spec/capabilities.md, v3/specs/INTERFACES.md | review | 1 | cr3studioo/v3-P7-01 | review ctx_b6ca9103755e |
 | P7-02 | New plugins' packages and the lockfile | P7 | sonnet |  | 18 new plugins/<id>/package.json, plugins/study-desk/package.json, pnpm-lock.yaml | merged | 1 | cr3studioo/v3-P7-02 | CEO check; baileys pinned 6.7.24 |
 | P7-03 | Core: deep-thinking switch and the local code model | P7 | opus | P7-01 | alexia-core/{src/router.rs, src/catalog.rs, src/local.rs, src/commands.rs, src/lane.rs,... | todo | 0 |  |  |
 | P7-04 | Core: plan first, reads the room, says what she can't do, tu | P7 | opus | P7-03 | alexia-core/{src/agent.rs, src/prompt.rs, src/commands.rs, src/plan.rs (new), src/room.... | todo | 0 |  |  |
@@ -328,7 +328,7 @@
 | P7-19 | browser-pilot: submit forms, buy only with a yes | P7 | sonnet | P7-01 | plugins/browser-pilot/{plugin.json, index.js, pilot.js, submit.js (new), extension/cont... | todo | 0 |  |  |
 | P7-20 | mail-desk: orders and complaint emails | P7 | sonnet | P7-01 | plugins/mail-desk/{plugin.json, index.js, orders.js (new), complaint.js (new), test/ord... | todo | 0 |  |  |
 | P7-21 | code-workers: Codex, OpenCode and Orca | P7 | sonnet | P7-01, P7-02 | plugins/code-workers/** (not package.json) | todo | 0 |  |  |
-| P7-22 | claude-code: approve its prompts from Telegram | P7 | opus |  | plugins/claude-code/{index.js, plugin.json, approve.js (new), approve-server.js (new), ... | running | 1 | cr3studioo/v3-P7-22 | ctx_720050e6e2bb |
+| P7-22 | claude-code: approve its prompts from Telegram | P7 | opus |  | plugins/claude-code/{index.js, plugin.json, approve.js (new), approve-server.js (new), ... | review | 1 | cr3studioo/v3-P7-22 | review ctx_b8ca665c7e06 |
 | P7-23 | dev-desk: repos, logs and release notes | P7 | sonnet | P7-01, P7-02 | plugins/dev-desk/** (not package.json) | todo | 0 |  |  |
 | P7-24 | dev-desk: CI, issues and PRs, previews on the phone | P7 | sonnet | P7-23 | plugins/dev-desk/{plugin.json, index.js, github.js (new), ci.js (new), triage.js (new),... | todo | 0 |  |  |
 | P7-25 | plugin-smith: she writes her own plugins | P7 | sonnet | P7-01, P7-02 | plugins/plugin-smith/** (not package.json) | todo | 0 |  |  |
