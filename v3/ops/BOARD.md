@@ -316,7 +316,7 @@
 | P7-05 | Gateway: channels that plugins provide | P7 | opus | P7-01 | alexia-gateway/{src/bridge.rs (new), src/ask.rs, src/gateway.rs, src/lib.rs, tests/brid... | review | 1 | cr3studioo/v3-P7-05 | Opus review ctx_1844e1427cf9 |
 | P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | todo | 0 |  |  |
 | P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-07 | CEO check; canSendTo + fromMe self-chat gate both ways |
-| P7-08 | imessage-chat: iMessage on the Mac, own handle only | P7 | sonnet | P7-01, P7-02 | plugins/imessage-chat/** (not package.json) | ready | 0 |  |  |
+| P7-08 | imessage-chat: iMessage on the Mac, own handle only | P7 | sonnet | P7-01, P7-02 | plugins/imessage-chat/** (not package.json) | running | 0 | cr3studioo/v3-P7-08 | ctx_dbf01f4fd1c0 |
 | P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-09 | CEO check (A-24 B); owner gating is P7-05 bridge |
 | P7-10 | signal-chat: Signal Note to Self | P7 | sonnet | P7-01, P7-02 | plugins/signal-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-10 | CEO check; signal-cli 0.14.10 + JRE 25, sha256 pinned |
 | P7-11 | email-chat: a mailbox she reads and answers | P7 | sonnet | P7-01, P7-02 | plugins/email-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-11 | approve, Opus review (spoofing checked) |

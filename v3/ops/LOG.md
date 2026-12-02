@@ -1123,3 +1123,4 @@
 - 2026-12-03 00:05 Dispatched P7-19 (sonnet).
 - 2026-12-03 00:06 P7-19 spec gap: background.js (must-not-touch) blocked new commands; allowed minimal DO/ACTS change + test that read-only refuses submitForm. Also allowed one-line load.test.js provides update.
 - 2026-12-03 00:10 P7-26 merged (CEO check: vitest 14, lint, typecheck, invariants ok; args arrays, inputs within MCP roots, new output names). LATER: Mac ffmpeg x86_64 only (Rosetta); host tool-call cap 10 min vs spec 30; subtitle timing 10 s coarse; not run on real ffmpeg.
+- 2026-12-03 00:11 Dispatched P7-08 (sonnet, D217 + no script splicing rule).
