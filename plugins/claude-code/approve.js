@@ -251,7 +251,7 @@ function pathsOf(input) {
  * The real path, or the real path of the nearest folder that exists with the rest joined on.
  * `undefined` when it cannot be placed: a part that does not resolve but is there (a dangling
  * link, a link chain ending nowhere) or any error but "not there". A dangling `dir/link` to
- * `~/.config/autostart/x.desktop` is not inside `dir`, so it is asked about.
+ * a file under the home folder is not inside `dir`, so it is asked about.
  */
 function real(p) {
   let head = resolve(p)
@@ -310,7 +310,7 @@ function onPath(command) {
 /**
  * The `[file, args]` to give `spawn(…, { shell: true })`. On Windows Node joins them raw into
  * `cmd /d /s /c "…"`, so the program itself is caret-escaped too (no quotes, the way cross-spawn
- * escapes a command): a folder like `C:\tools\a&calc` or `First Last` stays one path. A bare
+ * escapes a command): a folder name holding `&` or a space stays one path. A bare
  * name is looked up on the PATH first, so the escaping matches what actually runs.
  * @param {string} command
  * @param {string[]} args
