@@ -3,7 +3,7 @@ import { fromJsonSchema, log, plugin } from '@alexia/sdk'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
-import { cmdArg, withApprovals } from './approve.js'
+import { forCmd, withApprovals } from './approve.js'
 
 /**
  * Claude Code (M4-7, D53) — built, shipped **off**, and never auto-enabled.
@@ -73,7 +73,7 @@ async function program() {
  */
 function version(command) {
   return new Promise((resolve) => {
-    const child = spawn(command, ['--version'], { stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' })
+    const child = spawn(...forCmd(command, ['--version']), { stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' })
     let out = ''
     child.stdout.on('data', (chunk) => (out += String(chunk)))
     child.on('error', () => resolve(undefined))
@@ -180,12 +180,13 @@ const coded = alexia.tool(
  *
  * `flags` are the approval flags (`--mcp-config <file> --permission-prompt-tool …`), or none.
  * On Windows the command goes through cmd.exe (a `claude.cmd` shim cannot start without it), so
- * every argument is quoted and cmd-escaped: a cache path with `&` or `%` in it stays a path.
+ * the program and every argument are cmd-escaped by forCmd (approve.js): a path with `&`, `%`
+ * or a space in it stays a path.
  */
 function runIt(command, task, cwd, timeoutMs, signal, flags = []) {
   const args = ['-p', ...flags]
   return new Promise((resolve, reject) => {
-    const child = spawn(command, process.platform === 'win32' ? args.map(cmdArg) : args, {
+    const child = spawn(...forCmd(command, args), {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: process.platform === 'win32',

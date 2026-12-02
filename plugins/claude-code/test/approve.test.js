@@ -15,6 +15,7 @@ import {
   TOKEN_MS,
   cmdArg,
   decider,
+  forCmd,
   needsAsking,
   question,
   startApprovals,
@@ -362,12 +363,59 @@ describe('arguments through cmd.exe', () => {
     const echo = join(dir, 'echo.mjs')
     writeFileSync(echo, 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
     // The way runIt spawns claude: through the shell, every argument escaped.
-    const child = spawn('node', [echo, ...nasty].map(cmdArg), { shell: true, stdio: ['ignore', 'pipe', 'inherit'] })
+    const child = spawn('node', [echo, ...nasty].map((a) => cmdArg(a)), { shell: true, stdio: ['ignore', 'pipe', 'inherit'] })
     let out = ''
     child.stdout.on('data', (chunk) => (out += String(chunk)))
     const code = await new Promise((done) => child.on('close', done))
     expect(code).toBe(0)
     expect(JSON.parse(out)).toEqual(nasty)
+  })
+
+  test('for_cmd_escapes_the_command_and_double_escapes_shim_args', () => {
+    expect(forCmd('C:\\a b&c\\claude.cmd', ['x&y'], 'win32')).toEqual(['C:\\a^ b^&c\\claude.cmd', ['^^^"x^^^&y^^^"']])
+    expect(forCmd('C:\\a\\claude.exe', ['x&y'], 'win32')).toEqual(['C:\\a\\claude.exe', ['^"x^&y^"']])
+    expect(forCmd('claude', ['-p'], 'linux')).toEqual(['claude', ['-p']])
+  })
+
+  /**
+   * A `.cmd` shim in `folder` that hands its args to a node program (the way npm's claude.cmd
+   * does) and writes them to out.json; plus a `mark.cmd` in the cwd that would show it ran.
+   */
+  function shim(folder) {
+    const root = tempDir()
+    const dir = join(root, folder)
+    mkdirSync(dir, { recursive: true })
+    const echo = join(root, 'echo.mjs')
+    const out = join(root, 'out.json')
+    writeFileSync(echo, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)))`)
+    writeFileSync(join(dir, 'claude.cmd'), `@node "${echo}" %*\r\n`)
+    const ran = join(root, 'ran.txt')
+    writeFileSync(join(root, 'mark.cmd'), `@echo ran> "${ran}"\r\n`)
+    writeFileSync(join(root, 'calc.cmd'), `@echo ran> "${ran}"\r\n`)
+    return { root, file: join(dir, 'claude.cmd'), out, ran }
+  }
+
+  async function viaCmd({ root, file }, args) {
+    // The way runIt spawns claude: through the shell, command and args from forCmd.
+    const child = spawn(...forCmd(file, args), { cwd: root, shell: true, stdio: 'ignore' })
+    return new Promise((done) => child.on('close', done))
+  }
+
+  for (const folder of ['First Last', 'a&calc', 'x & mark']) {
+    test.runIf(process.platform === 'win32')(`command_path_${folder}_reaches_the_real_file`, async () => {
+      const s = shim(folder)
+      expect(await viaCmd(s, ['-p', '--version'])).toBe(0)
+      expect(JSON.parse(readFileSync(s.out, 'utf8'))).toEqual(['-p', '--version'])
+      expect(existsSync(s.ran)).toBe(false)
+    })
+  }
+
+  test.runIf(process.platform === 'win32')('args_survive_a_cmd_shim', async () => {
+    const s = shim('npm')
+    const args = [...nasty, 'a^b', '50%', 'x & mark', '%PATH%^&mark', 'a b  c', 'a"&mark', 'b" & mark "%PATH%']
+    expect(await viaCmd(s, args)).toBe(0)
+    expect(JSON.parse(readFileSync(s.out, 'utf8'))).toEqual(args)
+    expect(existsSync(s.ran)).toBe(false)
   })
 })
 

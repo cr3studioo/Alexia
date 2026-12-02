@@ -274,14 +274,53 @@ function real(p) {
   }
 }
 
+/** cmd.exe metacharacters, space included: each gets a caret (cross-spawn's set). */
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g
+
 /**
  * One argument for `cmd.exe /d /s /c` (spawn's `shell: true` on Windows): quoted for the
- * program's own parser, then every cmd metacharacter (`& | < > ( ) ^ % ! "` and the rest)
- * caret-escaped, so cmd hands it over unchanged and never expands or runs any of it.
+ * program's own parser, then every character in CMD_META caret-escaped. For a `.cmd`/`.bat`
+ * target the escaping is done twice, because the batch file's `%*` is parsed by cmd again
+ * (BatBadBut). The tests send `& | < > ( ) ^ % !`, quotes, spaces and a trailing backslash
+ * through a node program and through a `.cmd` shim and get them back unchanged.
  */
-export function cmdArg(arg) {
+export function cmdArg(arg, shim = false) {
   const quoted = `"${String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`
-  return quoted.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1')
+  const once = quoted.replace(CMD_META, '^$1')
+  return shim ? once.replace(CMD_META, '^$1') : once
+}
+
+/** Where cmd.exe would find a bare `command` on the PATH (not the current folder), or undefined. */
+function onPath(command) {
+  if (/[\\/]/.test(command)) return command
+  const exts = /\.[^.]+$/.test(command) ? [''] : (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+  for (const dir of (process.env.PATH ?? '').split(';').filter(Boolean)) {
+    for (const ext of exts) {
+      const file = join(dir, command + ext)
+      try {
+        if (lstatSync(file).isFile()) return file
+      } catch {
+        // not here
+      }
+    }
+  }
+  return undefined
+}
+
+/**
+ * The `[file, args]` to give `spawn(…, { shell: true })`. On Windows Node joins them raw into
+ * `cmd /d /s /c "…"`, so the program itself is caret-escaped too (no quotes, the way cross-spawn
+ * escapes a command): a folder like `C:\tools\a&calc` or `First Last` stays one path. A bare
+ * name is looked up on the PATH first, so the escaping matches what actually runs.
+ * @param {string} command
+ * @param {string[]} args
+ * @returns {[string, string[]]}
+ */
+export function forCmd(command, args, platform = process.platform) {
+  if (platform !== 'win32') return [command, args]
+  const file = onPath(command) ?? command
+  const shim = /\.(cmd|bat)$/i.test(file)
+  return [file.replace(CMD_META, '^$1'), args.map((a) => cmdArg(a, shim))]
 }
 
 /**
