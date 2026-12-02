@@ -434,8 +434,10 @@ async fn cancel_stops() {
     tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
     assert_eq!(brain.count(), 0);
     while let Ok(ev) = rx.try_recv() {
+        // Only this job counts: the default evening wrap-up may fall inside the 2 h on the real clock.
         assert!(
-            !matches!(&*ev, Event::Say { .. } | Event::Fired { .. }),
+            !matches!(&*ev, Event::Fired { job, .. } if *job == id)
+                && !matches!(&*ev, Event::Say { job: Some(job), .. } if *job == id),
             "{ev:?}"
         );
     }
