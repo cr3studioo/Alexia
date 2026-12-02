@@ -7,6 +7,7 @@ mod gateway;
 pub use gateway::{notice_buttons, one_conversation, owner_session, Gateway};
 mod ask;
 pub use ask::{Asker, ChannelSet, WindowQuestions};
+pub mod bridge;
 pub mod channels;
 mod voice;
 

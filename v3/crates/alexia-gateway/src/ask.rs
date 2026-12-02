@@ -16,7 +16,14 @@ use crate::{Channel, ChatRef, Outbound};
 
 /// The channels the gateway polls and the asker asks in. Cheap to clone; shared.
 #[derive(Clone, Default)]
-pub struct ChannelSet(Arc<std::sync::RwLock<Vec<Arc<dyn Channel>>>>);
+pub struct ChannelSet(Arc<SetInner>);
+
+#[derive(Default)]
+struct SetInner {
+    list: std::sync::RwLock<Vec<Arc<dyn Channel>>>,
+    /// Woken on every `add` and `remove` (P7-05), so the gateway polls what is there now.
+    changed: tokio::sync::Notify,
+}
 
 impl ChannelSet {
     pub fn new() -> ChannelSet {
@@ -24,11 +31,43 @@ impl ChannelSet {
     }
 
     pub fn add(&self, c: Arc<dyn Channel>) {
-        self.0.write().unwrap_or_else(|e| e.into_inner()).push(c);
+        self.0
+            .list
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(c);
+        self.0.changed.notify_waiters();
+    }
+
+    /// Removes the channel with this name; true if one was there.
+    pub fn remove(&self, name: &str) -> bool {
+        let removed = {
+            let mut list = self.0.list.write().unwrap_or_else(|e| e.into_inner());
+            let before = list.len();
+            list.retain(|c| c.name() != name);
+            list.len() != before
+        };
+        self.0.changed.notify_waiters();
+        removed
+    }
+
+    /// Resolves the next time `add` or `remove` is called.
+    pub async fn changed(&self) {
+        self.notified().await
+    }
+
+    /// As `changed`, registered the moment it is made: make it before reading `all`, so a
+    /// change in between is not missed.
+    pub(crate) fn notified(&self) -> tokio::sync::futures::Notified<'_> {
+        self.0.changed.notified()
     }
 
     pub fn all(&self) -> Vec<Arc<dyn Channel>> {
-        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0
+            .list
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 }
 

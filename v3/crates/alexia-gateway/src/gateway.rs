@@ -307,7 +307,7 @@ impl Gateway {
     /// Runs until `cancel`, then stops polling, cancels running turns and waits at most 3 s.
     pub async fn run(self, cancel: CancellationToken) -> Result<()> {
         let says = self.bus.subscribe();
-        let channels = self.channels.all();
+        let set = self.channels;
         let tracker = TaskTracker::new();
         let g = Arc::new(Shared {
             cfg: self.cfg,
@@ -321,11 +321,35 @@ impl Gateway {
         });
         g.routes.lock().unwrap_or_else(|e| e.into_inner()).live =
             Some((Arc::downgrade(&g), cancel.clone()));
-        for ch in &channels {
-            tracker.spawn(poll(g.clone(), ch.clone(), cancel.clone()));
+        tracker.spawn(say(g.clone(), set.clone(), says, cancel.clone()));
+        // P7-05: one poller per channel in the set, started and stopped as channels come and go.
+        let mut pollers: HashMap<&'static str, (Arc<dyn Channel>, CancellationToken)> =
+            HashMap::new();
+        loop {
+            // Registered before the set is read, so a change in between wakes the next wait.
+            let changed = set.notified();
+            let now = set.all();
+            pollers.retain(|name, (ch, stop)| {
+                let kept = now.iter().any(|c| Arc::ptr_eq(c, ch));
+                if !kept {
+                    tracing::info!(channel = *name, "gateway: a channel was removed");
+                    stop.cancel();
+                }
+                kept
+            });
+            for ch in now {
+                if pollers.contains_key(ch.name()) {
+                    continue;
+                }
+                let stop = cancel.child_token();
+                tracker.spawn(poll(g.clone(), ch.clone(), stop.clone(), cancel.clone()));
+                pollers.insert(ch.name(), (ch, stop));
+            }
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                _ = changed => {}
+            }
         }
-        tracker.spawn(say(g.clone(), channels, says, cancel.clone()));
-        cancel.cancelled().await;
         tracker.close();
         if tokio::time::timeout(SHUTDOWN_WAIT, tracker.wait())
             .await
@@ -379,12 +403,19 @@ enum ToActor {
 
 // ---- poll ----
 
-async fn poll(g: Arc<Shared>, ch: Arc<dyn Channel>, cancel: CancellationToken) {
+/// Polls `ch` until `stop` (its channel left the set, or the gateway stops). The chat actors it
+/// starts live on `cancel`, the gateway's, so a turn in flight outlives its channel's poller.
+async fn poll(
+    g: Arc<Shared>,
+    ch: Arc<dyn Channel>,
+    stop: CancellationToken,
+    cancel: CancellationToken,
+) {
     loop {
         let batch = tokio::select! {
             biased;
-            _ = cancel.cancelled() => break,
-            r = ch.next(cancel.clone()) => r,
+            _ = stop.cancelled() => break,
+            r = ch.next(stop.clone()) => r,
         };
         let batch = match batch {
             Ok(b) => b,
@@ -400,7 +431,7 @@ async fn poll(g: Arc<Shared>, ch: Arc<dyn Channel>, cancel: CancellationToken) {
                 // The channel backs off itself; this only keeps a broken one from spinning.
                 tracing::warn!(channel = ch.name(), "gateway: next() failed: {e}");
                 tokio::select! {
-                    _ = cancel.cancelled() => break,
+                    _ = stop.cancelled() => break,
                     _ = tokio::time::sleep(Duration::from_millis(50)) => continue,
                 }
             }
@@ -664,7 +695,7 @@ const LATER_MS: Ms = 3 * 60 * 60 * 1000;
 
 async fn say(
     g: Arc<Shared>,
-    channels: Vec<Arc<dyn Channel>>,
+    set: ChannelSet,
     mut rx: tokio::sync::broadcast::Receiver<Arc<Event>>,
     cancel: CancellationToken,
 ) {
@@ -691,6 +722,8 @@ async fn say(
         else {
             continue;
         };
+        // P7-05: the channels there are now, not when the gateway started.
+        let channels = set.all();
         let text = match urgency {
             Urgency::Urgent => format!("‼️ {text}"),
             Urgency::High => format!("❗ {text}"),
