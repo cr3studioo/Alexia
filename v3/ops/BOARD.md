@@ -317,7 +317,7 @@
 | P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | todo | 0 |  |  |
 | P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | running | 0 | cr3studioo/v3-P7-07 | ctx_ab4967f1edfc |
 | P7-08 | imessage-chat: iMessage on the Mac, own handle only | P7 | sonnet | P7-01, P7-02 | plugins/imessage-chat/** (not package.json) | ready | 0 |  |  |
-| P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | running | 0 | cr3studioo/v3-P7-09 | ctx_64f750b179fc |
+| P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-09 | CEO check (A-24 B); owner gating is P7-05 bridge |
 | P7-10 | signal-chat: Signal Note to Self | P7 | sonnet | P7-01, P7-02 | plugins/signal-chat/** (not package.json) | ready | 0 |  |  |
 | P7-11 | email-chat: a mailbox she reads and answers | P7 | sonnet | P7-01, P7-02 | plugins/email-chat/** (not package.json) | ready | 0 |  |  |
 | P7-12 | web-research: quick search, fact-check, deep research in the | P7 | sonnet | P7-01 | plugins/web-research/{plugin.json, index.js, worker.py, deep.js (new), factcheck.js (ne... | merged | 1 | cr3studioo/v3-P7-12 | CEO check |
