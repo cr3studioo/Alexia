@@ -1052,3 +1052,4 @@
 - 2026-12-02 CEO #33: P6-21 fixer done (owner_chat shared by agent.rs and kill.rs; 60 voice_day tests pass). Opus review dispatched ctx_63115218a5d9 (c2).
 - 2026-12-02 CEO #33: P6-21 review changes: spoofable hub device id; speech_owners/primary_chat still owner on speech. speech.rs '.'->'-' (CEO #32 fix) approved. Opus fix round ctx_6df3d3a9d560 (try 4).
 - 2026-12-02 CEO #33: Plan P7 merged c88debd9: 40 tasks (7 opus/33 sonnet). Ready: P7-01, 02, 22; held until P6 gate. Owner accounts -> A-37. Planner risks: WhatsApp/Signal unofficial; D217 on bridges (review P7-05, 07-11 hard); HealthKit under SideStore unproven; PHASE.md proposes its own V3-7 done-when.
+- 2026-12-02 CEO #33: dispatched P7-01 (opus) ctx_dba256b3689b, P7-02 (sonnet) ctx_6b5889366993, P7-22 (opus) ctx_720050e6e2bb on c2; non-Rust, run beside the P6-21 fix (4 workers, A-26).
