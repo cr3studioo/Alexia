@@ -89,7 +89,7 @@ test('the evidence goes after the document and is labelled as evidence, not as i
 })
 
 test('the three bindings say three different things about what is here', () => {
-  expect(manifest.provides).toEqual(['persona.personality', 'persona.in_use', 'persona.not_her'])
+  expect(manifest.provides).toEqual(['persona.personality', 'persona.in_use', 'persona.not_her', 'turn.finished', 'brief.section'])
   // The document is offered whenever *anything* would answer — the row in use, or a row bound
   // to a place (improvement 9) — because a task from a phone whose personality is bound is one
   // this plugin has an answer for even with nothing in use at the desk.

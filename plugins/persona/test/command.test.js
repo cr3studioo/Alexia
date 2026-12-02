@@ -45,7 +45,7 @@ test('no candidate is no match, not the nearest one', () => {
 test('the manifest declares both commands, and declares them as core dispatches them', () => {
   const manifest = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'))
   const names = manifest.commands.map((one) => one.name)
-  expect(names).toEqual(['persona', 'plainly'])
+  expect(names).toEqual(['persona', 'plainly', 'style'])
   // Core binds a command to the plugin tool of the same name (commands.ts run()), so a
   // command with no tool behind it is a command that answers "is not running".
   const schema = JSON.parse(readFileSync(new URL('../../../docs/spec/plugin.schema.json', import.meta.url), 'utf8'))
