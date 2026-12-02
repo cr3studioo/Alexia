@@ -1112,3 +1112,5 @@
 - 2026-12-02 23:19 P7-10 merged (CEO check: vitest 9, lint, typecheck, invariants ok; Note to Self only both ways; downloads sha256-checked; spawn with arg arrays). LATER: link QR in pane status widget collapses newlines (packages/ui).
 - 2026-12-02 23:20 Dispatched P7-21 ctx_97552a2837fd (sonnet, plugin tests allowed).
 - 2026-12-02 23:21 P7-11 built (vitest 13). Trust rests on topmost Authentication-Results (spoofable if a receiver does not stamp), so full Opus review per A-24.
+- 2026-12-02 23:21 P7-21 asked how orca_dispatch passes task text; answered B (existing task id, no text on argv, per spec).
+- 2026-12-02 23:29 P7-21 merged (CEO check: vitest 12, lint, typecheck, invariants ok; task text on stdin, dirs scoped to MCP roots, .cmd args escaped). LATER: orca reply --body puts the owner's reply on argv (Orca has no stdin option).

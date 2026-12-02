@@ -329,7 +329,7 @@
 | P7-18 | shopping: buying research and price comparison | P7 | sonnet | P7-01, P7-02 | plugins/shopping/** (not package.json) | merged | 1 | cr3studioo/v3-P7-18 | CEO check; site selectors unverified |
 | P7-19 | browser-pilot: submit forms, buy only with a yes | P7 | sonnet | P7-01 | plugins/browser-pilot/{plugin.json, index.js, pilot.js, submit.js (new), extension/cont... | ready | 0 |  |  |
 | P7-20 | mail-desk: orders and complaint emails | P7 | sonnet | P7-01 | plugins/mail-desk/{plugin.json, index.js, orders.js (new), complaint.js (new), test/ord... | merged | 1 | cr3studioo/v3-P7-20 | CEO check; drafts only, no send |
-| P7-21 | code-workers: Codex, OpenCode and Orca | P7 | sonnet | P7-01, P7-02 | plugins/code-workers/** (not package.json) | running | 0 | cr3studioo/v3-P7-21 | ctx_97552a2837fd |
+| P7-21 | code-workers: Codex, OpenCode and Orca | P7 | sonnet | P7-01, P7-02 | plugins/code-workers/** (not package.json) | merged | 1 | cr3studioo/v3-P7-21 | CEO check; task on stdin; orca_dispatch takes existing task id |
 | P7-22 | claude-code: approve its prompts from Telegram | P7 | opus |  | plugins/claude-code/{index.js, plugin.json, approve.js (new), approve-server.js (new), ... | merged | 4 | cr3studioo/v3-P7-22 | approve on review 4 |
 | P7-23 | dev-desk: repos, logs and release notes | P7 | sonnet | P7-01, P7-02 | plugins/dev-desk/** (not package.json) | merged | 1 | cr3studioo/v3-P7-23 | CEO check |
 | P7-24 | dev-desk: CI, issues and PRs, previews on the phone | P7 | sonnet | P7-23 | plugins/dev-desk/{plugin.json, index.js, github.js (new), ci.js (new), triage.js (new),... | merged | 1 | cr3studioo/v3-P7-24 | CEO check; posts ask (open-world) |
