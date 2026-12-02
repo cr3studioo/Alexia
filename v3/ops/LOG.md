@@ -1118,3 +1118,4 @@
 - 2026-12-02 23:31 P7-25 asked: spec marks draft_check read-only though it runs model-written code. Decided: not read-only (destructive) + owner elicitation before running draft code; static checks free. Spec departure, security.
 - 2026-12-03 00:02 P6-23 merged (Opus approve; main: fmt, clippy, tests voice/hub/gateway all pass). Added Channel::unprompted to INTERFACES.md. P6 complete except P6-22 (owner). LATER: call_warned fires on un-woken captions in a call.
 - 2026-12-03 00:03 Dispatched P7-26 (sonnet, plugin tests allowed).
+- 2026-12-03 00:03 P7-11 merged (Opus approve: trust.js topmost receiver-bound Auth-Results sound). LATER: inbox.js:60 NaN range without UIDNEXT; settings swap mid-pull; header fixtures from memory. P7-05 reviewer OOM on workspace test, told to test alexia-gateway only, JOBS=1.
