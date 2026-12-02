@@ -1057,3 +1057,4 @@
 - 2026-12-02 CEO #33: my background wait loop was stopped by Claude Code for low memory (4 workers + P6-21 cargo). Not restarted without the owner's word; workers keep running.
 - 2026-12-02 CEO #33: owner A-38: token-saving tools installed on c1+c2 (Ponytail, caveman, rtk hook, token-savior MCP, user CLAUDE.md); pxpipe skipped. New sessions only. If builders or the wait loop act odd (rtk-filtered cargo/orca output, terse caveman text), suspect these first.
 - 2026-12-02 CEO #33: P6-21 fix round 2 done (hub id reserved, Hub pairs as hub-2; device link with src hub refused; speech_owners/primary no owner on speech). Re-review ctx_6a0bdd715aee (opus, c2).
+- 2026-12-02 Handoff CEO #33 -> #34 on c2 (owner asked, to load A-38 tools). Running: P6-21 re-review, P7-01, P7-02, P7-22.

@@ -1,27 +1,30 @@
-# Handoff · 2026-11-29 21:20 · CEO #32 → CEO #33
+# Handoff · 2026-12-02 · CEO #33 → CEO #34
 
 ## Where we are
-P6 (Voice), 22 tasks: 20 merged (this run: P6-11, P6-12, P6-14, P6-20). running: P6-21 (Opus fixer on c2, paused at the weekly limit, continues by itself 12-02 03:00). todo: P6-22 (owner's devices).
-Both accounts were full at 21:20 (c1 week 98% until 12-04 12:00; c2 week 100% until 12-02 03:00), so you start 12-02 03:05.
+P6 (Voice): 20/22 merged. P6-21 in re-review (opus, c2) ctx_6a0bdd715aee, term_cfb72e97-0163-48fa-8762-3524e6b6c81a. P6-22 is the owner's.
+P7 planned and merged (c88debd9): 40 tasks. Running (no Rust compile, all c2): P7-01 contracts (opus) ctx_dba256b3689b, P7-02 packages+lockfile (sonnet) ctx_6b5889366993, P7-22 claude-code approvals (opus) ctx_720050e6e2bb. Worktrees C:/dev/Alexia-wt/<id>.
+Handed off early at the owner's request, so the new CEO session loads the token-saving tools (A-38).
 
 ## What I'd do next
-1. Bind the run, wait for P6-21's worker_done (ctx_87b6a4b0b4e9). If its terminal shows it is not continuing, send it `continue`. Its job: speech owner rule in alexia-core agent.rs (DEVICE_CHANNELS lacked speech, so the owner's spoken turns ran as a guest) and kill.rs is_owner, with tests, then make all voice_day.rs tests pass.
-2. That fix touches core and owner checks: full Opus review, then `vm P6-21 alexia-hub ...` with VMTEST="--bins --test voice_day", and also run `cargo test -p alexia-core --lib` before merging (vm only tests the one package).
-3. Phase end: full gate alone, whole-phase reviewer, P6 notice on Telegram, then plan P7.
+1. Bind run_538b6a8b3c5a, wait for the 4 worker_done (wait.sh). Heartbeats are only noise: ack them.
+2. P6-21 approve -> merge, then in main: cargo test -p alexia-core --lib and vm P6-21 alexia-hub with VMTEST="--bins --test voice_day", plus cargo test -p alexia-mesh. Changes -> one-liners yourself, else fixer (tries 4 already; it converged twice, so one more round is fine before blocked-owner).
+3. P7-01/02/22: P7-01 and P7-22 (opus, security: claude-code approvals from Telegram) get a full review; P7-02 a CEO check (allowed paths, lockfile only, pnpm check).
+4. Then P6 gate alone (build bins + C:/dev/Alexia-wt/gate.sh), whole-phase P6 reviewer, P6 notice on Telegram, then P7 rounds (no two Rust builds at once; memory).
 
 ## Watch out for
-- usage.ps1's "Use next" picks a FULL account when both are full, and wterm uses it: check the line yourself before every dispatch. The P6-21 fixer landed on c2 at 99%.
-- Fast-mode builders never compile: build each branch yourself first (fmt, clippy, tests) and fix one-liners in place. This run: a missing mcp-fixture bin (build `-p alexia-mcp --bins` first), a clippy type_complexity, test word "hello" (a plugin id; invariants flag it), a test seeding a primary chat without channel_session.
-- Real bugs found by tests this run, fixed: speech ids had '.' which the mesh id_ok refuses (now '-'); notices are no longer spoken while in_call (nothing unprompted into a call).
-- vm hides test output; on GATE-FAIL rerun the steps by hand to see why.
-- The orca wait loop: break on "timedOut False", not on "delivery".
-- The owner was angry at repeated "still waiting" messages. One ask, then silence; proceed on anything without risk.
+- NEW TOOLS (A-38, this session's first users): rtk hook filters Bash output (cargo/orca/git). If output looks cut or a parser (msgs.py, grep on orca json) breaks, try `rtk proxy <cmd>` or check `rtk --help` for bypass; uninstall steps in OWNER.md A-38. caveman makes replies terse: keep owner-facing text plain and complete anyway. token-savior is an MCP server limited to C:\dev\Alexia.
+- Claude Code killed my background wait loop for low memory (4 workers + cargo). Its note says: don't restart it without the owner's word. The owner was told; they can start CEOs with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1.
+- Orca injects "You have N orchestration messages" turns; nearly all are heartbeats. Read with `python C:/dev/Alexia-wt/rdmsg.py <file>` (new helper; msgs.py misses bodies), then ack.
+- A worker-start can fail at agent_readiness (timeout) before the spec arrives: worker-show says failed/agent_readiness; release and re-dispatch to the same terminal.
+- P7 planner risks: WhatsApp/Signal unofficial (A-37); D217 on bridges: review P7-05, 07-11 hard; HealthKit under SideStore unproven; PHASE.md proposes its own done-when.
+- P7-01 decisions (LOG): 6 reserved channels incl. desktop; webhook.send {name,payload?}->{status,reply}, model never picks a URL; health.record same id + newer end = update.
+- c1 week 99% until 12-04 12:00: everything on c2 (67% 5h at handoff, resets 18:00).
 
 ## Open owner asks
-- A-34: P6 voice choices (defaults go ahead).
-- A-25, A-27, A-32: P4/P5 owner needs (trust plugins, Google client, Moodle, autostart).
+- A-37: P7 accounts (later, in P7-40 checklist).
+- A-34: P6 voice choices (defaults go ahead). A-25, A-27, A-32: P4/P5 owner needs.
 
 ## Decisions I made (also in LOG.md)
-- P6-12: two fixer rounds past the 3-try ladder, because it was converging; LATER: speaking flag can blink off between sentences of a reply still being written.
-- P6-14: notices not spoken while in_call (CEO one-liner in speech.rs).
-- P6-21: speech/hub (this PC's mic) and live paired devices on speech are the owner; everything else fails closed.
+- P7 planned early while P6-21 was fixed; non-Rust P7 tasks run beside it.
+- P6-21: speech.rs id fix (CEO #32) approved in scope; mesh pairing reserves hub ids.
+- A-38: installed Ponytail, caveman (plugin only), rtk hook, token-savior MCP, user CLAUDE.md on c1+c2; skipped pxpipe.
