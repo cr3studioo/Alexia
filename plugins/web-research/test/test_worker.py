@@ -65,6 +65,26 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
                 await research.http('https://example.org/')
         self.assertEqual(calls, ['https://example.org/'])
 
+    async def test_search_request_emits_results_without_fetching(self):
+        rows = [{'href': 'https://example.org/a?utm_source=x', 'title': 'First', 'body': 'Snippet one'},
+                {'href': 'https://example.org/a', 'title': 'Duplicate'},
+                {'href': 'http://127.0.0.1/private', 'title': 'Private'},
+                {'href': 'https://two.example/b', 'title': 'Second', 'body': 'Snippet two'},
+                {'href': 'https://three.example/c', 'title': 'Third'}]
+        fake = types.ModuleType('ddgs')
+        fake.DDGS = lambda **_: types.SimpleNamespace(text=lambda query, **__: rows)
+        with tempfile.TemporaryDirectory() as own, patch.dict(sys.modules, {'ddgs': fake}):
+            research = worker.Research({'type': 'search', 'requestId': 'quick', 'query': 'query', 'limit': 2}, worker.Cache(own), types.SimpleNamespace(url='http://proxy'), None, Path(own))
+            research.http = AsyncMock()
+            events = []
+            with patch.object(worker, 'emit', lambda rid, kind, **value: events.append((rid, kind, value))):
+                await research.discover()
+        research.http.assert_not_called()
+        self.assertEqual([(rid, kind) for rid, kind, _ in events], [('quick', 'results'), ('quick', 'done')])
+        self.assertEqual(events[0][2]['results'], [
+            {'title': 'First', 'url': 'https://example.org/a', 'snippet': 'Snippet one'},
+            {'title': 'Second', 'url': 'https://two.example/b', 'snippet': 'Snippet two'}])
+
     async def test_google_fallback_is_concurrent_and_bounded(self):
         calls = []
         barrier = threading.Barrier(2, timeout=3)
