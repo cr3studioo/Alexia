@@ -6,6 +6,6 @@
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@alexia/sdk": "workspace:*",
-    "baileys": "7.0.0"
+    "baileys": "6.7.24"
   }
 }
