@@ -1,0 +1,29 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "life-log",
+  "name": "Life log",
+  "summary": "Your sleep, exercise, medication, habits and journal, kept on this computer.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [{ "cap": "fs.own_dir", "why": "To keep your log." }],
+  "provides": ["health.record", "notice.items", "notice.done", "brief.section"],
+  "storage": {
+    "namespace": "life-log",
+    "tables": ["health", "meds", "med_doses", "habits", "habit_checks", "journal"]
+  },
+  "settings": [
+    { "type": "number", "key": "sleep_goal_h", "label": "Sleep goal (hours)", "default": 7.5 },
+    { "type": "number", "key": "short_night_h", "label": "A night is short under (hours)", "default": 6 },
+    { "type": "number", "key": "rest_days", "label": "Mention a break from exercise after (days)", "default": 4 },
+    { "type": "toggle", "key": "nudge_sleep", "label": "Mention two short nights in a row", "default": true },
+    { "type": "toggle", "key": "nudge_move", "label": "Mention a long break from exercise", "default": true },
+    { "type": "number", "key": "med_repeat_min", "label": "Ask about medication again after (minutes)", "default": 30 },
+    { "type": "choice", "key": "journal_prompt", "label": "Ask how the day was", "options": ["off", "evening"], "default": "off" },
+    { "type": "number", "key": "journal_hour", "label": "Hour of that question", "default": 21, "min": 18, "max": 23 }
+  ]
+}
