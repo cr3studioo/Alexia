@@ -42,6 +42,6 @@
   ],
   "storage": {
     "namespace": "mail-desk",
-    "tables": ["seen", "parcels", "bills", "drafts"]
+    "tables": ["seen", "parcels", "bills", "drafts", "orders"]
   }
 }
