@@ -1049,3 +1049,5 @@
 - 2026-12-02 CEO #32: P6-21 fixer re-dispatched on c2 (ctx_b2b236443f4f); CEO #33 launched on c2 at owner request.
 - 2026-12-02 CEO #33: ctx_b2b236443f4f failed at agent_readiness (timeout, never started). Released; same terminal re-dispatched as ctx_ac7b979e5787 (opus, c2), continuing the paused fixer's uncommitted diff.
 - 2026-12-02 CEO #33: P7 planner dispatched early (opus, c2, worktree P7-plan) ctx_cbebb85058a5, while P6-21 fixer runs; nothing else ready. Cap 40 tasks, last one owner e2e.
+- 2026-12-02 CEO #33: P6-21 fixer done (owner_chat shared by agent.rs and kill.rs; 60 voice_day tests pass). Opus review dispatched ctx_63115218a5d9 (c2).
+- 2026-12-02 CEO #33: P6-21 review changes: spoofable hub device id; speech_owners/primary_chat still owner on speech. speech.rs '.'->'-' (CEO #32 fix) approved. Opus fix round ctx_6df3d3a9d560 (try 4).
