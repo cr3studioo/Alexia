@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { fromJsonSchema, log, plugin } from '@alexia/sdk'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
+import { withApprovals } from './approve.js'
 
 /**
  * Claude Code (M4-7, D53) — built, shipped **off**, and never auto-enabled.
@@ -29,6 +31,24 @@ import { existsSync, statSync } from 'node:fs'
 const alexia = plugin()
 
 const settings = () => alexia.settings()
+
+/** `ask_me`: which of Claude Code's permission questions reach the owner. */
+const ASK_ME = new Set(['edits_and_commands', 'commands', 'never'])
+
+/**
+ * The host's elicitation: the owner is asked in the chat the turn came from (P3-35). The SDK
+ * refuses when the host did not offer it, and that refusal is a deny (approve.js).
+ */
+const elicit = (params, options) => alexia.server.server.elicitInput(params, options)
+
+/** This plugin's own cache folder, where a job's `--mcp-config` file lives while it runs. */
+async function cacheDir() {
+  try {
+    return (await alexia.host()).paths?.cacheDir
+  } catch {
+    return undefined
+  }
+}
 
 const NOTICE = [
   'This runs the Claude Code program already installed on this machine, with your own login.',
@@ -126,14 +146,20 @@ const coded = alexia.tool(
     }
     if ('why' in where) return { isError: true, content: [{ type: 'text', text: where.why }] }
 
-    const { timeout_minutes: minutes } = await settings()
+    const { timeout_minutes: minutes, ask_me: askSetting } = await settings()
+    const askMe = ASK_ME.has(String(askSetting)) ? String(askSetting) : 'edits_and_commands'
     const command = await program()
     const said = String(task ?? '').trim()
     if (said === '') return { isError: true, content: [{ type: 'text', text: 'There was no task.' }] }
 
     const started = Date.now()
     try {
-      const out = await runIt(command, said, where.dir, (Number(minutes) || 10) * 60_000, ctx?.mcpReq?.signal)
+      // Unless the owner chose `never`, Claude Code asks them before it edits or runs anything:
+      // through approve-server.js, this plugin's one-job socket and the host's elicitation.
+      const out = await withApprovals(
+        { askMe, dir: where.dir, cacheDir: askMe === 'never' ? undefined : await cacheDir(), job: randomUUID(), elicit, log: (line) => log.warn(line) },
+        (flags) => runIt(command, said, where.dir, (Number(minutes) || 10) * 60_000, ctx?.mcpReq?.signal, flags),
+      )
       await alexia.storage
         .insert('runs', { task: said.slice(0, 500), dir: where.dir, ms: Date.now() - started, at: started })
         .catch(() => {})
@@ -151,10 +177,14 @@ const coded = alexia.tool(
  * out, no terminal UI. The task goes on **stdin** rather than in the argument list — an
  * instruction is prose, prose contains quotes and newlines, and a shell is the wrong place
  * to be quoting either.
+ *
+ * `flags` are the approval flags (`--mcp-config <file> --permission-prompt-tool …`), or none.
+ * On Windows the command goes through a shell, so a flag with a space in it is quoted.
  */
-function runIt(command, task, cwd, timeoutMs, signal) {
+function runIt(command, task, cwd, timeoutMs, signal, flags = []) {
+  const quoted = process.platform === 'win32' ? flags.map((f) => (/[\s"]/.test(f) ? `"${f.replace(/"/g, '\\"')}"` : f)) : flags
   return new Promise((resolve, reject) => {
-    const child = spawn(command, ['-p'], {
+    const child = spawn(command, ['-p', ...quoted], {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
