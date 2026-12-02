@@ -1119,3 +1119,4 @@
 - 2026-12-03 00:02 P6-23 merged (Opus approve; main: fmt, clippy, tests voice/hub/gateway all pass). Added Channel::unprompted to INTERFACES.md. P6 complete except P6-22 (owner). LATER: call_warned fires on un-woken captions in a call.
 - 2026-12-03 00:03 Dispatched P7-26 (sonnet, plugin tests allowed).
 - 2026-12-03 00:03 P7-11 merged (Opus approve: trust.js topmost receiver-bound Auth-Results sound). LATER: inbox.js:60 NaN range without UIDNEXT; settings swap mid-pull; header fixtures from memory. P7-05 reviewer OOM on workspace test, told to test alexia-gateway only, JOBS=1.
+- 2026-12-03 00:05 P7-25 merged (CEO check: vitest 11, lint, typecheck, invariants ok; ids and file names regex-checked; draft code runs only after explicit elicitation yes). LATER: reaches create-plugin/conformance/docs by repo-relative paths, unverified outside the repo; drafts run unsandboxed after yes.
