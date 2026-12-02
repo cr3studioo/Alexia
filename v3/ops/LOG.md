@@ -1055,3 +1055,4 @@
 - 2026-12-02 CEO #33: dispatched P7-01 (opus) ctx_dba256b3689b, P7-02 (sonnet) ctx_6b5889366993, P7-22 (opus) ctx_720050e6e2bb on c2; non-Rust, run beside the P6-21 fix (4 workers, A-26).
 - 2026-12-02 CEO #33: P7-01 question answered: reserved channels 6 (adds desktop); webhook.send {name,payload?}->{status,reply}, model never picks a URL; health.record same id+newer end = update.
 - 2026-12-02 CEO #33: my background wait loop was stopped by Claude Code for low memory (4 workers + P6-21 cargo). Not restarted without the owner's word; workers keep running.
+- 2026-12-02 CEO #33: owner A-38: token-saving tools installed on c1+c2 (Ponytail, caveman, rtk hook, token-savior MCP, user CLAUDE.md); pxpipe skipped. New sessions only. If builders or the wait loop act odd (rtk-filtered cargo/orca output, terse caveman text), suspect these first.
