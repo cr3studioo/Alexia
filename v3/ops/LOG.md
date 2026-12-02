@@ -1121,3 +1121,5 @@
 - 2026-12-03 00:03 P7-11 merged (Opus approve: trust.js topmost receiver-bound Auth-Results sound). LATER: inbox.js:60 NaN range without UIDNEXT; settings swap mid-pull; header fixtures from memory. P7-05 reviewer OOM on workspace test, told to test alexia-gateway only, JOBS=1.
 - 2026-12-03 00:05 P7-25 merged (CEO check: vitest 11, lint, typecheck, invariants ok; ids and file names regex-checked; draft code runs only after explicit elicitation yes). LATER: reaches create-plugin/conformance/docs by repo-relative paths, unverified outside the repo; drafts run unsandboxed after yes.
 - 2026-12-03 00:05 Dispatched P7-19 (sonnet).
+- 2026-12-03 00:06 P7-19 spec gap: background.js (must-not-touch) blocked new commands; allowed minimal DO/ACTS change + test that read-only refuses submitForm. Also allowed one-line load.test.js provides update.
+- 2026-12-03 00:10 P7-26 merged (CEO check: vitest 14, lint, typecheck, invariants ok; args arrays, inputs within MCP roots, new output names). LATER: Mac ffmpeg x86_64 only (Rosetta); host tool-call cap 10 min vs spec 30; subtitle timing 10 s coarse; not run on real ffmpeg.

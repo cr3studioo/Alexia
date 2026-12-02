@@ -334,7 +334,7 @@
 | P7-23 | dev-desk: repos, logs and release notes | P7 | sonnet | P7-01, P7-02 | plugins/dev-desk/** (not package.json) | merged | 1 | cr3studioo/v3-P7-23 | CEO check |
 | P7-24 | dev-desk: CI, issues and PRs, previews on the phone | P7 | sonnet | P7-23 | plugins/dev-desk/{plugin.json, index.js, github.js (new), ci.js (new), triage.js (new),... | merged | 1 | cr3studioo/v3-P7-24 | CEO check; posts ask (open-world) |
 | P7-25 | plugin-smith: she writes her own plugins | P7 | sonnet | P7-01, P7-02 | plugins/plugin-smith/** (not package.json) | merged | 1 | cr3studioo/v3-P7-25 | CEO check; draft_check destructive + owner yes before running |
-| P7-26 | av-tools: video and audio | P7 | sonnet | P7-01, P7-02 | plugins/av-tools/** (not package.json) | running | 0 | cr3studioo/v3-P7-26 | ctx_ad62dbc042d3 |
+| P7-26 | av-tools: video and audio | P7 | sonnet | P7-01, P7-02 | plugins/av-tools/** (not package.json) | merged | 1 | cr3studioo/v3-P7-26 | CEO check; ffmpeg sha256-pinned, roots-scoped, never overwrites |
 | P7-27 | iPhone: health to the hub | P7 | sonnet | P7-01 | apps/ios/Alexia/{Sense/Health.swift, Sense/HealthSync.swift, Background/Refresh.swift, ... | ready | 0 |  |  |
 | P7-28 | life-log: sleep and fitness | P7 | sonnet | P7-01, P7-02 | plugins/life-log/** (not package.json) | merged | 1 | cr3studioo/v3-P7-28 | CEO check |
 | P7-29 | life-log: medication, habits, journal and mood | P7 | sonnet | P7-28 | plugins/life-log/{plugin.json, index.js, meds.js, habits.js, journal.js, test/meds.test... | merged | 1 | cr3studioo/v3-P7-29 | CEO check |
