@@ -497,12 +497,18 @@ impl Channel for PluginChannel {
             let wait = match self.plugin.poll(POLL_MS, cancel.clone()).await {
                 Ok(batch) => {
                     down = DOWN_FIRST;
+                    // A plugin that answers at once with nothing must not be asked in a tight
+                    // loop.
+                    let idle = batch.is_empty();
                     let out = self.take_all(batch).await;
                     if !out.is_empty() {
                         return Ok(out);
                     }
-                    // A plugin that answers at once must not be asked in a tight loop.
-                    POLL_FLOOR.saturating_sub(asked.elapsed())
+                    if idle {
+                        POLL_FLOOR.saturating_sub(asked.elapsed())
+                    } else {
+                        Duration::ZERO
+                    }
                 }
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(Error::RateLimited { retry_after_ms }) => Duration::from_millis(retry_after_ms),
