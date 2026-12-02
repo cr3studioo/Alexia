@@ -8,6 +8,12 @@ pub use alexia_store::Ms;
 /// The longest a [`DeviceId`] may be.
 const ID_MAX: usize = 32;
 
+/// Ids the hub keeps for itself, which no paired device may have: `hub` is this PC's own
+/// microphone and presence (the speech engine's `hub`, `hub:call` and `hub:screen` sources;
+/// a device id can't hold `:`, so `hub` is the only one a name could become). A device given
+/// one would pass for this PC, the owner.
+pub const RESERVED_IDS: &[&str] = &["hub"];
+
 /// A paired device's id: lowercase `a-z0-9-`, 1..=32 chars, made from its name at pairing
 /// ("Vaclav's MacBook" → "vaclavs-macbook"; a clash gets "-2"). It is also the hub's plugin id for it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -16,7 +22,7 @@ pub struct DeviceId(pub String);
 
 impl DeviceId {
     /// The id for a device called `name`, unlike every id in `taken` (pairing passes the
-    /// devices', added servers' and plugins' ids: `pair::taken_ids`). Accents fold to ASCII,
+    /// devices', added servers' and plugins' ids: `pair::taken_ids`) and in [`RESERVED_IDS`]. Accents fold to ASCII,
     /// apostrophes vanish, every other run of non-alphanumerics becomes one `-`. A name that
     /// starts with a digit (or has nothing usable) gets `device` in front, because a plugin id
     /// starts with a letter.
@@ -49,8 +55,9 @@ impl DeviceId {
                 format!("device-{s}")
             };
         }
+        let is_taken = |c: &str| RESERVED_IDS.contains(&c) || taken.iter().any(|t| t.0 == c);
         let base = cap(&s, ID_MAX);
-        if !taken.iter().any(|t| t.0 == base) {
+        if !is_taken(&base) {
             return DeviceId(base);
         }
         (2..)
@@ -58,7 +65,7 @@ impl DeviceId {
                 let suffix = format!("-{n}");
                 format!("{}{suffix}", cap(&base, ID_MAX - suffix.len()))
             })
-            .find(|c| !taken.iter().any(|t| &t.0 == c))
+            .find(|c| !is_taken(c))
             .map(DeviceId)
             .expect("an unbounded range finds a free id")
     }

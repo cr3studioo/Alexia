@@ -381,3 +381,30 @@ async fn pairing_never_takes_a_server_id() {
     hub.close().await;
     limb.close().await;
 }
+
+/// (P6-21) A device named "Hub" never gets the id `hub`, which is this PC's own microphone
+/// and presence: a device with it would pass for this PC, the owner.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pairing_never_takes_the_hub_id() {
+    let (hub, _hub_store) = start(Role::Hub, "Studio PC").await;
+    let (limb, _limb_store) = start(Role::Limb, "Hub").await;
+    let offer = hub.pair_offer(&hello(Role::Hub)).await.expect("offer");
+    let uri = with_loopback(&hub, &offer.uri).await;
+    let waiting = {
+        let hub = hub.clone();
+        tokio::spawn(async move { hub.pair_wait(&offer).await })
+    };
+    tokio::time::timeout(WAIT, limb.pair_join(&uri, &hello(Role::Limb)))
+        .await
+        .expect("join settles")
+        .expect("limb pairs");
+    let limb_row = tokio::time::timeout(WAIT, waiting)
+        .await
+        .expect("wait settles")
+        .unwrap()
+        .expect("hub pairs");
+    assert_eq!(limb_row.name, "Hub");
+    assert_eq!(limb_row.id, "hub-2");
+    hub.close().await;
+    limb.close().await;
+}
