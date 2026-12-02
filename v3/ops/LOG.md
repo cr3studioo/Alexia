@@ -1081,3 +1081,4 @@
 - 2026-12-02 CEO #34: P7-12 CEO check (paths, no shell, vitest 14, python unittest 13, lint, typecheck, invariants). Merged. LATER: web-research README section.
 - 2026-12-02 CEO #34: P7-14 CEO check (paths, no spawn, vitest 11, lint, typecheck, invariants). Merged. LATER: pictures outside opened folders (P7-15 charts) show as alt text.
 - 2026-12-02 CEO #34: P7-22 re-review changes: dangling symlink counts inside (fail-open), win32 cmd metachar args unquoted (index.js:185). Opus fix round 2 ctx_288f4c37f492 (try 3). P6 gate tests started (A-40 go).
+- 2026-12-02 CEO #34: P6 GATE PASSED (known D: same-drive only: trust_makes_tools_reviewed, servers_persist, add_server_hosted_unreviewed, + mcp remote tools_carry_device same cause). First rerun hit LNK1207 corrupt PDB from the restart (deleted). CEO fixed clock-dependent scheduler test cancel_stops (failed in the evening). 161 suites ok.
