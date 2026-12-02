@@ -1128,3 +1128,4 @@
 - 2026-12-03 00:46 P7-05 Opus approve, merged locally. Workspace test killed for low memory (fmt, clippy ok). Not pushed; asked A-41. LATER/P7-06 note: echo suppression relies on poll id == send id.
 - 2026-12-03 00:48 P7-08 merged locally (CEO check: vitest 11, lint, typecheck, invariants ok; style-45 self-chat only; osascript fixed script, text via env). LATER: echo guard may drop an owner message identical to a reply within 10 min; unverified on real Mac (P7-40).
 - 2026-12-03 00:49 Dispatched P7-27, P7-35 (sonnet, fast).
+- 2026-12-03 00:51 P7-27 merged locally (paths ok, fmt ok; Swift cannot build on Windows; hub phone_feed test runs in the A-41 workspace run). LATER: HealthSync.start in Refresh.register (AlexiaApp.swift not allowed); life-log skips late step changes for past days.
