@@ -32,6 +32,11 @@ fn device_id_from_name() {
     // A plugin id starts with a letter; nothing usable still gives an id.
     assert_eq!(DeviceId::from_name("2nd Mac", none), id("device-2nd-mac"));
     assert_eq!(DeviceId::from_name("日本", none), id("device"));
+    // `hub` is this PC's own id (P6-21): a device named so gets another.
+    assert_eq!(DeviceId::from_name("Hub", none), id("hub-2"));
+    assert_eq!(DeviceId::from_name(" HUB! ", none), id("hub-2"));
+    assert_eq!(DeviceId::from_name("Hub", &[id("hub-2")]), id("hub-3"));
+    assert_eq!(DeviceId::from_name("Hub Mac", none), id("hub-mac"));
     // Length cap: 32, never ending in '-'.
     let long = DeviceId::from_name("The Very Long Name Of A Gaming Desktop PC", none);
     assert_eq!(long, id("the-very-long-name-of-a-gaming-d"));

@@ -323,31 +323,59 @@ const SOMEONE: &str = "someone";
 const THE_OWNER: &str = "the owner";
 
 /// The guest behind a turn, by name, or None for the owner. Only `Origin::Channel` can be a
-/// guest. The channel's primary chat is the owner's; otherwise a live guest row makes it a
-/// guest's. A chat is the owner's only when it is positively recognised (`owner_chat`): an
-/// unknown chat or a store error is a guest (`SOMEONE`), whatever the gateway let through.
+/// guest. The channel's primary chat is the owner's (not on `speech`: [`primary_counts`]);
+/// otherwise a live guest row makes it a guest's. A chat is the owner's only when it is
+/// positively recognised (`owner_chat`): an unknown chat or a store error is a guest
+/// (`SOMEONE`), whatever the gateway let through.
 pub(crate) fn guest_turn(store: &Store, origin: &Origin) -> Option<String> {
     let Origin::Channel { channel, chat } = origin else {
         return None;
     };
+    let primary = if primary_counts(channel) {
+        store.primary_chat(channel)
+    } else {
+        Ok(None)
+    };
     decide(
         chat,
-        store.primary_chat(channel),
+        primary,
         || store.guest_of(channel, chat).map(|g| g.map(|g| g.name)),
         || owner_chat(store, channel, chat),
     )
 }
 
-/// Channels whose chat is a paired device's id (the hub's `device` and `phone` faces).
-const DEVICE_CHANNELS: &[&str] = &["device", "phone"];
+/// Channels whose chat is a paired device's id (the hub's `device` and `phone` faces, and
+/// `speech`, whose chat is the source that heard the owner).
+const DEVICE_CHANNELS: &[&str] = &["device", "phone", SPEECH];
+/// The gateway channel of a spoken turn (the hub's speech face).
+const SPEECH: &str = "speech";
+/// The speech chat of this PC's own microphone. This PC is the owner, as the window is.
+const HUB: &str = "hub";
 
-/// A non-primary chat the store knows is the owner's: a live paired device on a device face,
-/// or a chat in `_core/<channel>_owners` (Telegram keeps every paired chat there).
-fn owner_chat(store: &Store, channel: &str, chat: &str) -> alexia_store::Result<bool> {
+/// Whether `channel`'s primary chat is the owner's. Not on `speech`: its chat is a sound
+/// source, and the first one heard (or one reached via `/new`) must not become the owner
+/// (P6-21). Shared with the hub's kill switch (`kill::is_owner`).
+pub fn primary_counts(channel: &str) -> bool {
+    channel != SPEECH
+}
+
+/// A non-primary chat the store knows is the owner's, failing closed: this PC's own mic on
+/// `speech`, a live (not revoked) paired device on a device face, or a chat in
+/// `_core/<channel>_owners` (Telegram keeps every paired chat there). On `speech` only the
+/// first two count: `_core/speech_owners` is ignored, so nothing but this PC or a live device
+/// is the owner there (P6-21). Shared with the hub's kill switch (`kill::is_owner`), so both
+/// decide the owner alike.
+pub fn owner_chat(store: &Store, channel: &str, chat: &str) -> alexia_store::Result<bool> {
+    if channel == SPEECH && chat == HUB {
+        return Ok(true);
+    }
     if DEVICE_CHANNELS.contains(&channel)
         && store.device(chat)?.is_some_and(|d| d.revoked_at.is_none())
     {
         return Ok(true);
+    }
+    if channel == SPEECH {
+        return Ok(false);
     }
     let owners = store.kv_get("_core", &format!("{channel}_owners"))?;
     Ok(owners
@@ -1605,6 +1633,82 @@ mod tests {
             decide("7", Ok(None), || Ok(None), || Ok(false)).as_deref(),
             Some(SOMEONE)
         );
+    }
+
+    fn paired(store: &Store, id: &str) {
+        store
+            .device_put(&alexia_store::DeviceRow {
+                id: id.into(),
+                name: id.into(),
+                endpoint: format!("ep-{id}"),
+                role: "limb".into(),
+                platform: "test".into(),
+                hello: Value::Null,
+                hints: Value::Null,
+                paired_at: 1,
+                last_seen: None,
+                revoked_at: None,
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn spoken_turns_are_the_owner_only_from_this_pc_or_a_live_device() {
+        let store = Store::open_in_memory().unwrap();
+        paired(&store, "mac1");
+        paired(&store, "old");
+        assert!(store.device_revoke("old", 2).unwrap());
+        let said = |chat: &str| {
+            guest_turn(
+                &store,
+                &Origin::Channel {
+                    channel: SPEECH.into(),
+                    chat: chat.into(),
+                },
+            )
+        };
+        assert_eq!(said(HUB), None);
+        assert_eq!(said("mac1"), None);
+        assert_eq!(said("old").as_deref(), Some(SOMEONE));
+        assert_eq!(said("nobody").as_deref(), Some(SOMEONE));
+        // `hub` is this PC only on speech, not on another face.
+        assert!(!owner_chat(&store, "device", HUB).unwrap());
+    }
+
+    /// (P6-21) On speech, neither `_core/speech_owners` nor the channel's primary chat makes
+    /// a chat the owner's: only this PC or a live device does. Other channels keep both.
+    #[test]
+    fn speech_ignores_owner_lists_and_the_primary_chat() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .kv_set("_core", "speech_owners", &serde_json::json!(["listed"]))
+            .unwrap();
+        store
+            .kv_set("_core", "device_owners", &serde_json::json!(["listed"]))
+            .unwrap();
+        store.channel_session(SPEECH, "first").unwrap();
+        store.channel_session("device", "first").unwrap();
+        assert_eq!(
+            store.primary_chat(SPEECH).unwrap().as_deref(),
+            Some("first")
+        );
+        let turn = |channel: &str, chat: &str| {
+            guest_turn(
+                &store,
+                &Origin::Channel {
+                    channel: channel.into(),
+                    chat: chat.into(),
+                },
+            )
+        };
+        for chat in ["listed", "first"] {
+            assert_eq!(turn(SPEECH, chat).as_deref(), Some(SOMEONE), "{chat}");
+            assert_eq!(turn("device", chat), None, "{chat} on another channel");
+        }
+        assert!(!owner_chat(&store, SPEECH, "listed").unwrap());
+        assert!(owner_chat(&store, "device", "listed").unwrap());
+        assert!(!primary_counts(SPEECH) && primary_counts("device"));
+        assert_eq!(turn(SPEECH, HUB), None);
     }
 
     #[test]

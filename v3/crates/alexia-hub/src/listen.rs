@@ -326,6 +326,13 @@ impl Listen {
             closed.cancel();
             return;
         }
+        if is_hub_src(&src) {
+            // This PC's own sources: a device with such an id would be mixed up with this
+            // PC's mic and speaker, and its turns taken for the owner's (P6-21).
+            tracing::warn!("a voice link from a device whose id is the hub's own; refused");
+            closed.cancel();
+            return;
+        }
         let first = tokio::select! {
             () = closed.cancelled() => return,
             l = tokio::time::timeout(HELLO_WITHIN, rx.recv()) => l,
@@ -614,6 +621,12 @@ impl Silence {
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether `src` is one of this PC's own engine sources (`hub`, `hub:call`, `hub:screen`,
+/// any `hub:*`), which no device's voice link may claim.
+fn is_hub_src(src: &str) -> bool {
+    src == SRC_HUB || src.starts_with("hub:")
 }
 
 #[cfg(test)]
@@ -1145,6 +1158,62 @@ mod tests {
         // The link closing closes its source.
         link.closed.cancel();
         engine.up(EngineUp::Close { src: d() }).await;
+    }
+
+    /// A link handed to `attach` as if from the mesh, with its hello already sent: the far
+    /// ends to send on and to watch for the close.
+    async fn attached(listen: &Arc<Listen>, src: &str) -> (mpsc::Sender<String>, Link) {
+        let (up_tx, up_rx) = mpsc::channel(16);
+        let (down_tx, down_rx) = mpsc::channel(16);
+        let closed = CancellationToken::new();
+        let hello = VoiceUp::Hello {
+            mic: true,
+            speaker: true,
+            app_version: "1.2".into(),
+        };
+        up_tx.send(voice::encode(&hello)).await.unwrap();
+        listen.attach(
+            DeviceId(src.into()),
+            Link {
+                rx: up_rx,
+                tx: down_tx,
+                closed: closed.clone(),
+            },
+        );
+        (
+            up_tx,
+            Link {
+                rx: down_rx,
+                tx: mpsc::channel(1).0,
+                closed,
+            },
+        )
+    }
+
+    /// (P6-21) A device whose id is the hub's own source is refused: its link is closed and
+    /// never stands for this PC's mic or speaker. Any other device id is served.
+    #[tokio::test]
+    async fn link_with_the_hubs_own_src_is_refused() {
+        assert!(is_hub_src("hub") && is_hub_src("hub:call") && is_hub_src("hub:screen"));
+        assert!(!is_hub_src("hub-2") && !is_hub_src("d"));
+        let listen = idle();
+        for src in ["hub", "hub:call"] {
+            let (_up, far) = attached(&listen, src).await;
+            tokio::time::timeout(WAIT, far.closed.cancelled())
+                .await
+                .expect("the link is closed");
+            assert!(!lock(&listen.links).contains_key(src), "{src} not served");
+        }
+        let (_up, far) = attached(&listen, "hub-2").await;
+        until("a device link is served", || {
+            lock(&listen.links).contains_key("hub-2")
+        })
+        .await;
+        assert!(!far.closed.is_cancelled());
+        assert!(!listen.status()["sources"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("hub")));
     }
 
     #[tokio::test]
