@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import PDFDocument from 'pdfkit'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { clean, plain } from './markdown.js'
 
 /** The PDF writer: `pdfkit` only, no browser and no converter. */
@@ -10,7 +11,7 @@ import { clean, plain } from './markdown.js'
  * embedded when there is one: [regular, bold, italic, bold italic].
  */
 const SYSTEM = [
-  ['', 'b', 'i', 'z'].map((face) => `C:\\Windows\\Fonts\\calibri${face}.ttf`),
+  ['', 'b', 'i', 'z'].map((face) => join(process.env.SystemRoot ?? 'missing', 'Fonts', `calibri${face}.ttf`)),
   ['', ' Bold', ' Italic', ' Bold Italic'].map((face) => `/System/Library/Fonts/Supplemental/Arial${face}.ttf`),
 ]
 const BUILT_IN = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique']
