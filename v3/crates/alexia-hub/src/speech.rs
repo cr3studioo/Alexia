@@ -122,6 +122,8 @@ struct Inner {
     /// A question was asked in this chat: listen this long without the wake word once nothing in
     /// it is left to play.
     follows: HashMap<String, u64>,
+    /// In this call the owner was told once that nothing is obeyed until she is enrolled.
+    call_warned: bool,
 }
 
 pub struct SpeechChannel {
@@ -164,6 +166,7 @@ impl SpeechChannel {
                 asking: HashMap::new(),
                 speaking: HashSet::new(),
                 follows: HashMap::new(),
+                call_warned: false,
             }),
             seq: AtomicU64::new(0),
             handled: AtomicU64::new(0),
@@ -293,17 +296,33 @@ impl SpeechChannel {
                 return;
             }
         };
+        let mut gated = false;
         if let In::Heard { src, lang, .. } = &input {
             inner.langs.insert(src.clone(), lang.clone());
+            // In-call mode (kv, set by the call bridge) gates the very next utterance.
+            let cfg = self.config(inner.enrolled);
+            inner.turns.set_config(cfg);
+            let in_call = VoiceSettings::load(&self.store).in_call;
+            if !in_call {
+                inner.call_warned = false;
+            }
+            gated = in_call && !inner.enrolled;
         }
         let outs = inner.turns.step(now_ms(), input);
+        if gated && !inner.call_warned && outs.iter().any(|o| matches!(o, Out::Ignored { .. })) {
+            tracing::warn!(
+                "speech: in a call only your voice is obeyed, and Alexia doesn't know it yet: say \"Alexia, learn my voice\""
+            );
+            inner.call_warned = true;
+        }
         self.carry_out(&mut inner, outs);
     }
 
     fn config(&self, enrolled: bool) -> TurnsConfig {
+        let s = VoiceSettings::load(&self.store);
         TurnsConfig {
-            follow_ms: VoiceSettings::load(&self.store).follow_ms,
-            owner_only: enrolled,
+            follow_ms: s.follow_ms,
+            owner_only: enrolled || s.in_call,
         }
     }
 
@@ -722,16 +741,29 @@ impl Channel for SpeechChannel {
         Ok(MsgRef { id })
     }
 
-    async fn notify(&self, chat: &ChatRef, text: &str, _: &[(String, String)]) -> Result<MsgRef> {
+    /// Unprompted words (a notice, a plain say): spoken only as the policy allows.
+    async fn unprompted(
+        &self,
+        chat: &ChatRef,
+        text: &str,
+        _: Option<&[(String, String)]>,
+        urgency: Urgency,
+    ) -> Result<MsgRef> {
         let settings = VoiceSettings::load(&self.store);
         // In a call nothing unprompted is said: it could reach the call (D214).
-        if !settings.in_call && policy::speak_unprompted(&settings, self.quiet(), false) {
+        if !settings.in_call
+            && policy::speak_unprompted(&settings, self.quiet(), urgency == Urgency::Urgent)
+        {
             let id = self.say_whole(&chat.chat, text, None);
             return Ok(MsgRef { id });
         }
         Ok(MsgRef {
             id: format!("{}-{}", chat.chat, self.next_n()),
         })
+    }
+
+    async fn notify(&self, chat: &ChatRef, text: &str, b: &[(String, String)]) -> Result<MsgRef> {
+        self.unprompted(chat, text, Some(b), Urgency::Normal).await
     }
 
     async fn draft(&self, chat: &ChatRef, text: Option<&str>) -> Result<()> {
@@ -1609,6 +1641,180 @@ mod tests {
         );
         let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
         assert_eq!(texts, [ELSEWHERE]);
+    }
+
+    fn ready(enrolled: bool) -> EngineDown {
+        EngineDown::Ready {
+            wake: "alexia".into(),
+            langs: vec!["en".into()],
+            enrolled,
+        }
+    }
+
+    fn in_call(store: &Store, on: bool) {
+        VoiceSettings {
+            in_call: on,
+            ..VoiceSettings::default()
+        }
+        .save(store)
+        .unwrap();
+    }
+
+    /// No inbound within 300 ms.
+    async fn no_inbound(r: &Rig) {
+        let next = tokio::time::timeout(
+            Duration::from_millis(300),
+            r.speech.next(CancellationToken::new()),
+        )
+        .await;
+        assert!(next.is_err(), "no inbound");
+    }
+
+    #[tokio::test]
+    async fn unknown_voice_ignored_when_enrolled() {
+        let r = Rig::new();
+        r.engine(ready(true)).await;
+        r.hear("hub", "send the report", "en", Speaker::Unknown)
+            .await;
+        no_inbound(&r).await;
+        r.engine(EngineDown::Heard {
+            src: "hub".into(),
+            text: "good morning".into(),
+            lang: "en".into(),
+            speaker: Speaker::Owner,
+        })
+        .await;
+        assert_eq!(text(&r.next().await), "good morning");
+        no_inbound(&r).await;
+    }
+
+    #[tokio::test]
+    async fn stranger_yes_neither_answers_nor_turns() {
+        let r = Rig::new();
+        r.engine(ready(true)).await;
+        let speech = r.speech.clone();
+        let asked = tokio::spawn(async move {
+            speech
+                .ask(&chat("hub"), "Delete the file?", CancellationToken::new())
+                .await
+        });
+        let question = |a: &Act| matches!(a, Act::Send(EngineUp::Say { text, .. }) if text == "Delete the file?");
+        r.until_act("the question is said", question).await;
+        let id = r.says()[0].0.clone();
+        r.render("hub", &id).await;
+        r.until_act("it listens 15 s", |a| {
+            *a == Act::Send(EngineUp::Follow {
+                src: "hub".into(),
+                ms: ASK_FOLLOW_MS,
+            })
+        })
+        .await;
+        let yes = |speaker| EngineDown::Heard {
+            src: "hub".into(),
+            text: "yes".into(),
+            lang: "en".into(),
+            speaker,
+        };
+        r.engine(yes(Speaker::Unknown)).await;
+        r.engine(yes(Speaker::Other)).await;
+        no_inbound(&r).await;
+        assert!(!asked.is_finished(), "a stranger's yes is not the answer");
+        r.engine(yes(Speaker::Owner)).await;
+        let answer = tokio::time::timeout(WAIT, asked).await.unwrap().unwrap();
+        assert_eq!(answer.unwrap(), Some(true));
+        no_inbound(&r).await;
+    }
+
+    #[tokio::test]
+    async fn in_call_obeys_no_one_until_enrolled() {
+        let r = Rig::new();
+        in_call(&r.store, true);
+        r.engine(ready(false)).await;
+        r.hear("hub", "send the report", "en", Speaker::Unknown)
+            .await;
+        no_inbound(&r).await;
+        assert!(r.speech.inner().call_warned, "the owner was told once");
+    }
+
+    #[tokio::test]
+    async fn in_call_obeys_the_enrolled_owner_only() {
+        let r = Rig::new();
+        in_call(&r.store, true);
+        r.engine(ready(true)).await;
+        r.hear("hub", "good morning", "en", Speaker::Owner).await;
+        assert_eq!(text(&r.next().await), "good morning");
+        r.hear("hub", "send the report", "en", Speaker::Unknown)
+            .await;
+        no_inbound(&r).await;
+        assert!(!r.speech.inner().call_warned, "enrolled: nothing to tell");
+    }
+
+    #[tokio::test]
+    async fn in_call_switched_on_applies_to_the_next_utterance() {
+        let r = Rig::new();
+        r.engine(ready(false)).await;
+        r.hear("hub", "what's on today", "en", Speaker::Unknown)
+            .await;
+        assert_eq!(text(&r.next().await), "what's on today");
+        // The call bridge writes kv; no `Ready` follows.
+        in_call(&r.store, true);
+        r.hear("hub", "send the report", "en", Speaker::Unknown)
+            .await;
+        no_inbound(&r).await;
+        // The call ends: the warning may come again in the next one, and any voice is heard.
+        in_call(&r.store, false);
+        r.hear("hub", "thanks", "en", Speaker::Unknown).await;
+        assert_eq!(text(&r.next().await), "thanks");
+        assert!(!r.speech.inner().call_warned);
+    }
+
+    fn speak_notices(store: &Store, in_call: bool) {
+        VoiceSettings {
+            speak_notices: true,
+            in_call,
+            ..VoiceSettings::default()
+        }
+        .save(store)
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn urgent_notice_spoken_in_quiet_hours() {
+        let r = Rig::new();
+        speak_notices(&r.store, false);
+        quiet_now(&r.store);
+        r.speech
+            .unprompted(&chat("hub"), "Mail came.", None, Urgency::Normal)
+            .await
+            .unwrap();
+        assert!(r.says().is_empty(), "{:?}", r.says());
+        r.speech
+            .unprompted(&chat("hub"), "The pipe burst.", None, Urgency::Urgent)
+            .await
+            .unwrap();
+        let texts: Vec<String> = r.says().into_iter().map(|s| s.1).collect();
+        assert_eq!(texts, ["The pipe burst."]);
+    }
+
+    #[tokio::test]
+    async fn plain_say_obeys_the_policy() {
+        let r = Rig::new();
+        r.speech
+            .unprompted(&chat("hub"), "Mail came.", None, Urgency::Normal)
+            .await
+            .unwrap();
+        assert!(r.says().is_empty(), "{:?}", r.says());
+    }
+
+    #[tokio::test]
+    async fn unprompted_never_spoken_in_a_call() {
+        let r = Rig::new();
+        speak_notices(&r.store, true);
+        r.speech
+            .unprompted(&chat("hub"), "The pipe burst.", None, Urgency::Urgent)
+            .await
+            .unwrap();
+        assert!(r.says().is_empty(), "{:?}", r.says());
     }
 
     #[tokio::test]
