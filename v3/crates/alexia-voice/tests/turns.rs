@@ -276,6 +276,41 @@ fn stranger_ignored_when_owner_only() {
 }
 
 #[test]
+fn unknown_ignored_when_owner_only() {
+    let mut t = Turns::new(TurnsConfig {
+        follow_ms: 6000,
+        owner_only: true,
+    });
+    t.step(0, wake("hub"));
+    assert_eq!(
+        t.step(10, heard_by("hub", "send the report", Speaker::Unknown)),
+        vec![ignored("hub", "send the report")]
+    );
+    // Still woken: the owner's words are the turn.
+    assert_eq!(
+        t.step(20, heard_by("hub", "what's on today", Speaker::Owner)),
+        vec![turn("hub", "what's on today", false)]
+    );
+}
+
+#[test]
+fn unknown_ignored_in_a_phone_call_when_owner_only() {
+    let mut t = Turns::new(TurnsConfig {
+        follow_ms: 6000,
+        owner_only: true,
+    });
+    t.step(0, call("call", true));
+    assert_eq!(
+        t.step(10, heard_by("call", "send the report", Speaker::Unknown)),
+        vec![ignored("call", "send the report")]
+    );
+    assert_eq!(
+        t.step(20, heard_by("call", "what's on today", Speaker::Owner)),
+        vec![turn("call", "what's on today", false)]
+    );
+}
+
+#[test]
 fn stranger_heard_when_not_enrolled() {
     let mut t = Turns::new(CFG);
     t.step(0, wake("hub"));

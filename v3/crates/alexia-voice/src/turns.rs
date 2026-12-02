@@ -61,6 +61,7 @@ pub enum Out {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TurnsConfig {
     pub follow_ms: u64,
+    /// Only `Speaker::Owner` is a turn (enrolled, or in a call).
     pub owner_only: bool,
 }
 
@@ -128,7 +129,7 @@ impl Turns {
             } => {
                 let s = self.sources.entry(src.clone()).or_default();
                 let open = matches!(s.state, State::Woken { .. } | State::Following { .. });
-                if !(s.call || open) || (cfg.owner_only && speaker == Speaker::Other) {
+                if !(s.call || open) || (cfg.owner_only && speaker != Speaker::Owner) {
                     // Captions only; the state is kept.
                     return vec![Out::Ignored { src, text }];
                 }
