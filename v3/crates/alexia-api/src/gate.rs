@@ -924,6 +924,30 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
             otherwise: Verdict::Safe("Quieting the orb only stills the picture on the desktop; the same switch turns it back."),
         },
     ),
+    (
+        "/api/skins/install",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("It keeps a checked file of colours and fonts in the data folder; removing the skin takes it away again."),
+        },
+    ),
+    (
+        "/api/skins/use",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("It changes which colours the window is drawn in; the same switch turns it back."),
+        },
+    ),
+    (
+        "/api/skins/remove",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("It deletes a skin file that can be installed again from where it came from."),
+        },
+    ),
 ];
 
 #[cfg(test)]
@@ -1108,10 +1132,10 @@ mod tests {
 
     #[test]
     fn table_is_v2s() {
-        assert_eq!(ROUTES.len(), 70);
+        assert_eq!(ROUTES.len(), 73);
         let mut paths: Vec<_> = ROUTES.iter().map(|(p, _)| *p).collect();
         paths.sort_unstable();
         paths.dedup();
-        assert_eq!(paths.len(), 70, "a path is listed twice");
+        assert_eq!(paths.len(), 73, "a path is listed twice");
     }
 }

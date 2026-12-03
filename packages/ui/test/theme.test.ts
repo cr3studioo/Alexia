@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+import { applySkin } from '../src/theme.js'
 
 /**
  * The theme control, and the four places it is written down twice.
@@ -114,4 +115,35 @@ test('theme: the two previews are served, packaged, and small', () => {
     const bytes = statSync(join(ui, file)).size
     expect(bytes, `${file} is ${Math.round(bytes / 1024)}KB`).toBeLessThan(512 * 1024)
   }
+})
+
+/** Just enough of a document for `applySkin`: a head that holds elements in order. */
+function fakeHead(): { tag: string; id: string; textContent: string }[] {
+  const head = [{ tag: 'link', id: '', textContent: '' }]
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => {
+      const found = head.find((one) => one.id === id)
+      return found ? { remove: () => head.splice(head.indexOf(found), 1) } : null
+    },
+    createElement: (tag: string) => ({ tag, id: '', textContent: '' }),
+    head: { append: (one: (typeof head)[number]) => head.push(one) },
+  })
+  return head
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+test('skin_style_appended_after_theme', () => {
+  const head = fakeHead()
+  applySkin(':root:root{--ink:#000;}')
+  applySkin(':root:root{--ink:#fff;}')
+  expect(head.map((one) => one.tag)).toEqual(['link', 'style'])
+  expect(head[1]).toMatchObject({ id: 'skin', textContent: ':root:root{--ink:#fff;}' })
+})
+
+test('null_skin_removes_style', () => {
+  const head = fakeHead()
+  applySkin(':root:root{--ink:#000;}')
+  applySkin(null)
+  expect(head.map((one) => one.tag)).toEqual(['link'])
 })
