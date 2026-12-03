@@ -1145,3 +1145,11 @@
 2026-12-03 05:40 P7-03 review changes (code model can land on GPU server, D213; CPU code model never started). Opus fix round ctx_97f2a131db57.
 2026-12-03 06:11 P7-03 fix round done; Opus re-review ctx_bb9e2b5a9a4c.
 2026-12-03 06:20 P7-03 merged LOCAL (re-review approve; clippy ok). P7-04 opus fast + P7-32 sonnet fast dispatched.
+2026-12-03 06:21 P7-32: allowed one gate.rs ROUTES entry for POST /api/orb/quiet + route-count test 69->70 (no auth copy in orb.rs).
+2026-12-03 06:23 P7-04: allowed room: None in About literals outside touch list (tests/prompt.rs).
+2026-12-03 06:24 P7-32 fast build done; Opus review ctx_06edc063533c.
+2026-12-03 06:27 P7-04: allowed 2-3 line edit in tests/guest_turns.rs owner_turn_unchanged (plan_first off, +wish.note).
+2026-12-03 06:34 P7-04 fast build done; Opus review ctx_22f681c5a616.
+2026-12-03 06:54 P7-32 review changes: fmt + acts fixed by CEO. LATER: hub orb.rs:301-314 race, POST /api/orb/quiet between kv read and feed.set reverts quiet until next event/30 s refresh.
+2026-12-03 07:17 P7-32 merged LOCAL (CEO fixed fmt; api orb 6, gate 11, hub orb 5 tests ok).
+2026-12-03 07:18 Round 2: P7-38 opus fast (ctx_478a9fcc4e03), P7-36 sonnet fast (ctx_f996843482f9). P7-33, P7-37 ready, held for usage (c2 67%).

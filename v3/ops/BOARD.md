@@ -312,7 +312,7 @@
 | P7-01 | Contracts for P7: capabilities and interfaces | P7 | opus |  | docs/spec/capabilities.md, v3/specs/INTERFACES.md | merged | 1 | cr3studioo/v3-P7-01 | approve, Opus review; CEO added known-list line |
 | P7-02 | New plugins' packages and the lockfile | P7 | sonnet |  | 18 new plugins/<id>/package.json, plugins/study-desk/package.json, pnpm-lock.yaml | merged | 1 | cr3studioo/v3-P7-02 | CEO check; baileys pinned 6.7.24 |
 | P7-03 | Core: deep-thinking switch and the local code model | P7 | opus | P7-01 | alexia-core/{src/router.rs, src/catalog.rs, src/local.rs, src/commands.rs, src/lane.rs,... | merged | 2 | cr3studioo/v3-P7-03 | merged LOCAL; push waits workspace test (A-41) |
-| P7-04 | Core: plan first, reads the room, says what she can't do, tu | P7 | opus | P7-03 | alexia-core/{src/agent.rs, src/prompt.rs, src/commands.rs, src/plan.rs (new), src/room.... | running | 1 | cr3studioo/v3-P7-04 | fast ctx_78b414c1185a |
+| P7-04 | Core: plan first, reads the room, says what she can't do, tu | P7 | opus | P7-03 | alexia-core/{src/agent.rs, src/prompt.rs, src/commands.rs, src/plan.rs (new), src/room.... | review | 1 | cr3studioo/v3-P7-04 | Opus review ctx_22f681c5a616 (first compile) |
 | P7-05 | Gateway: channels that plugins provide | P7 | opus | P7-01 | alexia-gateway/{src/bridge.rs (new), src/ask.rs, src/gateway.rs, src/lib.rs, tests/brid... | merged | 1 | cr3studioo/v3-P7-05 | approve, Opus review; merged LOCALLY, push waits A-41 |
 | P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | merged | 2 | cr3studioo/v3-P7-06 | merged LOCAL; push waits workspace test (A-41) |
 | P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-07 | CEO check; canSendTo + fromMe self-chat gate both ways |
@@ -340,12 +340,12 @@
 | P7-29 | life-log: medication, habits, journal and mood | P7 | sonnet | P7-28 | plugins/life-log/{plugin.json, index.js, meds.js, habits.js, journal.js, test/meds.test... | merged | 1 | cr3studioo/v3-P7-29 | CEO check |
 | P7-30 | kitchen: meals and groceries | P7 | sonnet | P7-01, P7-02 | plugins/kitchen/** (not package.json) | merged | 1 | cr3studioo/v3-P7-30 | CEO check; loads |
 | P7-31 | weather-desk: weather-aware suggestions | P7 | sonnet | P7-01, P7-02 | plugins/weather-desk/** (not package.json) | merged | 1 | cr3studioo/v3-P7-31 | CEO check; CEO comment fix |
-| P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | running | 1 | cr3studioo/v3-P7-32 | fast ctx_b6c5e5d2d9ca |
-| P7-33 | App: the orb window; now-playing | P7 | sonnet | P7-02, P7-32 | src-tauri/{src/orb.rs (new), src/main.rs, capabilities/orb.json (new)}, plugins/now-pla... | todo | 0 |  |  |
+| P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | merged | 1 | cr3studioo/v3-P7-32 | merged LOCAL; CEO fmt fix; orb tests ok |
+| P7-33 | App: the orb window; now-playing | P7 | sonnet | P7-02, P7-32 | src-tauri/{src/orb.rs (new), src/main.rs, capabilities/orb.json (new)}, plugins/now-pla... | ready | 0 |  |  |
 | P7-34 | persona: conversation styles, a bond that grows, celebrating | P7 | sonnet | P7-01 | plugins/persona/{plugin.json, index.js, styles.js (new), bond.js (new), test/styles.tes... | merged | 1 | cr3studioo/v3-P7-34 | CEO check |
 | P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | merged | 1 | cr3studioo/v3-P7-35 | CEO check: fmt, clippy, 5 Rust + 5 Python tests |
-| P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | todo | 0 |  |  |
-| P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | todo | 0 |  |  |
-| P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | todo | 0 |  |  |
+| P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | running | 1 | cr3studioo/v3-P7-36 | fast ctx_f996843482f9 |
+| P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | ready | 0 |  |  |
+| P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | running | 1 | cr3studioo/v3-P7-38 | fast ctx_478a9fcc4e03 |
 | P7-39 | Automations page and outgoing bridges | P7 | sonnet | P7-02, P7-38 | alexia-api/{src/automations.rs, tests/automations.rs}, packages/ui/{src/automations.ts ... | todo | 0 |  |  |
 | P7-40 | Owner: everything else, on the real devices | P7 | sonnet | P7-01..P7-39 | v3/ops/reports/P7-e2e.md | todo | 0 |  |  |
