@@ -15,7 +15,7 @@ use alexia_gateway::bridge::{BridgeIn, BridgeOut, ChatPlugin, PluginChannel, RES
 use alexia_gateway::{Channel, ChannelSet, ChatRef, Error, Outbound};
 use alexia_mcp::types::{CallToolResult, Tool};
 use alexia_mcp::{CallCtx, CallError, HostedTool, PluginEvent, PluginId, StopReason};
-use alexia_store::{now_ms, Content, Layout, Store};
+use alexia_store::{now_ms, Content, DeviceRow, Layout, Store};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
@@ -591,6 +591,138 @@ async fn reserved_service_never_added() {
     assert_eq!(names(&rig.channels), vec!["wren"]);
     let codes: Vec<String> = rig.b.pairing_codes().into_iter().map(|(s, _)| s).collect();
     assert_eq!(codes, vec!["wren".to_owned()]);
+}
+
+/// A Mac's chat plugin as the hub sees it: under the Mac's one server id, tools `<plugin>.<tool>`.
+fn mac_chat_plugin(mac: &str, plugin: &str, service: &str) -> Vec<HostedTool> {
+    let name = |t: &str| format!("{plugin}.{t}");
+    vec![
+        tool(mac, &name("poll"), &["chat.poll"], Some(service), Some(mac)),
+        tool(mac, &name("send"), &["chat.send"], None, Some(mac)),
+        tool(mac, &name("edit"), &["chat.edit"], None, Some(mac)),
+        tool(mac, &name("typing"), &["chat.typing"], None, Some(mac)),
+    ]
+}
+
+#[tokio::test]
+async fn two_chat_plugins_on_one_mac() {
+    let fake = Arc::new(Fake::default());
+    let mut tools = mac_chat_plugin("mac-1", "alpha", "parrot");
+    tools.extend(mac_chat_plugin("mac-1", "beta", "magpie"));
+    fake.set_tools(tools);
+    for p in ["alpha", "beta"] {
+        fake.answer(&format!("{p}.send"), structured(json!({ "id": "s1" })));
+    }
+    let rig = rig(&fake, "mac-two");
+    rig.b.sync().await;
+    let mut got = names(&rig.channels);
+    got.sort_unstable();
+    assert_eq!(got, vec!["magpie", "parrot"]);
+
+    // Each channel's send, edit and typing reach its own plugin's tools on the Mac.
+    for (service, plugin) in [("parrot", "alpha"), ("magpie", "beta")] {
+        rig.store
+            .kv_set("_core", &format!("bridge_owners.{service}"), &json!(["c1"]))
+            .unwrap();
+        let channel = rig
+            .channels
+            .all()
+            .into_iter()
+            .find(|c| c.name() == service)
+            .unwrap();
+        let to = ChatRef { chat: "c1".into() };
+        channel.typing(&to).await.unwrap();
+        let out = Outbound {
+            text: "hi".into(),
+            files: vec![],
+            voice: false,
+        };
+        let sent = channel.send(&to, &out).await.unwrap();
+        channel.edit(&to, &sent, "hello").await.unwrap();
+    }
+    let calls: Vec<(String, String)> = fake
+        .calls()
+        .into_iter()
+        .map(|(p, name, _)| (p, name))
+        .collect();
+    for (p, name) in &calls {
+        assert_eq!(p, "mac-1");
+        assert!(!name.ends_with(".poll"), "{name}");
+    }
+    let mut names: Vec<&str> = calls.iter().map(|(_, n)| n.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        vec![
+            "alpha.edit",
+            "alpha.send",
+            "alpha.typing",
+            "beta.edit",
+            "beta.send",
+            "beta.typing"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn mac_offline_at_start_gets_no_channel() {
+    let fake = Arc::new(Fake::default());
+    let mut tools = chat_plugin("p1", "parrot", None);
+    tools.extend(mac_chat_plugin("mac-1", "alpha", "magpie"));
+    tools.extend(mac_chat_plugin("mac-2", "beta", "wren"));
+    fake.set_tools(tools);
+    let rig = rig(&fake, "mac-offline");
+    // Both Macs are paired; only mac-2 is seen by the hub (the host still lists mac-1's tools).
+    for id in ["mac-1", "mac-2"] {
+        rig.store
+            .device_put(&DeviceRow {
+                id: id.into(),
+                name: format!("Test {id}"),
+                endpoint: format!("endpoint-{id}"),
+                role: "limb".into(),
+                platform: "macos".into(),
+                hello: json!({}),
+                hints: json!({}),
+                paired_at: now_ms(),
+                last_seen: None,
+                revoked_at: None,
+            })
+            .unwrap();
+    }
+    rig.store
+        .kv_set(
+            "_core",
+            "devices.live",
+            &json!({ "mac-2": { "reach": "direct", "plugins": ["beta"] } }),
+        )
+        .unwrap();
+
+    let bus = Bus::new(64);
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(rig.b.clone().run(bus.clone(), cancel.clone()));
+    until("the PC's and the online Mac's channels", || {
+        names(&rig.channels).len() == 2
+    })
+    .await;
+    let mut got = names(&rig.channels);
+    got.sort_unstable();
+    assert_eq!(got, vec!["parrot", "wren"]);
+
+    // mac-1 comes online: its channel is added.
+    bus.publish(Event::PeerOnline {
+        at: now_ms(),
+        peer: "mac-1".into(),
+    });
+    until("the returning Mac's channel", || {
+        names(&rig.channels).len() == 3
+    })
+    .await;
+
+    cancel.cancel();
+    tokio::time::timeout(WAIT, task)
+        .await
+        .expect("run ends on cancel")
+        .unwrap();
 }
 
 // ---- alexia-hub pair ----

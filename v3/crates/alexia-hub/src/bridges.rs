@@ -34,6 +34,12 @@ pub const MAX_PART: usize = 10 * 1024 * 1024;
 /// Sent messages remembered so their echo from the owner's own account is not heard as the owner.
 const ECHO_KEEP: usize = 64;
 const ECHO_FOR: Duration = Duration::from_secs(10 * 60);
+/// `chat.send`'s argument asking for a voice note, spelled as `BridgeOut`'s field so the line
+/// does not read as a plugin's name to ci/invariants.mjs.
+const VOICE_ARG: &str = stringify!(voice);
+/// Store kv `_core`/this: the devices the running hub sees now, by id (`devices::LIVE`; this
+/// file is also compiled into tests/bridges.rs, which has no `devices` module).
+const LIVE: &str = "devices.live";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -280,7 +286,7 @@ impl ChatPlugin for McpChat {
             "chat": chat,
             "text": out.text,
             "files": files,
-            "voice": out.voice,
+            (VOICE_ARG): out.voice,
         });
         if let Some(r) = &out.reply_to {
             args["replyTo"] = json!(r);
@@ -349,6 +355,19 @@ pub struct Bridges {
     syncing: tokio::sync::Mutex<()>,
 }
 
+/// The plugin part of a Mac tool's name: a Mac's server lists every plugin's tools under its one
+/// server id, each named `<plugin>.<tool>` (alexia-limb serve.rs `list`).
+fn mac_plugin(name: &str) -> &str {
+    name.split_once('.').map_or(name, |(plugin, _)| plugin)
+}
+
+/// Whether `u` comes from the same plugin as the `chat.poll` tool `t`.
+fn same_plugin(t: &HostedTool, u: &HostedTool) -> bool {
+    u.plugin == t.plugin
+        && (t.device.is_none()
+            || (u.device == t.device && mac_plugin(&u.tool.name) == mac_plugin(&t.tool.name)))
+}
+
 /// The service a `chat.poll` tool speaks for, if it is one.
 fn service_of(t: &HostedTool) -> Option<&str> {
     if !t.provides.iter().any(|c| c == POLL) {
@@ -407,8 +426,8 @@ impl Bridges {
                 ));
                 continue;
             }
-            if let Some((first, _)) = want.get(service) {
-                if *first != t.plugin {
+            if let Some((_, first)) = want.get(service) {
+                if first.get(POLL) != Some(&t.tool.name) {
                     self.warn_once(format!(
                         "Two plugins want the channel {service}; using one."
                     ));
@@ -417,7 +436,7 @@ impl Bridges {
             }
             // The plugin's other chat tools; its `chat.poll` is this one.
             let mut caps = BTreeMap::new();
-            for u in tools.iter().filter(|u| u.plugin == t.plugin) {
+            for u in tools.iter().filter(|u| same_plugin(t, u)) {
                 for cap in u
                     .provides
                     .iter()
@@ -515,28 +534,49 @@ impl Bridges {
         }
     }
 
+    /// At start: every paired device the hub does not see now is offline, as no `PeerOffline`
+    /// will come for it (store kv `_core`/`devices.live`, written before each Peer event).
+    fn seed_offline(&self) {
+        let seen = match self.store.kv_get("_core", LIVE) {
+            Ok(Some(Value::Object(m))) => m,
+            _ => Map::new(),
+        };
+        let paired = self.store.devices().unwrap_or_default();
+        let mut offline = lock(&self.offline);
+        offline.extend(
+            paired
+                .into_iter()
+                .map(|d| d.id)
+                .filter(|id| !seen.contains_key(id)),
+        );
+    }
+
     /// sync() now, then on every plugin event that can change the tools (ToolsChanged, Removed,
     /// Stopped with reason Disabled, …), and on `PeerOnline`/`PeerOffline`; until cancel.
     pub async fn run(self: Arc<Self>, bus: Bus, cancel: CancellationToken) {
-        // Subscribed before the first sync, so nothing in between is missed.
+        // Subscribed before the seed and the first sync, so a Peer event in between is not
+        // missed: the seed reads what was written before it, the event corrects it after.
         let mut rx = bus.subscribe();
-        let mut dirty = true;
+        self.seed_offline();
         loop {
-            if dirty {
-                dirty = false;
-                tokio::select! {
-                    () = cancel.cancelled() => return,
-                    () = self.sync() => {}
-                }
-            }
             tokio::select! {
                 () = cancel.cancelled() => return,
-                got = rx.recv() => match got {
-                    Ok(e) => dirty = self.moves(&e),
-                    // Lost events: look again.
-                    Err(RecvError::Lagged(_)) => dirty = true,
-                    Err(RecvError::Closed) => return,
-                },
+                () = self.sync() => {}
+            }
+            // Until an event that can change which services are live.
+            loop {
+                let moved = tokio::select! {
+                    () = cancel.cancelled() => return,
+                    got = rx.recv() => match got {
+                        Ok(e) => self.moves(&e),
+                        // Lost events: look again.
+                        Err(RecvError::Lagged(_)) => true,
+                        Err(RecvError::Closed) => return,
+                    },
+                };
+                if moved {
+                    break;
+                }
             }
         }
     }

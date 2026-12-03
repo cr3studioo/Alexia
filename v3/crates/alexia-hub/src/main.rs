@@ -1028,10 +1028,12 @@ fn secret_import_v2(overwrite: bool) -> ExitCode {
 /// Telegram's code, then each plugin channel's (P7-06); the plugins are started as for `tools`.
 async fn pair() -> Res<()> {
     let layout = Layout::new(data_dir());
-    let hub = boot(&layout).await?;
+    let (hub, enabled) = open(&layout)?;
+    // Telegram's lines before the plugins start: one that fails to start can't hide them.
     for (channel, code) in channels::pairing_codes(&hub.store)? {
         println!("{channel}\t{code}");
     }
+    hub.host.start(&enabled).await?;
     let bridges = bridges::Bridges::new(
         hub.host.clone(),
         hub.store.clone(),
