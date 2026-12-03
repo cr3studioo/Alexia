@@ -609,11 +609,17 @@ impl Router {
             local_only || local_code || matches!(ask.job, Job::Vision | Job::Check | Job::Local);
         let aside = self.aside(now);
         let skip = |c: &Candidate| ask.avoid.contains(&key(c)) || aside.contains(&key(c));
-        // D213: a code step's local model is the CPU code server, never a GPU server that
-        // happens to serve the same model; other jobs never get the CPU code server.
+        // D213: a code step never gets a managed llama-server on the GPU (`local:<id>`), even
+        // one serving the pinned model: its own is the CPU code server. Other jobs never get
+        // the CPU code server. Other local providers (an owner's own server) are left as they were.
         let local_for = |c: &Candidate| {
-            self.is_local(&c.provider)
-                && (ask.job == Job::Code) == c.provider.starts_with(CPU_PROVIDER)
+            let p = c.provider.as_str();
+            self.is_local(p)
+                && if ask.job == Job::Code {
+                    !p.starts_with("local:")
+                } else {
+                    !p.starts_with(CPU_PROVIDER)
+                }
         };
         if ask.job == Job::Code && (local_code || local_only) {
             // Starts (or keeps) the CPU code model, which registers it as a local provider.
