@@ -287,3 +287,7 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 ## A-42 · 2026-12-03 09:41 · answered (owner, in CEO #37 chat)
 **Owner:** stop everything after the current work. Do not start any more workers or other work; let the running workers (P7-37 build, P7-38 fix round) finish.
 **Done:** CEO #37 lets those two finish, releases them, writes the books, launches no successor. Build paused (CEO.md §14).
+
+## A-43 · 2026-12-03 16:19 · answered (owner, in CEO #37 chat; replaces the A-42 pause)
+**Owner:** keep working (the A-42 pause is over). The PC gets a factory reset on 2026-12-04; save to the external SSD (D:) every so often. The owner will say when to save again.
+**Done:** full backup in D:\alexia-backup\reset-20261203 (RESTORE.md there, keys exported). Scheduled task "Alexia backup sync" runs D:\alexia-backup\reset-20261203\sync.ps1 every hour (git bundle of all branches, repo, Alexia-wt helpers, hub data, Claude memory). STANDING: after every round, run that script once too (powershell -NoProfile -ExecutionPolicy Bypass -File D:\alexia-backup\reset-20261203\sync.ps1). When the owner says the reset is about to happen: stop the round, run the sync, commit the books.

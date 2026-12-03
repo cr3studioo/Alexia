@@ -1,7 +1,7 @@
-# Handoff · 2026-12-03 · CEO #37 → (paused, no successor)
+# Handoff · 2026-12-03 16:20 · CEO #37 → CEO #38
 
 ## Where we are
-The owner paused the build (A-42): finish running workers, start nothing new. Done.
+Owner paused (A-42), then said keep working (A-43). PC factory reset planned 2026-12-04: see A-43 (SSD backup, run sync.ps1 after every round).
 P7: 34 merged (P7-06, P7-03, P7-32, P7-04, P7-36 merged LOCALLY only, not pushed). Review: P7-33, P7-37, P7-38. Todo: P7-39, P7-40. Running: nothing. Failed: none.
 
 ## What I'd do next
