@@ -1,0 +1,23 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "now-playing",
+  "name": "Now playing",
+  "summary": "Tells Alexia what music is playing on this computer, so she can react to it.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": ["index.js"]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    {
+      "cap": "proc.spawn",
+      "why": "To ask Windows or macOS what is playing: PowerShell on Windows, osascript on a Mac."
+    }
+  ],
+  "provides": ["music.now"]
+}
