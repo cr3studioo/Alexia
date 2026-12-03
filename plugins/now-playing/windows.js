@@ -50,7 +50,7 @@ const SILENT = { playing: false }
 export function parseLine(line) {
   let said
   try {
-    said = JSON.parse(line.replace(/^﻿/, ''))
+    said = JSON.parse(line.replace(/^\uFEFF/, ''))
   } catch {
     return SILENT
   }
