@@ -471,7 +471,6 @@ async fn wish_note_keeps_100_newest() {
     }
     let all = wishes(&store);
     assert_eq!(all.len(), MOST_WISHES);
-    assert_eq!(MOST_WISHES, 100);
     assert_eq!(all[0].0, "wish 5", "the oldest dropped");
     assert_eq!(all[99].0, "wish 104", "newest last");
     assert!(all.iter().all(|(_, at)| *at > 0));
@@ -538,7 +537,8 @@ async fn wish_note_keeps_100_newest() {
 async fn wishes_command_lists_newest_first() {
     let w = world(says("unused"), false).await;
     let session = w.store.create_session(None).unwrap();
-    let say = |text: &'static str| turn(&w, Via::Task, Origin::Window, session, text);
+    let here = &w;
+    let say = move |text: &'static str| turn(here, Via::Task, Origin::Window, session, text);
     assert_eq!(say("/wishes").await.unwrap().text, "Nothing yet.");
     for i in 0..25 {
         note_wish(&w.store, &format!("w{i}")).unwrap();
