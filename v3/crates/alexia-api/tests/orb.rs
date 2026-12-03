@@ -283,7 +283,6 @@ async fn page_served_outside_gate_with_host_check() {
 async fn stub_routes_answer_404() {
     let w = world().await;
     for path in [
-        "/api/skins",
         "/api/imports",
         "/api/scripts",
         "/api/automations",
