@@ -3,6 +3,7 @@
 //!
 //! The hub never names a plugin: ids come from manifests at runtime.
 
+mod bridges;
 mod call;
 mod carry;
 mod devices;
@@ -126,7 +127,7 @@ async fn main() -> ExitCode {
         {
             return secret_import_v2(!flags.is_empty());
         }
-        ([Some("pair")], _) => pair(),
+        ([Some("pair")], _) => pair().await,
         ([Some("latency"), rest @ ..], _) => return latency(rest),
         ([Some("install")], _) => watchdog::install().map_err(Into::into),
         ([Some("uninstall")], _) => watchdog::uninstall().map_err(Into::into),
@@ -682,6 +683,14 @@ async fn serve(
         let catalog = catalog.clone();
         tracker.spawn(async move { catalog.run(c).await });
     }
+    // P7-06: every plugin that binds `chat.poll` is a channel while it is provided.
+    let bridges = bridges::Bridges::new(
+        host.clone(),
+        store.clone(),
+        layout.cache(),
+        channels.clone(),
+    );
+    tracker.spawn(bridges.clone().run(bus.clone(), root.child_token()));
     {
         let c = root.child_token();
         tracker.spawn(async move {
@@ -1016,11 +1025,26 @@ fn secret_import_v2(overwrite: bool) -> ExitCode {
     }
 }
 
-fn pair() -> Res<()> {
-    let store = Store::open(&Layout::new(data_dir()).db())?;
-    for (channel, code) in channels::pairing_codes(&store)? {
+/// Telegram's code, then each plugin channel's (P7-06); the plugins are started as for `tools`.
+async fn pair() -> Res<()> {
+    let layout = Layout::new(data_dir());
+    let (hub, enabled) = open(&layout)?;
+    // Telegram's lines before the plugins start: one that fails to start can't hide them.
+    for (channel, code) in channels::pairing_codes(&hub.store)? {
         println!("{channel}\t{code}");
     }
+    hub.host.start(&enabled).await?;
+    let bridges = bridges::Bridges::new(
+        hub.host.clone(),
+        hub.store.clone(),
+        layout.cache(),
+        ChannelSet::new(),
+    );
+    bridges.sync().await;
+    for (service, code) in bridges.pairing_codes() {
+        println!("{service}\t{code}");
+    }
+    hub.host.shutdown().await;
     Ok(())
 }
 
