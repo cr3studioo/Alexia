@@ -133,6 +133,7 @@ impl World {
             plugin: None,
             run: None,
             session: None,
+            think: false,
         };
         self.router
             .step(&request(), &ask, budget, tx, CancellationToken::new())

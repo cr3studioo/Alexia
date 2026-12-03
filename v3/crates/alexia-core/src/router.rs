@@ -17,7 +17,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use crate::catalog::{size_of, Candidate, Catalog};
+use crate::catalog::{reasons, size_of, Candidate, Catalog};
 use crate::permissions::is_local_only;
 use crate::redact::redact_request_known;
 use crate::{
@@ -136,6 +136,52 @@ pub struct StepAsk {
     pub plugin: Option<String>,
     pub run: Option<RunId>,
     pub session: Option<SessionId>,
+    /// (P7-03, RS-07) Deep thinking: reasoning models first, then the Large order.
+    pub think: bool,
+}
+
+/// `Job` has no default of its own; a step that names none is a chat step.
+impl Default for StepAsk {
+    fn default() -> StepAsk {
+        StepAsk {
+            job: Job::Chat,
+            avoid: Vec::new(),
+            plugin: None,
+            run: None,
+            session: None,
+            think: false,
+        }
+    }
+}
+
+/// kv `_core`/`think`: session id -> on.
+const THINK: &str = "think";
+
+/// (P7-03, RS-07) Whether deep thinking is on for `session`. Absent or unreadable is off.
+pub fn thinking(store: &Store, session: SessionId) -> bool {
+    think_map(store)
+        .get(&session.0.to_string())
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Turns deep thinking on or off for `session`; off removes its entry.
+pub fn set_thinking(store: &Store, session: SessionId, on: bool) -> crate::Result<()> {
+    let mut map = think_map(store);
+    if on {
+        map.insert(session.0.to_string(), true);
+    } else {
+        map.remove(&session.0.to_string());
+    }
+    store.kv_set("_core", THINK, &serde_json::json!(map))?;
+    Ok(())
+}
+
+fn think_map(store: &Store) -> BTreeMap<String, bool> {
+    match store.kv_get("_core", THINK) {
+        Ok(Some(v)) => serde_json::from_value(v).unwrap_or_default(),
+        _ => BTreeMap::new(),
+    }
 }
 
 /// Who a race's usage row is for.
@@ -155,11 +201,15 @@ enum Shape {
     Large,
     /// Fastest median first: steps.
     Fast,
+    /// (P7-03) Reasoning models first, each group in the Large order: deep thinking.
+    Deep,
 }
 
 impl Shape {
-    fn of(job: Job) -> Shape {
+    fn of(job: Job, think: bool) -> Shape {
         match job {
+            Job::Vision | Job::Check | Job::Local => Shape::Chat,
+            _ if think => Shape::Deep,
             Job::Plan | Job::Code => Shape::Large,
             Job::Step => Shape::Fast,
             _ => Shape::Chat,
@@ -289,6 +339,10 @@ impl Router {
             let first = a.sunk.cmp(&b.sunk);
             let first = match shape {
                 Shape::Large => first.then_with(|| size(ca, cb)),
+                Shape::Deep => reasons(&cb.model)
+                    .cmp(&reasons(&ca.model))
+                    .then(first)
+                    .then_with(|| size(ca, cb)),
                 // Untried (tier 1) after every tried model, then the fastest median.
                 Shape::Fast => first
                     .then((a.tier == 1).cmp(&(b.tier == 1)))
@@ -521,8 +575,9 @@ impl Router {
     }
 
     /// MO-11, MO-12, MO-14, D213. One task step: the owner's pins for `ask.job` first, then the
-    /// free list in the job's order, raced like `hedged`. Only models known to be free, a
-    /// subscription CLI or a local model are asked, local ones only for Vision, Check and Local.
+    /// free list in the job's order (reasoning models first when `ask.think`), raced like
+    /// `hedged`. Only models known to be free, a subscription CLI or a local model are asked,
+    /// local ones only for Vision, Check and Local, and for Code a pinned `local:` model.
     /// Requests to non-local providers go out redacted; what was removed and which pins were
     /// skipped is left for `take_notes`.
     pub async fn step(
@@ -537,10 +592,14 @@ impl Router {
         let needs = Needs::of(req);
         // TR-10: in local-only mode every job is a local job, and only a local one.
         let local_only = is_local_only(&self.store);
-        let local_job = local_only || matches!(ask.job, Job::Vision | Job::Check | Job::Local);
+        let pins = self.pins().remove(job_name(ask.job)).unwrap_or_default();
+        // (P7-03, DV-09) Code is a local job only when the owner pinned a local model for it,
+        // and then that pin is the only local model it gets (LocalJobs serves it on the CPU).
+        let local_code = ask.job == Job::Code && pins.iter().any(|p| p.starts_with("local:"));
+        let local_job =
+            local_only || local_code || matches!(ask.job, Job::Vision | Job::Check | Job::Local);
         let aside = self.aside(now);
         let skip = |c: &Candidate| ask.avoid.contains(&key(c)) || aside.contains(&key(c));
-        let pins = self.pins().remove(job_name(ask.job)).unwrap_or_default();
 
         // Models of runtime providers: the local ones for a local job, and any a pin names.
         let mut runtime = Vec::new();
@@ -596,7 +655,7 @@ impl Router {
             };
             self.note(&ask.run, format!("Skipped the pinned model {pin}: {why}."));
         }
-        if local_job {
+        if local_job && (local_only || !local_code) {
             for c in runtime.iter().filter(|c| self.is_local(&c.provider)) {
                 if needs.fits(c) && !skip(c) {
                     put(&mut queue, c.clone());
@@ -604,7 +663,7 @@ impl Router {
             }
         }
         if ask.job != Job::Local && !local_only {
-            for c in self.rank_by(now, budget, Shape::of(ask.job)) {
+            for c in self.rank_by(now, budget, Shape::of(ask.job, ask.think)) {
                 if !self.is_local(&c.provider) && needs.fits(&c) && !skip(&c) {
                     put(&mut queue, c);
                 }

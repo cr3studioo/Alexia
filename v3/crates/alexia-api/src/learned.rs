@@ -230,6 +230,7 @@ pub(crate) async fn distil(api: &Api, e: &Episode) -> Result<Distilled, String> 
         plugin: None,
         run: None,
         session: None,
+        think: false,
     };
     let (tx, mut rx) = tokio::sync::mpsc::channel(256);
     let collect = async move {

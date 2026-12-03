@@ -506,6 +506,7 @@ impl Agent {
             plugin: Some(plugin.0.clone()),
             run: None,
             session: None,
+            think: false,
         };
         let (tx, rx) = mpsc::channel(64);
         let (sink, _) = mpsc::channel(1);
@@ -597,6 +598,7 @@ impl Agent {
             plugin: Some(plugin.0.clone()),
             run: None,
             session: None,
+            think: false,
         };
         let mut last: Option<ProviderError> = None;
 

@@ -180,6 +180,7 @@ fn ask_for(job: Job) -> StepAsk {
         plugin: None,
         run: None,
         session: None,
+        think: false,
     }
 }
 
