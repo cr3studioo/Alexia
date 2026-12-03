@@ -62,11 +62,11 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
 /// `[a-z0-9][a-z0-9-]{0,40}`.
 pub(crate) fn valid_name(name: &str) -> bool {
     let b = name.as_bytes();
+    let ok = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-';
     !b.is_empty()
         && b.len() <= 41
         && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
-        && b.iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        && b.iter().all(ok)
 }
 
 /// The secret key of hook `name` (valid names only).
