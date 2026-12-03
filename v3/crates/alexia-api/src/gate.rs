@@ -11,18 +11,27 @@
 //!
 //! The parsed body travels to the handlers as the `Sent` extension; the raw bytes are put
 //! back so a handler may also read the body itself.
+//!
+//! (P7-38) Three routes take a narrower door instead, right after the Host check: `/v1/ask`
+//! and `/v1/notify` only the script token (`Authorization: Bearer`), never the window token, so
+//! a leaked page token cannot script; `/hook/<name>` only that hook's `X-Alexia-Secret`. Every
+//! refusal there is a bare 401; 60 calls a minute for the script token and 10 per hook, 429
+//! beyond; bodies up to 64 KiB.
 
-use std::sync::Arc;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::body::{to_bytes, Body};
 use axum::extract::{Request, State};
-use axum::http::Method;
+use axum::http::{header, Method};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 
-use crate::util::js_string;
-use crate::{json as answer, statics, Api};
+use crate::util::{js_string, lock};
+use crate::{json as answer, scripts, statics, Api};
 
 /// Request bodies above this are refused (v2 reads whatever arrives; the hub does not).
 pub(crate) const BODY_LIMIT: usize = 64 * 1024 * 1024;
@@ -44,6 +53,9 @@ pub(crate) async fn gate(State(api): State<Arc<Api>>, request: Request, next: Ne
         .is_some_and(loopback_host);
     if !host_ok {
         return answer::text(403, "not for you");
+    }
+    if let Some(door) = Door::of(&path) {
+        return side_door(&api, door, request, next).await;
     }
     if let Some(r) = statics::answer(api.parts.ui_dir.as_deref(), &path, api.token()) {
         return r;
@@ -101,6 +113,101 @@ fn loopback_host(host: &str) -> bool {
 /// Equal without stopping at the first difference.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+// ---- the script and hook doors (P7-38) ----
+
+/// Calls a minute the script token may make.
+const SCRIPT_LIMIT: usize = 60;
+/// Calls a minute each hook may take.
+const HOOK_LIMIT: usize = 10;
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// A route that takes its own credential instead of the window token.
+#[derive(Debug, PartialEq, Eq)]
+enum Door {
+    /// `/v1/ask`, `/v1/notify`: `Authorization: Bearer <script token>` only.
+    Script,
+    /// `/hook/<name>`: `X-Alexia-Secret: <that hook's secret>` only.
+    Hook(String),
+}
+
+impl Door {
+    fn of(path: &str) -> Option<Door> {
+        match path {
+            "/v1/ask" | "/v1/notify" => Some(Door::Script),
+            _ => path
+                .strip_prefix("/hook/")
+                .map(|name| Door::Hook(name.to_owned())),
+        }
+    }
+}
+
+/// The narrower gate: its own credential compared in constant time, every refusal a bare 401;
+/// then the rate limit; then the body (64 KiB; a script's must be a JSON object and travels as
+/// `Sent`, a hook's is passed on as it came).
+async fn side_door(api: &Api, door: Door, request: Request, next: Next) -> Response {
+    let (want, per_minute) = match &door {
+        Door::Script => (scripts::stored_token(), SCRIPT_LIMIT),
+        Door::Hook(name) => (scripts::hook_secret(&api.parts.store, name), HOOK_LIMIT),
+    };
+    let given = match &door {
+        Door::Script => request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.as_bytes().strip_prefix(b"Bearer ")),
+        Door::Hook(_) => request
+            .headers()
+            .get("x-alexia-secret")
+            .map(|v| v.as_bytes()),
+    };
+    // `want` is never empty, so an empty credential never matches.
+    let key = match (want, given) {
+        (Some(w), Some(g)) if same(g, w.as_bytes()) => w,
+        _ => return answer::empty(401),
+    };
+    if !within(&key, per_minute) {
+        return answer::empty(429);
+    }
+    let (mut parts, body) = request.into_parts();
+    let raw = match to_bytes(body, scripts::BODY_LIMIT).await {
+        Ok(b) => b,
+        Err(_) => return answer::said(413, "That request is too large."),
+    };
+    if door == Door::Script {
+        let text: &[u8] = if raw.is_empty() { b"{}" } else { &raw };
+        match serde_json::from_slice::<Value>(text) {
+            Ok(Value::Object(m)) => {
+                parts.extensions.insert(Sent(m));
+            }
+            _ => return answer::said(400, "That request body is not a JSON object."),
+        }
+    }
+    next.run(Request::from_parts(parts, Body::from(raw))).await
+}
+
+/// Calls admitted in the last minute, by credential: its SHA-256, never the credential itself.
+type Calls = HashMap<[u8; 32], VecDeque<Instant>>;
+static CALLS: LazyLock<Mutex<Calls>> = LazyLock::new(Default::default);
+
+/// Counts a call by `key`; false when `per_minute` calls were already admitted in the last
+/// minute. A rotated token or a re-added hook starts afresh.
+fn within(key: &str, per_minute: usize) -> bool {
+    let now = Instant::now();
+    let mut calls = lock(&CALLS);
+    calls.retain(|_, q| {
+        while q.front().is_some_and(|t| now.duration_since(*t) >= MINUTE) {
+            q.pop_front();
+        }
+        !q.is_empty()
+    });
+    let id: [u8; 32] = Sha256::digest(key.as_bytes()).into();
+    let q = calls.entry(id).or_default();
+    if q.len() >= per_minute {
+        return false;
+    }
+    q.push_back(now);
+    true
 }
 
 // ---- guard.ts, ported ----
@@ -924,6 +1031,14 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
             otherwise: Verdict::Safe("Quieting the orb only stills the picture on the desktop; the same switch turns it back."),
         },
     ),
+    (
+        "/v1/hooks",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("Adding a hook gives the owner its secret once; removing it shuts that door. The owner set up each one on this screen or from the command line."),
+        },
+    ),
 ];
 
 #[cfg(test)]
@@ -1108,10 +1223,32 @@ mod tests {
 
     #[test]
     fn table_is_v2s() {
-        assert_eq!(ROUTES.len(), 70);
+        assert_eq!(ROUTES.len(), 71);
         let mut paths: Vec<_> = ROUTES.iter().map(|(p, _)| *p).collect();
         paths.sort_unstable();
         paths.dedup();
-        assert_eq!(paths.len(), 70, "a path is listed twice");
+        assert_eq!(paths.len(), 71, "a path is listed twice");
+    }
+
+    #[test]
+    fn doors() {
+        assert_eq!(Door::of("/v1/ask"), Some(Door::Script));
+        assert_eq!(Door::of("/v1/notify"), Some(Door::Script));
+        assert_eq!(Door::of("/hook/build"), Some(Door::Hook("build".into())));
+        // The hooks list and every window route keep the window gate.
+        for path in ["/v1/hooks", "/v1/asked", "/api/state", "/hooks/x", "/"] {
+            assert_eq!(Door::of(path), None, "{path}");
+        }
+        assert_eq!(refuse("/v1/hooks", "POST", &Map::new()), None);
+    }
+
+    #[test]
+    fn within_counts_per_key() {
+        let (a, b) = ("gate-test-key-a", "gate-test-key-b");
+        for _ in 0..3 {
+            assert!(within(a, 3));
+        }
+        assert!(!within(a, 3));
+        assert!(within(b, 3), "another key has its own minute");
     }
 }
