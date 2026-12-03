@@ -281,4 +281,5 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **Why:** The full workspace test ran with 1 job beside 2 Claude workers and was stopped; Claude Code says to restart only when you ask. fmt and clippy passed, and the reviewer's alexia-gateway tests passed.
 **How:** Reply "A-41 go" (once only) or "A-41 always" (standing: I rerun stopped builds myself once nothing else is building). Or start the CEO with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1.
 **Until then:** P7-05 is merged locally but not pushed; P7 JavaScript tasks keep going; P7-06 and P7-03 (Rust) wait.
+**Update 12-03 (CEO #36):** CEO #36 reran it once under A-36; it passed (only known D: drive failures), pushed. The P7-06 merge test was then stopped the same way (fmt and clippy passed). P7-06 is merged locally, not pushed, until you answer. Best fix: "A-41 always", or launch CEOs with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 set (say "A-41 env" and I put it in the successor launch command).
 **Answer:**

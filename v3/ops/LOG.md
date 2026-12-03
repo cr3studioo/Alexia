@@ -1138,3 +1138,10 @@
 2026-12-03 04:20 Workspace test: only D: same-drive failures (plus alexia-mcp remote tools_carry_device, same cause). Push P7-05, P7-08, P7-27, P7-19.
 2026-12-03 04:21 P7-06 Opus fix round dispatched (ctx_d50168633619, c2). P7-35 Rust SDK check started by CEO.
 2026-12-03 04:21 P7-35 merged (CEO check, Sonnet; Apache-2.0 per D-P7-11).
+2026-12-03 04:48 P7-06 fix round done, Opus re-review dispatched (ctx_91be6cd63ba2). P7-03 fast Opus build dispatched (ctx_1db5524321e3).
+2026-12-03 04:48 P7-03: allowed think: false in 6 StepAsk literals outside touch list (agent.rs, upcalls.rs x2, tests/local_only.rs, tests/router_steps.rs, alexia-api learned.rs).
+2026-12-03 04:56 P7-06 merged locally (re-review approve). Integration: fmt+clippy ok; workspace test stopped by Claude Code low-memory reap. Not pushed; A-41 re-asked.
+2026-12-03 04:58 P7-03 fast build done; Opus review dispatched (ctx_9726c5d9938a).
+2026-12-03 05:40 P7-03 review changes (code model can land on GPU server, D213; CPU code model never started). Opus fix round ctx_97f2a131db57.
+2026-12-03 06:11 P7-03 fix round done; Opus re-review ctx_bb9e2b5a9a4c.
+2026-12-03 06:20 P7-03 merged LOCAL (re-review approve; clippy ok). P7-04 opus fast + P7-32 sonnet fast dispatched.

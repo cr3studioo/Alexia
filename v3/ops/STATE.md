@@ -1,7 +1,8 @@
-RUNNING: CEO #36 on c2, starts 12-03 04:05 (c2 5h 93% at 01:35, resets 04:00; c1 week 99% until 12-04 12:00). Nothing running.
-!! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-05, P7-08, P7-27, P7-19 + books. Full workspace test after P7-05 was killed for low memory (fmt, clippy ok). A-41 asks the owner to OK the rerun. Do NOT push until that workspace test passes (or owner says push).
+RUNNING: CEO #36 on c2 (c2 5h 37% at 05:50, resets 09:00; c1 week 99% until 12-04 12:00). Workers: P7-04 (opus, fast, ctx_78b414c1185a), P7-32 (sonnet, fast, ctx_b6c5e5d2d9ca).
+Pushed 12-03 04:40: P7-05, P7-08, P7-27, P7-19 (workspace test ok, only D: failures), then P7-35.
+!! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-06 and P7-03 (both Opus-approved; fmt + clippy workspace ok on the merged result). Full workspace test was reaped by Claude Code for low memory; A-41 re-asked 12-03. Do NOT push until the workspace test passes or the owner says push. Worktrees P7-04 and P7-32 are based on these local merges.
 P6 (Voice): all merged incl. P6-23 (pushed 12-03). P6-22 is the owner trying voice on devices.
-P7: 28 merged (4 of them local only), P7-03 ready, P7-06 failed try 1 (review changes, reasons v3/ops/reports/P7-06-review1.md, worktree C:/dev/Alexia-wt/P7-06), P7-35 built (python ok; needs Rust SDK cargo test+clippy, then merge), 8 todo.
+P7: 31 merged (P7-06, P7-03 local only), running P7-04, P7-32; todo P7-33, P7-36..P7-40.
 Then: A-41 answer -> workspace test (JOBS=1, nothing else building) -> push. P7-06 Opus fix round. P7-35 Rust SDK check. P7-03 opus (fast). Then P7-04, P7-32 chain.
 Telegram: last update_id processed 363458140.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
