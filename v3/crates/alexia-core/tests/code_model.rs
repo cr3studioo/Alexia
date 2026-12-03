@@ -4,7 +4,8 @@
 //!
 //! The fake is a small std-only Rust program compiled once with `rustc`. In the folder of the
 //! `--model` file it writes `args.txt` (one line per start) and `chats.txt` (one line per chat
-//! request); it answers `/health`, `/v1/models` (the `--alias` it was started with, as the real
+//! request: the port of the server that answered it, so a GPU and a CPU server of one model
+//! tell apart); it answers `/health`, `/v1/models` (the `--alias` it was started with, as the real
 //! server does) and a streamed `/v1/chat/completions`. Nothing leaves loopback.
 
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ fn main() {
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
     for conn in listener.incoming() {
         let Ok(mut s) = conn else { continue };
-        let (key, dir, alias) = (key.clone(), dir.clone(), alias.clone());
+        let (key, dir, alias, port) = (key.clone(), dir.clone(), alias.clone(), port.clone());
         std::thread::spawn(move || {
             let mut buf = Vec::new();
             let mut b = [0u8; 4096];
@@ -66,7 +67,7 @@ fn main() {
                 json("200 OK", "application/json", &format!("{{\"data\":[{{\"id\":\"{alias}\"}}]}}"))
             } else {
                 let mut log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("chats.txt")).unwrap();
-                writeln!(log, "text").unwrap();
+                writeln!(log, "{port}").unwrap();
                 let text = "data: {\"choices\":[{\"delta\":{\"content\":\"fn main() {}\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1}}\n\ndata: [DONE]\n\n";
                 json("200 OK", "text/event-stream", text)
             };
@@ -205,6 +206,10 @@ fn arg(args: &str, flag: &str) -> Option<String> {
     words.get(at + 1).map(|v| (*v).to_owned())
 }
 
+fn pin(w: &World, job: Job, id: &str) {
+    w.router.set_pins(job, vec![format!("local:{id}")]).unwrap();
+}
+
 fn pin_code(w: &World, id: &str) {
     w.router
         .set_pins(Job::Code, vec![format!("local:{id}")])
@@ -274,7 +279,7 @@ async fn code_local_when_pinned_runs_cpu() {
         .provider(Job::Code)
         .await
         .expect("a pinned code model starts");
-    assert_eq!(provider.id(), "local:coder");
+    assert_eq!(provider.id(), "local-cpu:coder");
     let args = &lines(&coder, "args.txt")[0];
     // D213: no layer on the GPU, though this GPU holds the whole model.
     assert_eq!(arg(args, "--n-gpu-layers").as_deref(), Some("0"), "{args}");
@@ -299,9 +304,10 @@ async fn code_local_when_pinned_runs_cpu() {
 
     // The router's code step asks the pinned local model.
     let done = step(&w, Job::Code).await.unwrap();
-    assert_eq!(done.provider, "local:coder");
+    assert_eq!(done.provider, "local-cpu:coder");
     assert_eq!(done.model, "coder");
-    assert_eq!(lines(&coder, "chats.txt"), ["text"]);
+    let cpu = w.runtime.cpu_port("coder").unwrap().to_string();
+    assert_eq!(lines(&coder, "chats.txt"), [cpu]);
     assert!(
         lines(&checky, "chats.txt").is_empty(),
         "only the pin is asked"
@@ -324,7 +330,7 @@ async fn code_local_in_local_only_mode() {
         .await
         .expect("local-only mode serves code here");
     // The smallest chat model, never the embedding model.
-    assert_eq!(provider.id(), "local:small");
+    assert_eq!(provider.id(), "local-cpu:small");
     let args = &lines(&small, "args.txt")[0];
     assert_eq!(arg(args, "--n-gpu-layers").as_deref(), Some("0"), "{args}");
     assert_eq!(arg(args, "--ctx-size").as_deref(), Some("8192"), "{args}");
@@ -332,7 +338,7 @@ async fn code_local_in_local_only_mode() {
     assert!(lines(&big, "args.txt").is_empty());
 
     let done = step(&w, Job::Code).await.unwrap();
-    assert_eq!(done.provider, "local:small");
+    assert_eq!(done.provider, "local-cpu:small");
     w.runtime.stop_all().await;
 }
 
@@ -375,10 +381,131 @@ async fn paused_gpu_does_not_stop_cpu_code_model() {
         .provider(Job::Code)
         .await
         .expect("the CPU code model is not paused");
-    assert_eq!(provider.id(), "local:coder");
+    assert_eq!(provider.id(), "local-cpu:coder");
     let args = &lines(&coder, "args.txt")[0];
     assert_eq!(arg(args, "--n-gpu-layers").as_deref(), Some("0"), "{args}");
     let done = step(&w, Job::Code).await.unwrap();
+    assert_eq!(done.provider, "local-cpu:coder");
+    w.runtime.stop_all().await;
+}
+
+/// The `--n-gpu-layers` of every start of `m`, in order.
+fn layers(m: &Installed) -> Vec<String> {
+    lines(m, "args.txt")
+        .iter()
+        .map(|a| arg(a, "--n-gpu-layers").unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn same_model_for_check_and_code_runs_two_servers() {
+    let w = world();
+    let coder = model("coder", "qwen", 4 * GB, 8192);
+    install(&w, std::slice::from_ref(&coder));
+    pin(&w, Job::Check, "coder");
+    pin_code(&w, "coder");
+
+    let (check, _) = w.jobs.checker_model().await.unwrap();
+    assert_eq!(check.id(), "local:coder");
+    let code = w.jobs.provider(Job::Code).await.unwrap();
+    assert_eq!(code.id(), "local-cpu:coder");
+    // Asked again, each job keeps its own server.
+    w.jobs.checker_model().await.unwrap();
+    w.jobs.provider(Job::Code).await.unwrap();
+
+    // D213: two starts of the one model, the check one on the GPU, the code one on the CPU.
+    let starts = layers(&coder);
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert_ne!(
+        starts[0], "0",
+        "the checker gets its GPU layers: {starts:?}"
+    );
+    assert_eq!(starts[1], "0", "the code model gets none: {starts:?}");
+    assert_eq!(w.runtime.pids().len(), 2);
+    assert_ne!(w.runtime.port("coder"), w.runtime.cpu_port("coder"));
+    assert_eq!(w.runtime.running(), ["coder"]);
+
+    // Stopping the model stops both.
+    w.runtime.stop("coder").await;
+    assert!(w.runtime.pids().is_empty());
+}
+
+#[tokio::test]
+async fn local_only_check_and_code_do_not_share_a_server() {
+    // The usual case: one small model, so the checker and the code job both pick it.
+    let w = world();
+    let small = model("small", "llama", 2 * GB, 8192);
+    install(&w, std::slice::from_ref(&small));
+    set_local_only(&w.store, true).unwrap();
+
+    w.jobs.checker_model().await.unwrap();
+    let done = step(&w, Job::Code).await.unwrap();
+    assert_eq!(done.provider, "local-cpu:small");
+    let starts = layers(&small);
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert_ne!(starts[0], "0", "{starts:?}");
+    assert_eq!(starts[1], "0", "{starts:?}");
+    let cpu = w.runtime.cpu_port("small").unwrap().to_string();
+    assert_eq!(lines(&small, "chats.txt"), [cpu]);
+    w.runtime.stop_all().await;
+}
+
+#[tokio::test]
+async fn code_step_starts_the_cpu_model_itself() {
+    // Production: nothing calls `LocalJobs::provider(Job::Code)` before the step.
+    let w = world();
+    let coder = model("coder", "qwen", 4 * GB, 8192);
+    install(&w, std::slice::from_ref(&coder));
+    pin_code(&w, "coder");
+    assert!(w.runtime.pids().is_empty());
+
+    let done = step(&w, Job::Code).await.unwrap();
+    assert_eq!(done.provider, "local-cpu:coder");
+    assert_eq!(layers(&coder), ["0"]);
+    // The next step reuses the server.
+    step(&w, Job::Code).await.unwrap();
+    assert_eq!(layers(&coder).len(), 1);
+    assert_eq!(lines(&coder, "chats.txt").len(), 2);
+    w.runtime.stop_all().await;
+}
+
+#[tokio::test]
+async fn code_never_routes_to_the_gpu_server() {
+    let w = world();
+    let coder = model("coder", "qwen", 4 * GB, 8192);
+    install(&w, std::slice::from_ref(&coder));
+    pin(&w, Job::Check, "coder");
+    pin_code(&w, "coder");
+
+    // The checker runs `coder` on the GPU, registered with the router as a local provider.
+    // Through a LocalJobs that is then dropped, so the router has nothing to start the CPU
+    // code model with.
+    let gone = LocalJobs::new(w.runtime.clone(), w.store.clone(), w.router.clone());
+    gone.set_machine(Machine {
+        vram_mb: 24_000,
+        free_mb: 24_000,
+        ram_mb: 32_000,
+        gpu: Some("Fake GPU".into()),
+    });
+    gone.checker_model().await.unwrap();
+    drop(gone);
+    assert_ne!(layers(&coder), ["0"]);
+
+    // The code pin names the model the GPU server serves; the step still does not ask it.
+    assert!(step(&w, Job::Code).await.is_err());
+    set_local_only(&w.store, true).unwrap();
+    assert!(step(&w, Job::Code).await.is_err());
+    assert!(
+        lines(&coder, "chats.txt").is_empty(),
+        "the GPU server was never asked for code"
+    );
+    assert!(w.runtime.cpu_port("coder").is_none());
+
+    // The check job is still served by it, and never by the CPU server once that runs.
+    w.jobs.provider(Job::Code).await.unwrap();
+    let done = step(&w, Job::Check).await.unwrap();
     assert_eq!(done.provider, "local:coder");
+    let gpu = w.runtime.port("coder").unwrap().to_string();
+    assert_eq!(lines(&coder, "chats.txt"), [gpu]);
     w.runtime.stop_all().await;
 }
