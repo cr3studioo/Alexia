@@ -221,6 +221,8 @@ fn owner_only(agent: &Agent, turn: &Turn) -> bool {
             | "resume"
             | "localonly"
             | "guest"
+            | "plan"
+            | "wishes"
     ) || list(&manifests(agent))
         .iter()
         .any(|c| c.plugin.is_some() && (c.name == word || c.alias.as_deref() == Some(word)))
