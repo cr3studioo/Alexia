@@ -1133,3 +1133,4 @@
 - 2026-12-03 00:52 Dispatched P7-06 (opus, fast, from local v3 incl. unpushed P7-05; echo-loop note).
 - 2026-12-03 01:01 P7-06 built (fast; bridges.rs, 10 tests incl. self-echo loop guard). Opus review. Note: pair test needs node on PATH; echo guard drops identical from-self text within 10 min.
 - 2026-12-03 01:31 P7-19 merged locally (Opus approve; vitest 43, lint, typecheck, invariants ok; JS only). LATER: submit.js:24 counts checkbox/radio as button type; click guard is wording-based.
+- 2026-12-03 01:34 P7-06 review: changes (clippy, invariant voice key, Mac tool grouping, offline at boot, pair order); saved reports/P7-06-review1.md; failed try 1. c2 93% 5h: handoff to CEO #36 at 04:05. Push held for A-41.

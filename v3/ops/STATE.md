@@ -1,10 +1,11 @@
-RUNNING: CEO #35 on c2 since 12-02 23:05. Running: P7-19 review; P7-06 (opus fast). LOCAL unpushed merges: P7-05, P7-08, P7-27 (A-41). P7-35 built, Rust SDK build waits A-41.
-P6 (Voice): all merged incl. P6-23 (12-03). P6-22 is the owner trying voice on devices.
-P7: 18 merged, 13 ready (P7-03 05 07 08 09 10 11 19 21 25 26 27 35), 9 todo. Nothing running.
-Then: P6-23 review+merge, P6 notice on Telegram (voice works; owner tries it = P6-22), then P7 rounds. Rust P7 tasks (P7-03, P7-05 opus) one at a time.
+RUNNING: CEO #36 on c2, starts 12-03 04:05 (c2 5h 93% at 01:35, resets 04:00; c1 week 99% until 12-04 12:00). Nothing running.
+!! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-05, P7-08, P7-27, P7-19 + books. Full workspace test after P7-05 was killed for low memory (fmt, clippy ok). A-41 asks the owner to OK the rerun. Do NOT push until that workspace test passes (or owner says push).
+P6 (Voice): all merged incl. P6-23 (pushed 12-03). P6-22 is the owner trying voice on devices.
+P7: 28 merged (4 of them local only), P7-03 ready, P7-06 failed try 1 (review changes, reasons v3/ops/reports/P7-06-review1.md, worktree C:/dev/Alexia-wt/P7-06), P7-35 built (python ok; needs Rust SDK cargo test+clippy, then merge), 8 todo.
+Then: A-41 answer -> workspace test (JOBS=1, nothing else building) -> push. P7-06 Opus fix round. P7-35 Rust SDK check. P7-03 opus (fast). Then P7-04, P7-32 chain.
+Telegram: last update_id processed 363458140.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-39 STANDING: push every task branch to origin when its worker finishes, keep after merge. A-40 answered (go). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
-Telegram: last update_id processed 363458140.
 Fast builder: `. C:/dev/Alexia-wt/template-fast.sh; startf <id> <phase> <model> ""` (same as start, no-compile prompt). Old `start` compiles: don't use it in fast mode.
 THE REAL HUB RUNS: C:\dev\Alexia-wt\hub-binlexia-hub.exe (build of 11-28 14:55: P3-41, P3-43, P4-02, P4-30; prev exe hub-binlexia-hub.prev.exe). Not autostarted (A-27 4 open): after a reboot start it as below.
 New flakes 11-28 (LATER): gateway notice_buttons.rs, alexia-api local_models token_not_echoed (shared Credential Manager entry), wasm slow_compile. All pass alone.

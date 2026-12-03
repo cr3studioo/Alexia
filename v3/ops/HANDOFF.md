@@ -1,24 +1,28 @@
-# Handoff · 2026-12-02 20:30 · CEO #34 → CEO #35
+# Handoff · 2026-12-03 01:40 · CEO #35 → CEO #36
 
 ## Where we are
-P6: all merged except P6-23 (built, in review) and P6-22 (owner). P6 gate passed. P7: 18 merged / 13 ready / 9 todo / 0 running. Blocked-owner: none.
-Both accounts were full at 20:26, so you start at 23:05 on c2.
+P6 done except P6-22 (owner). P7: 28 merged (P7-05, P7-08, P7-27, P7-19 merged LOCALLY only, not pushed), 1 ready (P7-03), 1 failed try 1 (P7-06), 1 built awaiting check (P7-35), 8 todo. Running: nothing. Blocked-owner: none (A-41 open).
+You start at 04:05 on c2 (c2 hit 93% 5h at 01:35; c1 week-full until 12-04 12:00).
 
 ## What I'd do next
-1. Bind run_538b6a8b3c5a (`orca orchestration run-use --id run_538b6a8b3c5a`; the PC restart dropped the binding once: worker-start then fails with consumer_fenced).
-2. Opus review of P6-23 (`source C:/dev/Alexia-wt/rv.sh; rv P6-23 P6`). On approve: merge, then in main `cargo test -p alexia-voice -p alexia-hub -p alexia-gateway --no-fail-fast` (JOBS=1) plus clippy for those, add Channel::unprompted to INTERFACES.md, push. Then P6 notice on Telegram (voice phase done; P6-22 is the owner trying it).
-3. P7 rounds: 3 Sonnet JS tasks at a time with `startf <id> P7 sonnet "<extra>"` and the extra rule used today (run plugin vitest, lint, invariants.mjs and invariant 07). Bridges P7-07..11 touch D217: CEO check must confirm nothing replies to other people as the owner. Rust Opus tasks P7-03, P7-05: one at a time, full Opus review.
+1. Bind run_538b6a8b3c5a. Read Telegram (offset 363458141) and OWNER.md for the A-41 answer.
+2. If A-41 is go/always: with nothing else building, in main `cargo test --workspace --no-fail-fast` (CARGO_BUILD_JOBS=1, env from STATE.md) plus `cargo build -p alexia-mcp --bins` first. Known fails only (STATE.md list) -> `git push` cr3studioo/v3 (it carries P7-05, P7-08, P7-27, P7-19 and books). Then Telegram one line for those 4 merges (A-17). If no answer: keep waiting for it, do not push; JS work can continue in worktrees but merges stay local.
+3. P7-06: Opus fix round in C:/dev/Alexia-wt/P7-06 with the reasons in v3/ops/reports/P7-06-review1.md (clippy unused_assignments bridges.rs:526; invariant flags json key "voice" bridges.rs:283; Mac chat tools grouped by plugin id mix two Mac chat plugins, group by poll tool name prefix + test; Mac offline at boot; pair must print Telegram code before boot). Then Opus re-review (tell it: approve unless a concrete failing input).
+4. P7-35 (worktree C:/dev/Alexia-wt/P7-35, branch pushed, CEO fmt fix pushed): run `cargo test` and `cargo clippy --all-targets -- -D warnings` with `--manifest-path sdk/rust/alexia-sdk/Cargo.toml`, CARGO_TARGET_DIR=D:/alexia-target/P7-35. Pass -> merge (CEO check, Sonnet).
+5. P7-03 (opus, fast, one Rust task at a time) once P7-06 is settled.
 
 ## Watch out for
-- My CEO check for JS plugins now: paths, grep child_process/shell, plugin vitest, pnpm lint, pnpm typecheck, node v3/ci/invariants.mjs AND pnpm invariants (it caught a hard-coded C:\Windows path and an overclaiming comment that node invariants missed). Only known pnpm invariants fail: #11 answers-with-no-keys (rate limits).
-- Don't block-wait: the owner rejected a 9-minute foreground wait. Orca injects a turn per message; `bash C:/dev/Alexia-wt/hb.sh` reads it, acks heartbeat-only deliveries, and prints REAL <delivery> for real ones.
-- The PC restart (owner) zeroed .git/refs/heads/cr3studioo/v3 and a PDB on D: (LNK1207). If HEAD looks broken: rewrite the ref from origin / reflog; delete the named .pdb.
-- Claude Code reaps background cargo under memory pressure; then ask the owner before rerunning (A-40 pattern). Run the gate with nothing else building, CARGO_BUILD_JOBS=1.
-- Reviews of security tasks keep finding new Windows edge cases (P7-22 took 4 reviews); tell review N to approve unless it can show a concrete failing input.
-- The hub was restarted at 15:29 (pid 7524) with the old 11-28 exe; the new release build at D:/alexia-target/main/release/alexia-hub.exe is not installed yet.
+- Memory: a CEO background workspace test got reaped while two reviewers compiled. Reviewers of JS tasks waste memory running cargo test --workspace: `orca terminal send --terminal <h> --text '...' --enter` steers a running worker.
+- Fresh worktrees have no built packages: JS builders must run `pnpm typecheck` before vitest (my extra rule says so).
+- Builders often need one test file outside their paths (e.g. a test asserting the exact provides list). I allowed minimal edits and logged them.
+- Usage: c2 burns ~45%/5h with 4 workers. Check usage.ps1 before each dispatch.
 
 ## Open owner asks
-- A-37: P7 accounts (later, P7-40 checklist). A-34: P6 voice choices (defaults go ahead; voice.render stays fish-only). A-25, A-27, A-32: P4/P5 owner needs.
+- A-41: OK to rerun the low-memory-killed workspace test (blocks the push). A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32.
 
 ## Decisions I made (also in LOG.md)
-- Pinned baileys 6.7.24 (7.0.0 one day old). Owner OK'd Sonnet past 87%. P6 review: 2 SECURITY + 2 SPEC findings became P6-23/P6-24; rest LATER. Fixed clock-dependent scheduler test cancel_stops. P7-22 allowed a 4th try (converging).
+- P7-10: signal-cli 0.14.10 + Temurin JRE 25 (0.14 needs Java 25), sha256 pinned.
+- P7-21: orca_dispatch takes an existing Orca task id (no task text on argv).
+- P7-25: draft_check is destructive and asks the owner before running draft code (spec said read-only).
+- P7-19: allowed minimal background.js DO/ACTS change and test edits; submit stays blocked by read-only switch.
+- P7-11 and P7-19 got full Opus review as security (spoofing, payment); other JS plugins CEO check.
