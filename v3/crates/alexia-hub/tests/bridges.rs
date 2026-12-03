@@ -639,6 +639,8 @@ async fn two_chat_plugins_on_one_mac() {
         };
         let sent = channel.send(&to, &out).await.unwrap();
         channel.edit(&to, &sent, "hello").await.unwrap();
+        let (_, last, _) = fake.calls().pop().unwrap();
+        assert_eq!(last, format!("{plugin}.edit"));
     }
     let calls: Vec<(String, String)> = fake
         .calls()
