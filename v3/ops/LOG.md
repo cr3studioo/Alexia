@@ -1132,3 +1132,4 @@
 - 2026-12-03 00:52 P7-35 built: python unittest 5 ok, invariants ok, CEO ran cargo fmt on sdk/rust. Rust SDK test/clippy wait for A-41 (memory). Not merged.
 - 2026-12-03 00:52 Dispatched P7-06 (opus, fast, from local v3 incl. unpushed P7-05; echo-loop note).
 - 2026-12-03 01:01 P7-06 built (fast; bridges.rs, 10 tests incl. self-echo loop guard). Opus review. Note: pair test needs node on PATH; echo guard drops identical from-self text within 10 min.
+- 2026-12-03 01:31 P7-19 merged locally (Opus approve; vitest 43, lint, typecheck, invariants ok; JS only). LATER: submit.js:24 counts checkbox/radio as button type; click guard is wording-based.
