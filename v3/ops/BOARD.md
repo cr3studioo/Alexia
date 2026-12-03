@@ -314,7 +314,7 @@
 | P7-03 | Core: deep-thinking switch and the local code model | P7 | opus | P7-01 | alexia-core/{src/router.rs, src/catalog.rs, src/local.rs, src/commands.rs, src/lane.rs,... | ready | 0 |  |  |
 | P7-04 | Core: plan first, reads the room, says what she can't do, tu | P7 | opus | P7-03 | alexia-core/{src/agent.rs, src/prompt.rs, src/commands.rs, src/plan.rs (new), src/room.... | todo | 0 |  |  |
 | P7-05 | Gateway: channels that plugins provide | P7 | opus | P7-01 | alexia-gateway/{src/bridge.rs (new), src/ask.rs, src/gateway.rs, src/lib.rs, tests/brid... | merged | 1 | cr3studioo/v3-P7-05 | approve, Opus review; merged LOCALLY, push waits A-41 |
-| P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | failed | 1 | cr3studioo/v3-P7-06 | review changes: clippy, invariant voice, Mac grouping; see review1 |
+| P7-06 | Hub: plugin channels found, wired and paired | P7 | opus | P7-05 | alexia-hub/{src/bridges.rs (new), src/main.rs, tests/bridges.rs} | running | 2 | cr3studioo/v3-P7-06 | fix round ctx_d50168633619 |
 | P7-07 | whatsapp-chat: WhatsApp, self-chat only | P7 | sonnet | P7-01, P7-02 | plugins/whatsapp-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-07 | CEO check; canSendTo + fromMe self-chat gate both ways |
 | P7-08 | imessage-chat: iMessage on the Mac, own handle only | P7 | sonnet | P7-01, P7-02 | plugins/imessage-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-08 | CEO check; self-chat only; text via env, SQL integer-only |
 | P7-09 | discord-chat: a Discord bot for the owner | P7 | sonnet | P7-01, P7-02 | plugins/discord-chat/** (not package.json) | merged | 1 | cr3studioo/v3-P7-09 | CEO check (A-24 B); owner gating is P7-05 bridge |
@@ -343,7 +343,7 @@
 | P7-32 | Window and hub: the orb's feed, page and moods | P7 | sonnet | P7-01, P7-06 | alexia-api/{src/orb.rs (new), src/skins.rs, src/imports.rs, src/scripts.rs, src/automat... | todo | 0 |  |  |
 | P7-33 | App: the orb window; now-playing | P7 | sonnet | P7-02, P7-32 | src-tauri/{src/orb.rs (new), src/main.rs, capabilities/orb.json (new)}, plugins/now-pla... | todo | 0 |  |  |
 | P7-34 | persona: conversation styles, a bond that grows, celebrating | P7 | sonnet | P7-01 | plugins/persona/{plugin.json, index.js, styles.js (new), bond.js (new), test/styles.tes... | merged | 1 | cr3studioo/v3-P7-34 | CEO check |
-| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | review | 1 | cr3studioo/v3-P7-35 | python 5 ok; Rust SDK build waits A-41 |
+| P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | merged | 1 | cr3studioo/v3-P7-35 | CEO check: fmt, clippy, 5 Rust + 5 Python tests |
 | P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | todo | 0 |  |  |
 | P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | todo | 0 |  |  |
 | P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | todo | 0 |  |  |

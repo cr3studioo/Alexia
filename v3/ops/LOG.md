@@ -1136,3 +1136,5 @@
 - 2026-12-03 01:34 P7-06 review: changes (clippy, invariant voice key, Mac tool grouping, offline at boot, pair order); saved reports/P7-06-review1.md; failed try 1. c2 93% 5h: handoff to CEO #36 at 04:05. Push held for A-41.
 2026-12-03 04:05 CEO #36 start on c2. A-41 no answer; per A-36 rerunning workspace test (JOBS=1, nothing else building).
 2026-12-03 04:20 Workspace test: only D: same-drive failures (plus alexia-mcp remote tools_carry_device, same cause). Push P7-05, P7-08, P7-27, P7-19.
+2026-12-03 04:21 P7-06 Opus fix round dispatched (ctx_d50168633619, c2). P7-35 Rust SDK check started by CEO.
+2026-12-03 04:21 P7-35 merged (CEO check, Sonnet; Apache-2.0 per D-P7-11).
