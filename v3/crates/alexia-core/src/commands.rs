@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent::Agent;
 use crate::bus::{Bus, Event};
+use crate::router::{set_thinking, thinking};
 use crate::{
     compare, permissions, tools, trace, undo, Brain, BrainError, ChatRequest, DraftSink, Lane,
     Origin, PermissionMode, ProviderError, Question, Reply, RunId, Span, ToolCtx, Turn, Urgency,
@@ -97,6 +98,10 @@ const BUILT_IN: &[(&str, &str)] = &[
     (
         "guest",
         "Let someone talk to me: /guest add <name>, /guest list, /guest remove <id>.",
+    ),
+    (
+        "think",
+        "Think harder: /think turns deep thinking on or off for this conversation, /think <task> for one task.",
     ),
     ("local", NOT_YET),
     ("combined", NOT_YET),
@@ -320,6 +325,7 @@ async fn answer(
         "resume" => resume(agent).await,
         "localonly" => local_only(agent, rest).await,
         "guest" => guest(agent, rest),
+        "think" => think(agent, turn, rest),
         "local" | "combined" | "cloud" | "nsfw" | "sfw" | "cheap" | "best" => NOT_YET.into(),
         _ => {
             let manifests = manifests(agent);
@@ -1270,6 +1276,31 @@ async fn resume(agent: &Agent) -> String {
             RESUMED.into()
         }
     }
+}
+
+pub const THINK_ON: &str = "Deep thinking is on for this conversation.";
+pub const THINK_OFF: &str = "Deep thinking is off for this conversation.";
+const THINK_USAGE: &str =
+    "Say /think, /think on, /think off or /think status, or /think followed by a task.";
+
+/// (P7-03, RS-07) `/think` toggles deep thinking for this conversation; `on`, `off`, `status`.
+/// `/think <task>` never gets here from the owner: the lane makes it a task (`lane::think_prefix`).
+fn think(agent: &Agent, turn: &Turn, rest: &str) -> String {
+    let store = agent.store();
+    let was = thinking(store, turn.session);
+    let on = match rest {
+        "" => !was,
+        "on" => true,
+        "off" => false,
+        "status" if was => return THINK_ON.into(),
+        "status" => return THINK_OFF.into(),
+        _ => return THINK_USAGE.into(),
+    };
+    if let Err(e) = set_thinking(store, turn.session, on) {
+        return format!("Deep thinking could not be saved ({e}).");
+    }
+    let text = if on { THINK_ON } else { THINK_OFF };
+    text.into()
 }
 
 /// `/localonly on|off`. The hub's switch pauses Telegram once the flag is on.

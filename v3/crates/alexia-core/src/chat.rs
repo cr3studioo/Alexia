@@ -215,6 +215,11 @@ impl Brain for FastChat {
         draft: DraftSink,
         cancel: CancellationToken,
     ) -> Result<Reply, BrainError> {
+        // (P7-03, RS-07) A thinking conversation's turns all take the task lane: hand this one
+        // on before anything is drafted.
+        if crate::router::thinking(&self.store, turn.session) {
+            return Err(BrainError::NeedsTask);
+        }
         let started = Instant::now();
         let began = started.into_std();
         let said = turn.content.text();
