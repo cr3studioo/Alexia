@@ -30,7 +30,8 @@
     "browser.read",
     "browser.click",
     "browser.fill",
-    "browser.open"
+    "browser.open",
+    "browser.submit"
   ],
   "settings": [
     {

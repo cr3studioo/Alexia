@@ -22,7 +22,33 @@ import { startSocket } from './socket.js'
 const alexia = plugin()
 const pilot = createPilot()
 
-for (const { name, config, run } of browserTools(pilot)) alexia.tool(name, config, (args) => run(args))
+/** Long enough for the owner to come and look; no answer is a "cancel", never a yes. */
+const ASK_MS = 10 * 60_000
+
+/** The owner's yes or no, in the chat the turn came from (P3-35). Throws when it cannot be asked. */
+async function elicit(message) {
+  try {
+    const answer = await alexia.server.server.elicitInput(
+      {
+        mode: 'form',
+        message,
+        requestedSchema: {
+          type: 'object',
+          properties: { confirm: { type: 'boolean', title: 'Submit it', default: false } },
+          required: ['confirm'],
+        },
+      },
+      { timeout: ASK_MS },
+    )
+    if (answer?.action === 'accept') return answer.content?.confirm === true ? 'accept' : 'decline'
+    return answer?.action === 'decline' ? 'decline' : 'cancel'
+  } catch (error) {
+    if (error?.code === -32001) return 'cancel'
+    throw error
+  }
+}
+
+for (const { name, config, run } of browserTools(pilot, { elicit })) alexia.tool(name, config, (args) => run(args))
 
 /** The token as it stands; read by the socket on every hello. */
 let token = ''

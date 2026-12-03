@@ -8,7 +8,7 @@ import { assert, test } from './harness.js'
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'))
-const PROVIDES = ['browser.tabs', 'browser.read', 'browser.click', 'browser.fill', 'browser.open']
+const PROVIDES = ['browser.tabs', 'browser.read', 'browser.click', 'browser.fill', 'browser.open', 'browser.submit']
 const REQUIRES = ['net.listen', 'fs.own_dir']
 
 /**
