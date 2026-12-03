@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent::Agent;
 use crate::bus::{Bus, Event};
+use crate::plan::{self, PlanFirst};
 use crate::router::{set_thinking, thinking};
 use crate::{
     compare, permissions, tools, trace, undo, Brain, BrainError, ChatRequest, DraftSink, Lane,
@@ -102,6 +103,14 @@ const BUILT_IN: &[(&str, &str)] = &[
     (
         "think",
         "Think harder: /think turns deep thinking on or off for this conversation, /think <task> for one task.",
+    ),
+    (
+        "plan",
+        "Plan first: /plan <task> shows my plan before I start; /plan off, /plan big or /plan always.",
+    ),
+    (
+        "wishes",
+        "What you asked for that I can't do yet, newest first. /wishes clear forgets them.",
     ),
     ("local", NOT_YET),
     ("combined", NOT_YET),
@@ -326,6 +335,8 @@ async fn answer(
         "localonly" => local_only(agent, rest).await,
         "guest" => guest(agent, rest),
         "think" => think(agent, turn, rest),
+        "plan" => plan_first(agent, rest),
+        "wishes" => wishes(agent, rest),
         "local" | "combined" | "cloud" | "nsfw" | "sfw" | "cheap" | "best" => NOT_YET.into(),
         _ => {
             let manifests = manifests(agent);
@@ -1301,6 +1312,66 @@ fn think(agent: &Agent, turn: &Turn, rest: &str) -> String {
     }
     let text = if on { THINK_ON } else { THINK_OFF };
     text.into()
+}
+
+const PLAN_USAGE: &str =
+    "Say /plan, /plan off, /plan big or /plan always, or /plan followed by a task.";
+
+/// (P7-04, RS-08) `/plan` says when tasks get a plan first; `off`, `big` (or `on`), `always`
+/// change it. `/plan <task>` never gets here from the owner: the lane makes it a task.
+fn plan_first(agent: &Agent, rest: &str) -> String {
+    let store = agent.store();
+    let mode = match rest {
+        "" | "status" => return plan_said(plan::plan_first(store)).into(),
+        "off" => PlanFirst::Off,
+        "big" | "on" => PlanFirst::Big,
+        "always" => PlanFirst::Always,
+        _ => return PLAN_USAGE.into(),
+    };
+    match plan::set_plan_first(store, mode) {
+        Ok(()) => plan_said(mode).into(),
+        Err(e) => format!("Plan first could not be saved ({e})."),
+    }
+}
+
+fn plan_said(mode: PlanFirst) -> &'static str {
+    match mode {
+        PlanFirst::Off => "Plan first is off: I plan only when you type /plan <task>.",
+        PlanFirst::Big => {
+            "Plan first is on for big tasks: a plan of three steps or more is shown before I start."
+        }
+        PlanFirst::Always => "Plan first is always on: every task's plan is shown before I start.",
+    }
+}
+
+/// How many wishes `/wishes` lists.
+const WISHES_SHOWN: usize = 20;
+
+/// (P7-04, PE-06) `/wishes`: what she could not do yet, newest first; `/wishes clear`.
+fn wishes(agent: &Agent, rest: &str) -> String {
+    let store = agent.store();
+    match rest {
+        "" => {
+            let all = crate::agent::wishes(store);
+            if all.is_empty() {
+                return "Nothing yet.".into();
+            }
+            all.iter()
+                .rev()
+                .take(WISHES_SHOWN)
+                .map(|(what, _)| what.as_str())
+                .collect::<Vec<_>>()
+                .join(
+                    "
+",
+                )
+        }
+        "clear" => match crate::agent::clear_wishes(store) {
+            Ok(()) => "Forgotten. The list of wishes is empty.".into(),
+            Err(e) => format!("The wishes could not be cleared ({e})."),
+        },
+        _ => "Say /wishes, or /wishes clear.".into(),
+    }
 }
 
 /// `/localonly on|off`. The hub's switch pauses Telegram once the flag is on.

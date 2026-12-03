@@ -26,8 +26,7 @@ const MOST_STEPS: usize = 12;
 const STEP_MAX: usize = 200;
 
 /// The system prompt of the plan step.
-pub const SYSTEM: &str =
-    "Write a short numbered plan (at most 8 steps) for the task. No preamble.";
+pub const SYSTEM: &str = "Write a short numbered plan (at most 8 steps) for the task. No preamble.";
 
 /// What is said when the owner says no to the plan.
 pub const CHANGE: &str = "Tell me what to change, and I'll plan again.";
@@ -108,8 +107,8 @@ mod tests {
 
     #[test]
     fn parses_numbers_and_bullets() {
-        let p = Plan::parse("Sure, here it is:\n1. Find the file\n2) Read it\n\nThat's all.")
-            .unwrap();
+        let p =
+            Plan::parse("Sure, here it is:\n1. Find the file\n2) Read it\n\nThat's all.").unwrap();
         assert_eq!(p.steps, ["Find the file", "Read it"]);
         let p = Plan::parse("- one\n* **two**\n• three").unwrap();
         assert_eq!(p.numbered(), "1. one\n2. two\n3. three");

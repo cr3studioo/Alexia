@@ -58,7 +58,12 @@ pub fn system(tools: &[ToolSpec], about: &About, standing: &[String]) -> String 
     if !about.today.is_empty() {
         floor.push(format!("Today is {}.", about.today));
     }
-    if let Some(room) = about.room.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+    if let Some(room) = about
+        .room
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
         floor.push(room.to_owned());
     }
     floor.push(
