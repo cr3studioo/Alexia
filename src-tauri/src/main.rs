@@ -28,6 +28,7 @@
 
 mod glass;
 mod hub;
+mod orb;
 mod snapshot;
 mod temps;
 // Not opened on the hub path (D-P2D-5): the hub reads its own Credential Manager entries.
@@ -184,6 +185,7 @@ fn compute_mode(app: &AppHandle, status: &str) -> tauri::Result<()> {
         *held = Some((items[0].clone(), items[1].clone(), false));
     }
     let _ = app.global_shortcut().unregister_all();
+    orb::gone(app);
     for label in ["main", "overlay", "control"] {
         if let Some(window) = app.get_webview_window(label) { let _ = window.destroy(); }
     }
@@ -367,10 +369,11 @@ fn held(app: &AppHandle) -> Held {
 fn navigate(app: &AppHandle, port: u16) {
     let Ok(url) = Url::parse(&format!("http://127.0.0.1:{port}/")) else { return };
     for (label, window) in app.webview_windows() {
-        if label != "control" {
+        if label != "control" && label != "orb" {
             let _ = window.navigate(url.clone());
         }
     }
+    orb::attached(app, port);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if handle.state::<Mutex<Option<ComputeMenu>>>().lock().is_ok_and(|held| held.is_none()) {
@@ -646,16 +649,23 @@ fn main() {
 
             let open = MenuItem::with_id(app, "open", "Open Alexia", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            orb::allow(&handle)?;
+            let menu = Menu::with_items(app, &[&open])?;
+            if cfg!(windows) {
+                for item in orb::items(&handle)? { menu.append(&item)?; }
+            }
+            menu.append(&quit)?;
             let icon = TrayIconBuilder::new()
                 .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
                 .tooltip("Alexia — idle")
-                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .menu(&menu)
                 // A menu-bar item opens its menu on a click; a Windows tray icon waits for the
                 // right button. Each is what that platform's people already do.
                 .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => open_main(app),
                     "quit" => app.exit(0),
+                    id @ ("orb-show" | "orb-click" | "orb-quiet") => orb::chosen(app, id),
                     id @ ("pause" | "unpair" | "role" | "window") => {
                         let paused = app.state::<Mutex<Option<ComputeMenu>>>().lock().ok()
                             .and_then(|held| held.as_ref().map(|(_, _, paused)| *paused)).unwrap_or(false);

@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "orb",
+  "description": "The orb in the corner of the screen is the hub's own /orb page. It may be dragged, and call nothing else.",
+  "windows": ["orb"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}
