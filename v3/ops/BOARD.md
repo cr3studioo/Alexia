@@ -346,6 +346,6 @@
 | P7-35 | SDKs for Rust and Python | P7 | sonnet | P7-01 | sdk/rust/alexia-sdk/**, sdk/python/**, sdk/README.md (all new) | merged | 1 | cr3studioo/v3-P7-35 | CEO check: fmt, clippy, 5 Rust + 5 Python tests |
 | P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | merged | 1 | cr3studioo/v3-P7-36 | merged LOCAL; CEO check ok |
 | P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | ready | 0 |  |  |
-| P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | review | 1 | cr3studioo/v3-P7-38 | Opus security review ctx_e0738538b332 |
+| P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | failed | 1 | cr3studioo/v3-P7-38 | review changes: hooks add via page token; race; see review1 |
 | P7-39 | Automations page and outgoing bridges | P7 | sonnet | P7-02, P7-38 | alexia-api/{src/automations.rs, tests/automations.rs}, packages/ui/{src/automations.ts ... | todo | 0 |  |  |
 | P7-40 | Owner: everything else, on the real devices | P7 | sonnet | P7-01..P7-39 | v3/ops/reports/P7-e2e.md | todo | 0 |  |  |

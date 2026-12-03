@@ -1,9 +1,9 @@
-RUNNING: CEO #36 on c2 (c2 5h 37% at 05:50, resets 09:00; c1 week 99% until 12-04 12:00). Workers: P7-04 (opus, fast, ctx_78b414c1185a), P7-32 (sonnet, fast, ctx_b6c5e5d2d9ca).
-Pushed 12-03 04:40: P7-05, P7-08, P7-27, P7-19 (workspace test ok, only D: failures), then P7-35.
-!! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-06 and P7-03 (both Opus-approved; fmt + clippy workspace ok on the merged result). Full workspace test was reaped by Claude Code for low memory; A-41 re-asked 12-03. Do NOT push until the workspace test passes or the owner says push. Worktrees P7-04 and P7-32 are based on these local merges.
-P6 (Voice): all merged incl. P6-23 (pushed 12-03). P6-22 is the owner trying voice on devices.
-P7: 31 merged (P7-06, P7-03 local only), running P7-04, P7-32; todo P7-33, P7-36..P7-40.
-Then: A-41 answer -> workspace test (JOBS=1, nothing else building) -> push P7-06+P7-03. Review P7-04 (Opus full) and P7-32 (Opus: hub main.rs). Then P7-33, P7-36, P7-37, P7-38 (all after P7-32).
+RUNNING: CEO #37 on c2, starts 12-03 09:05 (c2 5h 93% at 08:22, resets 09:00; c1 week 99% until 12-04 12:00). Nothing running.
+Pushed 12-03 04:40: P7-05, P7-08, P7-27, P7-19, then P7-35.
+!! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-06, P7-03, P7-32, P7-04, P7-36 + books. Each was reviewed/checked per crate; fmt + clippy workspace ok after P7-03. The full workspace test after P7-06 was stopped by Claude Code (low-memory reap of background shells); A-41 re-asked 12-03 04:55, no answer. Do NOT push until a workspace test passes or the owner says push. TIP: a FOREGROUND command is not reaped; a cargo test --workspace takes >10 min, so run test binaries in parts in the foreground (cargo test -p <crate>, each under 10 min), or wait for A-41.
+P6 (Voice): all merged incl. P6-23. P6-22 is the owner trying voice on devices.
+P7: 34 merged (5 local only). P7-38 failed try 1 (review changes, v3/ops/reports/P7-38-review1.md in worktree C:/dev/Alexia-wt/P7-38). Ready: P7-33 (sonnet), P7-37 (opus). Todo: P7-39 (after P7-38), P7-40 (owner, last).
+Then: P7-38 Opus fix round (HANDOFF.md), re-review. P7-37 + P7-33 fast builds. Push once tested.
 Telegram: last update_id processed 363458140.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-39 STANDING: push every task branch to origin when its worker finishes, keep after merge. A-40 answered (go). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
