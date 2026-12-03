@@ -13,6 +13,7 @@ mod kill;
 mod latency;
 mod listen;
 mod media;
+mod orb;
 mod phone;
 mod phone_feed;
 mod proactive;
@@ -775,6 +776,17 @@ async fn serve(
         )
         .run(root.child_token()),
     );
+    // P7-32: the orb's moods, onto the Api's feed.
+    let moods = orb::Moods::new(
+        bus.clone(),
+        api.orb(),
+        store.clone(),
+        api.parts.host.clone(),
+        Some(listen.clone()),
+        Some(speech.clone()),
+        api.parts.jobs.clone(),
+    );
+    tracker.spawn(moods.run(root.child_token()));
     api.join_handoff(handoff, &window);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", window_port()?)).await?;
     let port = listener.local_addr()?.port();

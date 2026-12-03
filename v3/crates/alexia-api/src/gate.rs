@@ -916,6 +916,14 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
             otherwise: Verdict::Read("The bytes of a file some tool made, by the id it was offered under. It reads one file off the disk and sends it; there is no path in the request, so there is nothing to point somewhere else. A POST with no act nobody has classified lands here and is refused, which is the right way round."),
         },
     ),
+    (
+        "/api/orb/quiet",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("Quieting the orb only stills the picture on the desktop; the same switch turns it back."),
+        },
+    ),
 ];
 
 #[cfg(test)]
@@ -1100,10 +1108,10 @@ mod tests {
 
     #[test]
     fn table_is_v2s() {
-        assert_eq!(ROUTES.len(), 69);
+        assert_eq!(ROUTES.len(), 70);
         let mut paths: Vec<_> = ROUTES.iter().map(|(p, _)| *p).collect();
         paths.sort_unstable();
         paths.dedup();
-        assert_eq!(paths.len(), 69, "a path is listed twice");
+        assert_eq!(paths.len(), 70, "a path is listed twice");
     }
 }
