@@ -41,13 +41,20 @@ mod learned;
 mod library;
 mod local_models;
 mod offers;
+mod orb;
 mod plugins;
 mod private;
 mod research;
 mod state;
 
+mod automations;
+mod imports;
+mod scripts;
+mod skins;
+
 pub use captions::{Caption, CaptionFeed};
 pub use chat::WindowChannel;
+pub use orb::{Mood, OrbFeed, OrbState};
 
 /// The kv entry (`_core` namespace) holding the window's open chat.
 const SESSION_KEY: &str = "window_session";
@@ -104,6 +111,7 @@ pub struct Api {
     pub(crate) local: local_models::LocalState,
     pub(crate) compute: compute::ComputeState,
     captions: CaptionFeed,
+    orb: OrbFeed,
 }
 
 /// Clears `busy` when dropped.
@@ -143,6 +151,7 @@ impl Api {
             local: Default::default(),
             compute: Default::default(),
             captions: Default::default(),
+            orb: Default::default(),
         }))
     }
 
@@ -214,6 +223,11 @@ fn app(api: Arc<Api>) -> axum::Router {
         .merge(editor::routes())
         .merge(research::routes())
         .merge(captions::routes())
+        .merge(orb::routes())
+        .merge(skins::routes())
+        .merge(imports::routes())
+        .merge(scripts::routes())
+        .merge(automations::routes())
         .fallback(|| async { json::empty(404) })
         .method_not_allowed_fallback(|| async { json::empty(404) })
         // Inside the gate: only the window's own `/api/state` moves it to another chat (HB-04).
@@ -227,8 +241,9 @@ fn app(api: Arc<Api>) -> axum::Router {
         ))
         .layer(DefaultBodyLimit::max(gate::BODY_LIMIT))
         .with_state(api.clone())
-        // The page is opened with no token to send: outside the gate, it checks `Host` itself.
-        .merge(captions::page(api))
+        // Pages are opened with no token to send: outside the gate, they check `Host` themselves.
+        .merge(captions::page(api.clone()))
+        .merge(orb::page(api))
 }
 
 /// kv `_core`/`window_session` when it names a chat that still exists; else the newest chat,
