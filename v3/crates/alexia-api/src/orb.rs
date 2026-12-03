@@ -147,13 +147,12 @@ fn loopback_host(host: &str) -> bool {
 
 async fn quiet(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<Sent>) -> Response {
     let Some(on) = sent.get("on").and_then(Value::as_bool) else {
-        return answer::said(400, "Say whether the orb is quiet: \"on\" is true or false.");
+        return answer::said(
+            400,
+            "Say whether the orb is quiet: \"on\" is true or false.",
+        );
     };
-    if let Err(e) = api
-        .parts
-        .store
-        .kv_set(CORE, "orb", &json!({ "quiet": on }))
-    {
+    if let Err(e) = api.parts.store.kv_set(CORE, "orb", &json!({ "quiet": on })) {
         tracing::warn!("_core.orb could not be written: {e}");
         return answer::said(500, "That could not be saved.");
     }

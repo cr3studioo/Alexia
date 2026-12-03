@@ -296,8 +296,8 @@ impl Moods {
         seen.gpu(self.jobs.paused());
         let p = Proactive::load(&self.store);
         // As `speech` does: unreadable counts as quiet.
-        let quiet_hours = p.unreadable
-            || held(local_hm(now, &chrono::Local), &p.quiet, Urgency::Normal);
+        let quiet_hours =
+            p.unreadable || held(local_hm(now, &chrono::Local), &p.quiet, Urgency::Normal);
         let quiet = self
             .store
             .kv_get("_core", "orb")

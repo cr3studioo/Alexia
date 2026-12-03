@@ -920,8 +920,7 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
         "/api/orb/quiet",
         Route {
             act: Act::ByAction,
-            acts: &[
-            ],
+            acts: &[],
             otherwise: Verdict::Safe("Quieting the orb only stills the picture on the desktop; the same switch turns it back."),
         },
     ),
