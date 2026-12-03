@@ -283,3 +283,7 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **Until then:** P7-05 is merged locally but not pushed; P7 JavaScript tasks keep going; P7-06 and P7-03 (Rust) wait.
 **Update 12-03 (CEO #36):** CEO #36 reran it once under A-36; it passed (only known D: drive failures), pushed. The P7-06 merge test was then stopped the same way (fmt and clippy passed). P7-06 is merged locally, not pushed, until you answer. Best fix: "A-41 always", or launch CEOs with CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 set (say "A-41 env" and I put it in the successor launch command).
 **Answer:**
+
+## A-42 · 2026-12-03 09:41 · answered (owner, in CEO #37 chat)
+**Owner:** stop everything after the current work. Do not start any more workers or other work; let the running workers (P7-37 build, P7-38 fix round) finish.
+**Done:** CEO #37 lets those two finish, releases them, writes the books, launches no successor. Build paused (CEO.md §14).

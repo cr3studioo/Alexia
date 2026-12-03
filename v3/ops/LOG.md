@@ -1159,3 +1159,7 @@
 2026-12-03 07:57 P7-36 merged LOCAL (CEO check: clippy, skins 8/orb 6/gate 11, theme 9, typecheck, lint; fmt fixed). LATER: orb page does not load active skin css.
 2026-12-03 08:20 P7-38 review changes (POST /v1/hooks with page token mints hook secret = leaked token can script; hooks remove Safe not Confirm; HOOKS_LOCK per process race CLI vs hub; clippy+fmt). Fix round held for c2 usage (93%).
 2026-12-03 08:21 Handoff CEO #36 -> #37 (c2 93%; successor starts 09:05 on c2).
+2026-12-03 09:06 CEO #37: dispatched P7-37 (opus fast), P7-33 (sonnet fast), P7-38 fix round (opus)
+2026-12-03 09:16 CEO #37: P7-37 may add gate ROUTES /api/imports/mcp (Safe); P7-33 may raise invariant 10 Rust budget (<=1020) for the planned orb window
+2026-12-03 09:41 CEO #37: owner says STOP after running workers; no new dispatch, no successor. P7-33 done (unreviewed, branch pushed)
+2026-12-03 09:41 CEO #37: P7-37 done (fast, gate route 73->74), P7-38 fix round 1 done (clippy/cli_p7/fmt pass; trust_makes_tools_reviewed known D: failure). Branches pushed. Build paused per A-42.

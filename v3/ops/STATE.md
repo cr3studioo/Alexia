@@ -1,9 +1,9 @@
-RUNNING: CEO #37 on c2, starts 12-03 09:05 (c2 5h 93% at 08:22, resets 09:00; c1 week 99% until 12-04 12:00). Nothing running.
+PAUSED by the owner (A-42, 12-03 ~10:00, CEO #37). No CEO running, no workers running, no successor launched. Resume: launch a CEO with the CEO.md §12 command.
 Pushed 12-03 04:40: P7-05, P7-08, P7-27, P7-19, then P7-35.
 !! LOCAL UNPUSHED on cr3studioo/v3 (main checkout): merges P7-06, P7-03, P7-32, P7-04, P7-36 + books. Each was reviewed/checked per crate; fmt + clippy workspace ok after P7-03. The full workspace test after P7-06 was stopped by Claude Code (low-memory reap of background shells); A-41 re-asked 12-03 04:55, no answer. Do NOT push until a workspace test passes or the owner says push. TIP: a FOREGROUND command is not reaped; a cargo test --workspace takes >10 min, so run test binaries in parts in the foreground (cargo test -p <crate>, each under 10 min), or wait for A-41.
+P7: 34 merged (5 local only). In review (worktrees kept, branches pushed): P7-33 (fast, not compiled; raised invariant 10 Rust budget 850->1020, count 1008), P7-37 (fast, not compiled; gate ROUTES 73->74), P7-38 (fix round 1 done: clippy, cli_p7, fmt pass). Todo: P7-39 (after P7-38), P7-40 (owner).
+Next when resumed: workspace test of the 5 local merges, push; then build + review P7-37, P7-38 re-review, CEO check + build P7-33; merge one at a time (gate.rs conflicts: keep all ROUTES, count = base + all).
 P6 (Voice): all merged incl. P6-23. P6-22 is the owner trying voice on devices.
-P7: 34 merged (5 local only). P7-38 failed try 1 (review changes, v3/ops/reports/P7-38-review1.md in worktree C:/dev/Alexia-wt/P7-38). Ready: P7-33 (sonnet), P7-37 (opus). Todo: P7-39 (after P7-38), P7-40 (owner, last).
-Then: P7-38 Opus fix round (HANDOFF.md), re-review. P7-37 + P7-33 fast builds. Push once tested.
 Telegram: last update_id processed 363458140.
 Orca run: run_538b6a8b3c5a (bind with `orca orchestration run-use --id run_538b6a8b3c5a` first).
 Open owner asks: A-37 (P7 accounts, later), A-34 (P6 voice choices; defaults go ahead), A-25, A-27, A-32 (as before). A-39 STANDING: push every task branch to origin when its worker finishes, keep after merge. A-40 answered (go). A-36 answered: go; STANDING RULE: no answer + no risk = just do it, no repeated wait messages.
