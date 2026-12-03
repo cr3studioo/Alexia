@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::free::{Auth, FreeRow};
 use crate::openai::OpenAiCompat;
+use crate::permissions::is_local_only;
 use crate::router::Router;
 use crate::{gpu, hf};
 use crate::{ChatChunk, ChatDone, ChatRequest, Job, ModelInfo, Provider, ProviderError};
@@ -143,7 +144,8 @@ impl Provider for Local {
 pub struct Runtime {
     layout: Layout,
     client: reqwest::Client,
-    servers: Mutex<HashMap<String, Arc<Server>>>,
+    /// By (model id, CPU only): the code model's CPU server (D213) never shares a GPU server.
+    servers: Mutex<HashMap<(String, bool), Arc<Server>>>,
     /// One start or install at a time.
     starting: tokio::sync::Mutex<()>,
     /// Bumped by `stop_all`; a `serve` that began before it kills its new child instead of keeping it.
@@ -342,10 +344,26 @@ impl Runtime {
         model: &LocalModel,
         gpu_layers: u32,
     ) -> Result<Arc<dyn Provider>, LocalError> {
+        self.serve_on(model, gpu_layers, false).await
+    }
+
+    /// (P7-03, D213) Start (or reuse) a server for `model` with no layer on the GPU, apart from
+    /// any GPU server of the same model. Returns a Provider whose id is [`cpu_provider`]`(id)`.
+    pub async fn serve_cpu(&self, model: &LocalModel) -> Result<Arc<dyn Provider>, LocalError> {
+        self.serve_on(model, 0, true).await
+    }
+
+    async fn serve_on(
+        &self,
+        model: &LocalModel,
+        gpu_layers: u32,
+        cpu: bool,
+    ) -> Result<Arc<dyn Provider>, LocalError> {
+        let at = (model.id.clone(), cpu);
         let _one = self.starting.lock().await;
         let epoch = self.epoch.load(Ordering::SeqCst);
         // Reuse under the servers lock, so the idle stopper's re-check sees the fresh `used`.
-        let stale = match self.servers.lock().unwrap().get(&model.id) {
+        let stale = match self.servers.lock().unwrap().get(&at) {
             Some(s) if !s.dead.load(Ordering::SeqCst) && !s.stop.is_cancelled() => {
                 *s.used.lock().unwrap() = Instant::now();
                 return Ok(s.provider.clone());
@@ -353,7 +371,7 @@ impl Runtime {
             other => other.is_some(),
         };
         if stale {
-            self.stop_server(&model.id).await;
+            self.stop_server(&at).await;
         }
         let exe = self.installed().ok_or(LocalError::NotInstalled)?;
         let port = free_port().map_err(io)?;
@@ -372,7 +390,11 @@ impl Runtime {
         let used = Arc::new(Mutex::new(Instant::now()));
         let busy = Arc::new(AtomicU32::new(0));
         let row = FreeRow {
-            id: format!("local:{}", model.id),
+            id: if cpu {
+                cpu_provider(&model.id)
+            } else {
+                format!("local:{}", model.id)
+            },
             base_url: format!("http://127.0.0.1:{port}/v1"),
             models_path: Some("/models".into()),
             headers: Vec::new(),
@@ -406,7 +428,7 @@ impl Runtime {
                 let task =
                     tokio::spawn(supervise(spec, (child, job), server.clone(), self.backoff));
                 *server.task.lock().unwrap() = Some(task);
-                servers.insert(model.id.clone(), server);
+                servers.insert(at, server);
                 return Ok(provider);
             }
         }
@@ -415,13 +437,16 @@ impl Runtime {
         Err(LocalError::Start("everything was stopped meanwhile".into()))
     }
 
-    async fn stop_server(&self, model_id: &str) {
-        let server = self.servers.lock().unwrap().remove(model_id);
+    async fn stop_server(&self, at: &(String, bool)) {
+        let server = self.servers.lock().unwrap().remove(at);
         shutdown(server).await;
     }
 
+    /// Stops the model's servers, its CPU one included.
     pub async fn stop(&self, model_id: &str) {
-        self.stop_server(model_id).await;
+        for cpu in [false, true] {
+            self.stop_server(&(model_id.to_owned(), cpu)).await;
+        }
     }
 
     /// D213 / MO-09: stop everything now.
@@ -429,7 +454,7 @@ impl Runtime {
         // Not the `starting` lock (an install can hold it for minutes): a serve that is still
         // starting sees the new epoch, kills its child and fails.
         self.epoch.fetch_add(1, Ordering::SeqCst);
-        let ids: Vec<String> = self.servers.lock().unwrap().keys().cloned().collect();
+        let ids: Vec<(String, bool)> = self.servers.lock().unwrap().keys().cloned().collect();
         for id in ids {
             self.stop_server(&id).await;
         }
@@ -453,7 +478,7 @@ impl Runtime {
                 () = cancel.cancelled() => return,
                 () = tokio::time::sleep(self.tick) => {}
             }
-            let ids: Vec<String> = self.servers.lock().unwrap().keys().cloned().collect();
+            let ids: Vec<(String, bool)> = self.servers.lock().unwrap().keys().cloned().collect();
             for id in ids {
                 // Checked and removed under one lock: a serve or chat since then keeps it.
                 let server = {
@@ -469,7 +494,7 @@ impl Runtime {
                     }
                 };
                 if server.is_some() {
-                    tracing::info!(model = %id, "local model idle, stopping its server");
+                    tracing::info!(model = %id.0, cpu = id.1, "local model idle, stopping its server");
                     shutdown(server).await;
                 }
             }
@@ -488,7 +513,7 @@ impl Runtime {
             .servers
             .lock()
             .unwrap()
-            .get(model_id)
+            .get(&(model_id.to_owned(), false))
             .cloned()
             .ok_or_else(|| LocalError::Start("the model is not running".into()))?;
         let _in_use = InUse::new(&server.busy);
@@ -549,18 +574,35 @@ impl Runtime {
         let mut ids: Vec<String> = servers
             .iter()
             .filter(|(_, s)| !s.dead.load(Ordering::SeqCst) && !s.stop.is_cancelled())
-            .map(|(id, _)| id.clone())
+            .map(|((id, _), _)| id.clone())
             .collect();
         ids.sort();
+        ids.dedup();
         ids
     }
 
     /// The port a model's server listens on (tests).
     #[doc(hidden)]
     pub fn port(&self, model_id: &str) -> Option<u16> {
-        self.servers.lock().unwrap().get(model_id).map(|s| s.port)
+        let servers = self.servers.lock().unwrap();
+        servers.get(&(model_id.to_owned(), false)).map(|s| s.port)
+    }
+
+    /// The port of a model's CPU-only server (tests).
+    #[doc(hidden)]
+    pub fn cpu_port(&self, model_id: &str) -> Option<u16> {
+        let servers = self.servers.lock().unwrap();
+        servers.get(&(model_id.to_owned(), true)).map(|s| s.port)
     }
 }
+
+/// (P7-03, D213) The provider id of a model's CPU-only server (the code model).
+pub fn cpu_provider(model_id: &str) -> String {
+    format!("{CPU_PROVIDER}{model_id}")
+}
+
+/// The prefix of [`cpu_provider`] ids.
+pub const CPU_PROVIDER: &str = "local-cpu:";
 
 /// A Windows Job Object with KILL_ON_JOB_CLOSE (copied from alexia-mcp's `job.rs`, with the
 /// few kernel32 calls declared here because alexia-core has no `windows-sys`): llama-server dies
@@ -1001,10 +1043,14 @@ fn is_embedding(arch: &str) -> bool {
     arch.contains("bert") || arch.contains("embedding")
 }
 
+/// (P7-03, DV-09) The most context a local code model gets: it runs on the CPU.
+pub const CODE_CTX: u32 = 16_384;
+
 fn job_key(job: Job) -> &'static str {
     match job {
         Job::Vision => "vision",
         Job::Check => "check",
+        Job::Code => "code",
         _ => "local",
     }
 }
@@ -1025,15 +1071,18 @@ pub struct LocalJobs {
 }
 
 impl LocalJobs {
+    /// Also hands the router a weak handle, so its code steps can start the CPU code model.
     pub fn new(runtime: Arc<Runtime>, store: Arc<Store>, router: Arc<Router>) -> Arc<LocalJobs> {
-        Arc::new(LocalJobs {
+        let jobs = Arc::new(LocalJobs {
             runtime,
             store,
             router,
             paused: AtomicBool::new(false),
             seen: Mutex::new(HashMap::new()),
             machine: Mutex::new(None),
-        })
+        });
+        jobs.router.set_local_jobs(Arc::downgrade(&jobs));
+        jobs
     }
 
     /// Tests: use this machine instead of asking `nvidia-smi`.
@@ -1065,6 +1114,9 @@ impl LocalJobs {
     /// does), embeddings the smallest that fits (else the smallest), the checker the smallest that
     /// fits (else none).
     async fn pick(&self, job: Job) -> Option<(LocalModel, u32)> {
+        if job == Job::Code {
+            return self.pick_code();
+        }
         let machine = self.machine().await;
         let headroom = gpu::headroom_mb(&self.store);
         let want = match job {
@@ -1147,14 +1199,65 @@ impl LocalJobs {
         Some((model, f.gpu_layers))
     }
 
+    /// (P7-03, DV-09, D213) The code model: the owner's `local:` pin for `code` when it names an
+    /// installed chat model, else in local-only mode the smallest installed one, else none.
+    /// Always on the CPU (no layer on the GPU, whatever `gpu::fit` says), context at most
+    /// `CODE_CTX`, on its own server (`Runtime::serve_cpu`) even when a GPU job runs the model.
+    fn pick_code(&self) -> Option<(LocalModel, u32)> {
+        let mut all: Vec<hf::Installed> = hf::installed(&self.store)
+            .into_iter()
+            .filter(|i| !i.meta.vision_projector && !is_embedding(&i.meta.arch))
+            .collect();
+        all.sort_by_key(|i| i.meta.bytes);
+        let pins = self
+            .router
+            .pins()
+            .remove(job_key(Job::Code))
+            .unwrap_or_default();
+        let pinned = pins.iter().find_map(|p| {
+            let id = p.strip_prefix("local:")?;
+            all.iter().find(|i| i.id == id)
+        });
+        let chosen = match pinned {
+            Some(p) => p,
+            None if is_local_only(&self.store) => all.first()?,
+            None => return None,
+        };
+        let saved = notes(&self.store);
+        let context = saved_context(chosen, &saved).unwrap_or(chosen.meta.context);
+        let context = if context == 0 {
+            CODE_CTX
+        } else {
+            context.min(CODE_CTX)
+        };
+        let model = LocalModel {
+            id: chosen.id.clone(),
+            path: chosen.path.clone(),
+            mmproj: None,
+            draft: None,
+            context,
+            embedding: false,
+        };
+        Some((model, 0))
+    }
+
     /// The provider and the model id to ask it for.
     async fn start(&self, job: Job) -> Option<(Arc<dyn Provider>, String)> {
-        // D213: none of the local jobs is chat.
-        if !matches!(job, Job::Vision | Job::Check | Job::Local) || self.is_paused() {
+        // D213: none of the local jobs is chat. Code runs on the CPU, so a game (paused, the
+        // GPU in use) does not stop it.
+        let cpu = job == Job::Code;
+        if !matches!(job, Job::Vision | Job::Check | Job::Local | Job::Code)
+            || (self.is_paused() && !cpu)
+        {
             return None;
         }
         let (model, layers) = self.pick(job).await?;
-        let provider = match self.runtime.serve(&model, layers).await {
+        let serving = if cpu {
+            self.runtime.serve_cpu(&model).await
+        } else {
+            self.runtime.serve(&model, layers).await
+        };
+        let provider = match serving {
             Ok(p) => p,
             Err(e) => {
                 tracing::warn!(
@@ -1164,7 +1267,7 @@ impl LocalJobs {
                 return None;
             }
         };
-        if self.is_paused() {
+        if self.is_paused() && !cpu {
             return None;
         }
         self.router.set_provider(provider.clone(), true);
@@ -1172,7 +1275,9 @@ impl LocalJobs {
     }
 
     /// Starts the model for the job if needed and registers it with the router (`set_provider`, local).
-    /// `None` for `Chat`, `Plan`, `Step` and `Code` (D213), when paused, or when no model is installed.
+    /// `None` for `Chat`, `Plan` and `Step` (D213), when paused (except `Code`, on the CPU), or
+    /// when no model is installed. `Code` only when a `local:` model is pinned for it or
+    /// local-only mode is on.
     pub async fn provider(&self, job: Job) -> Option<Arc<dyn Provider>> {
         self.start(job).await.map(|s| s.0)
     }

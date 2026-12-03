@@ -86,6 +86,10 @@ pub fn lane(content: &Content) -> Lane {
     }
     let text = content.text();
     let text = text.trim();
+    // (P7-03) `/think <task>` is one task thought through, not a command.
+    if think_prefix(text).is_some() {
+        return Lane::Task;
+    }
     if text.starts_with('/') {
         return Lane::Command;
     }
@@ -101,6 +105,17 @@ pub fn lane(content: &Content) -> Lane {
     } else {
         Lane::Chat
     }
+}
+
+/// (P7-03, RS-07) Some(rest) when the text is "/think " followed by a task (not on, off or
+/// status). Used by the lane (→ Task) and by the agent (P7-04).
+pub fn think_prefix(text: &str) -> Option<&str> {
+    let rest = text.trim().strip_prefix("/think")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim();
+    (!rest.is_empty() && !matches!(rest, "on" | "off" | "status")).then_some(rest)
 }
 
 /// Byte offset of the first `pat` in `text` with no letter or digit on either side.

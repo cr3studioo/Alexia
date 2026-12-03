@@ -855,6 +855,7 @@ impl Run<'_> {
                 plugin: self.task.plugin.as_ref().map(|p| p.0.clone()),
                 run: Some(self.run.clone()),
                 session: Some(self.task.session),
+                think: false,
             };
             if !steerable {
                 steerable = true;
