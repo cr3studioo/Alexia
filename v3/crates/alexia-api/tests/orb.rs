@@ -282,11 +282,7 @@ async fn page_served_outside_gate_with_host_check() {
 #[tokio::test]
 async fn stub_routes_answer_404() {
     let w = world().await;
-    for path in [
-        "/api/imports",
-        "/api/scripts",
-        "/api/automations",
-    ] {
+    for path in ["/api/imports", "/api/scripts", "/api/automations"] {
         let got = get(&w, path, Some(w.api.token())).await;
         assert!(got.starts_with("HTTP/1.1 404"), "{path}: {got}");
     }

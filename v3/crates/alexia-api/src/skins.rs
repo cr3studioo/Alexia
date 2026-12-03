@@ -94,12 +94,18 @@ pub fn validate(text: &str) -> Result<Skin, String> {
         serde_json::from_str(text).map_err(|e| format!("That is not a skin file: {e}."))?;
     let short = |s: &str| !s.trim().is_empty() && s.chars().count() <= 80;
     if !short(&skin.name) || slug(&skin.name).is_empty() {
-        return Err("A skin needs a \"name\" of up to 80 characters, with a letter or digit.".into());
+        return Err(
+            "A skin needs a \"name\" of up to 80 characters, with a letter or digit.".into(),
+        );
     }
     if !short(&skin.version) {
         return Err("A skin needs a \"version\" of up to 80 characters.".into());
     }
-    if skin.author.as_deref().is_some_and(|a| a.chars().count() > 80) {
+    if skin
+        .author
+        .as_deref()
+        .is_some_and(|a| a.chars().count() > 80)
+    {
         return Err("The \"author\" is longer than 80 characters.".into());
     }
     for (key, value) in &skin.vars {
@@ -157,9 +163,8 @@ fn colour(v: &str) -> bool {
 
 /// `0`, up to `48px`, or up to `3rem` (the same size).
 fn length(v: &str) -> bool {
-    let within = |n: &str, most: f64| {
-        number(n) && n.parse::<f64>().is_ok_and(|x| (0.0..=most).contains(&x))
-    };
+    let within =
+        |n: &str, most: f64| number(n) && n.parse::<f64>().is_ok_and(|x| (0.0..=most).contains(&x));
     if v == "0" {
         true
     } else if let Some(n) = v.strip_suffix("rem") {
@@ -267,9 +272,9 @@ async fn list(State(api): State<Arc<Api>>) -> Response {
     let skins: Vec<Value> = ids
         .iter()
         .filter_map(|id| {
-            load(&api, id).map(|s| {
-                json!({ "id": id, "name": s.name, "version": s.version, "author": s.author })
-            })
+            load(&api, id).map(
+                |s| json!({ "id": id, "name": s.name, "version": s.version, "author": s.author }),
+            )
         })
         .collect();
     answer::ok(json!({ "skins": skins, "active": active(&api) }))
@@ -287,8 +292,7 @@ async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<S
     let Some(path) = file(&api, &id) else {
         return answer::said(400, "That skin's name cannot be used.");
     };
-    let written =
-        std::fs::create_dir_all(folder(&api)).and_then(|()| std::fs::write(path, text));
+    let written = std::fs::create_dir_all(folder(&api)).and_then(|()| std::fs::write(path, text));
     if let Err(e) = written {
         tracing::warn!("skin {id} could not be written: {e}");
         return answer::said(500, "That skin could not be saved.");
