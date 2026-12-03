@@ -1153,3 +1153,7 @@
 2026-12-03 06:54 P7-32 review changes: fmt + acts fixed by CEO. LATER: hub orb.rs:301-314 race, POST /api/orb/quiet between kv read and feed.set reverts quiet until next event/30 s refresh.
 2026-12-03 07:17 P7-32 merged LOCAL (CEO fixed fmt; api orb 6, gate 11, hub orb 5 tests ok).
 2026-12-03 07:18 Round 2: P7-38 opus fast (ctx_478a9fcc4e03), P7-36 sonnet fast (ctx_f996843482f9). P7-33, P7-37 ready, held for usage (c2 67%).
+2026-12-03 07:18 P7-36: allowed 3 gate.rs ROUTES entries (skins install/use/remove) + count test; expect merge conflict with P7-38 gate.rs.
+2026-12-03 07:32 P7-36 done (CEO check running), P7-38 done (Opus security review ctx_e0738538b332). c2 87%: no new builds until 09:00 reset.
+2026-12-03 07:55 P7-04 merged LOCAL (Opus approve; core 575 ok). LATER: prompt.rs:96 tells model to call wish.note on tool-less runs (agent.rs:969); plan question asked before trace row exists.
+2026-12-03 07:57 P7-36 merged LOCAL (CEO check: clippy, skins 8/orb 6/gate 11, theme 9, typecheck, lint; fmt fixed). LATER: orb page does not load active skin css.
