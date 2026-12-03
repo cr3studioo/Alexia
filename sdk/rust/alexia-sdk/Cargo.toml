@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Its own workspace, so cargo never walks up into another one.
+[workspace]
+
+[package]
+name = "alexia-sdk"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Write an Alexia plugin in Rust."
+autoexamples = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "io-std", "macros", "sync"] }
+
+# A [[bin]] rather than an [[example]]: only binaries give the test CARGO_BIN_EXE_hello.
+[[bin]]
+name = "hello"
+path = "examples/hello/main.rs"

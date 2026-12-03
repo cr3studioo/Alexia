@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "id": "hello-rust",
+  "name": "Hello (Rust)",
+  "summary": "Answers when spoken to. The Rust SDK's example plugin.",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "entry": { "run": "hello.exe" },
+  "alexia_protocol": 2,
+  "mcp_protocol": "2025-11-25",
+  "settings": [
+    { "type": "text", "key": "greeting", "label": "Greeting", "default": "Hello" },
+    { "type": "choice", "key": "tone", "label": "Tone", "options": ["plain", "warm", "formal"], "default": "plain" },
+    { "type": "toggle", "key": "exclaim", "label": "End the greeting with an exclamation mark", "default": false }
+  ],
+  "provides": ["demo.greet"]
+}
