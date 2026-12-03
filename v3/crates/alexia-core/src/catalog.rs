@@ -368,6 +368,34 @@ fn size_at(s: &[char], mut i: usize) -> Option<f32> {
     }
 }
 
+/// (P7-03, RS-07) Ids that name a reasoning model. Qwen3 thinks by default.
+const REASONING: &[&str] = &[
+    "r1",
+    "qwq",
+    "thinking",
+    "reasoner",
+    "reasoning",
+    "magistral",
+    "gpt-oss",
+    "o3",
+    "o4-mini",
+    "deepseek-r",
+    "phi-4-reasoning",
+    "qwen3",
+];
+
+/// True when the model id names a reasoning model: one of `REASONING`, case ignored, bounded by
+/// the start, the end, `-`, `_`, `/`, `:` or `.` ("deepseek-r1" yes, "or1on" no).
+pub fn reasons(model_id: &str) -> bool {
+    let id = model_id.to_lowercase();
+    let bound = |c: Option<char>| c.is_none_or(|c| matches!(c, '-' | '_' | '/' | ':' | '.'));
+    REASONING.iter().any(|token| {
+        id.match_indices(token).any(|(i, _)| {
+            bound(id[..i].chars().next_back()) && bound(id[i + token.len()..].chars().next())
+        })
+    })
+}
+
 /// v2's `same`: one model's name across providers, `/^.*\//` prefix, `:free` suffix and case
 /// taken off. "nvidia/nemotron-3-super-120b-a12b:free" → "nemotron-3-super-120b-a12b".
 pub fn same(model_id: &str) -> String {
