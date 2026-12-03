@@ -21,6 +21,7 @@ fn about() -> About {
         remembers: false,
         today: "Friday 20 November 2026".into(),
         personality: Some("PERSONALITY-LINE".into()),
+        room: None,
     }
 }
 
