@@ -163,8 +163,8 @@ fn seen(line: &str, pat: &str, at: At) -> Option<usize> {
         let prev = before.chars().next_back();
         match at {
             At::Any => true,
-            At::Word => !prev.is_some_and(ident),
-            At::Bare => !prev.is_some_and(|c| ident(c) || c == '.'),
+            At::Word => prev.is_none_or(|c| !ident(c)),
+            At::Bare => prev.is_none_or(|c| !ident(c) && c != '.'),
             At::NotPath => !before.ends_with("::"),
         }
     })
