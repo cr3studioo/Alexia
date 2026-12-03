@@ -144,7 +144,8 @@ impl Provider for Local {
 pub struct Runtime {
     layout: Layout,
     client: reqwest::Client,
-    servers: Mutex<HashMap<String, Arc<Server>>>,
+    /// By (model id, CPU only): the code model's CPU server (D213) never shares a GPU server.
+    servers: Mutex<HashMap<(String, bool), Arc<Server>>>,
     /// One start or install at a time.
     starting: tokio::sync::Mutex<()>,
     /// Bumped by `stop_all`; a `serve` that began before it kills its new child instead of keeping it.
@@ -343,10 +344,26 @@ impl Runtime {
         model: &LocalModel,
         gpu_layers: u32,
     ) -> Result<Arc<dyn Provider>, LocalError> {
+        self.serve_on(model, gpu_layers, false).await
+    }
+
+    /// (P7-03, D213) Start (or reuse) a server for `model` with no layer on the GPU, apart from
+    /// any GPU server of the same model. Returns a Provider whose id is [`cpu_provider`]`(id)`.
+    pub async fn serve_cpu(&self, model: &LocalModel) -> Result<Arc<dyn Provider>, LocalError> {
+        self.serve_on(model, 0, true).await
+    }
+
+    async fn serve_on(
+        &self,
+        model: &LocalModel,
+        gpu_layers: u32,
+        cpu: bool,
+    ) -> Result<Arc<dyn Provider>, LocalError> {
+        let at = (model.id.clone(), cpu);
         let _one = self.starting.lock().await;
         let epoch = self.epoch.load(Ordering::SeqCst);
         // Reuse under the servers lock, so the idle stopper's re-check sees the fresh `used`.
-        let stale = match self.servers.lock().unwrap().get(&model.id) {
+        let stale = match self.servers.lock().unwrap().get(&at) {
             Some(s) if !s.dead.load(Ordering::SeqCst) && !s.stop.is_cancelled() => {
                 *s.used.lock().unwrap() = Instant::now();
                 return Ok(s.provider.clone());
@@ -354,7 +371,7 @@ impl Runtime {
             other => other.is_some(),
         };
         if stale {
-            self.stop_server(&model.id).await;
+            self.stop_server(&at).await;
         }
         let exe = self.installed().ok_or(LocalError::NotInstalled)?;
         let port = free_port().map_err(io)?;
@@ -373,7 +390,11 @@ impl Runtime {
         let used = Arc::new(Mutex::new(Instant::now()));
         let busy = Arc::new(AtomicU32::new(0));
         let row = FreeRow {
-            id: format!("local:{}", model.id),
+            id: if cpu {
+                cpu_provider(&model.id)
+            } else {
+                format!("local:{}", model.id)
+            },
             base_url: format!("http://127.0.0.1:{port}/v1"),
             models_path: Some("/models".into()),
             headers: Vec::new(),
@@ -407,7 +428,7 @@ impl Runtime {
                 let task =
                     tokio::spawn(supervise(spec, (child, job), server.clone(), self.backoff));
                 *server.task.lock().unwrap() = Some(task);
-                servers.insert(model.id.clone(), server);
+                servers.insert(at, server);
                 return Ok(provider);
             }
         }
@@ -416,13 +437,16 @@ impl Runtime {
         Err(LocalError::Start("everything was stopped meanwhile".into()))
     }
 
-    async fn stop_server(&self, model_id: &str) {
-        let server = self.servers.lock().unwrap().remove(model_id);
+    async fn stop_server(&self, at: &(String, bool)) {
+        let server = self.servers.lock().unwrap().remove(at);
         shutdown(server).await;
     }
 
+    /// Stops the model's servers, its CPU one included.
     pub async fn stop(&self, model_id: &str) {
-        self.stop_server(model_id).await;
+        for cpu in [false, true] {
+            self.stop_server(&(model_id.to_owned(), cpu)).await;
+        }
     }
 
     /// D213 / MO-09: stop everything now.
@@ -430,7 +454,7 @@ impl Runtime {
         // Not the `starting` lock (an install can hold it for minutes): a serve that is still
         // starting sees the new epoch, kills its child and fails.
         self.epoch.fetch_add(1, Ordering::SeqCst);
-        let ids: Vec<String> = self.servers.lock().unwrap().keys().cloned().collect();
+        let ids: Vec<(String, bool)> = self.servers.lock().unwrap().keys().cloned().collect();
         for id in ids {
             self.stop_server(&id).await;
         }
@@ -454,7 +478,7 @@ impl Runtime {
                 () = cancel.cancelled() => return,
                 () = tokio::time::sleep(self.tick) => {}
             }
-            let ids: Vec<String> = self.servers.lock().unwrap().keys().cloned().collect();
+            let ids: Vec<(String, bool)> = self.servers.lock().unwrap().keys().cloned().collect();
             for id in ids {
                 // Checked and removed under one lock: a serve or chat since then keeps it.
                 let server = {
@@ -470,7 +494,7 @@ impl Runtime {
                     }
                 };
                 if server.is_some() {
-                    tracing::info!(model = %id, "local model idle, stopping its server");
+                    tracing::info!(model = %id.0, cpu = id.1, "local model idle, stopping its server");
                     shutdown(server).await;
                 }
             }
@@ -489,7 +513,7 @@ impl Runtime {
             .servers
             .lock()
             .unwrap()
-            .get(model_id)
+            .get(&(model_id.to_owned(), false))
             .cloned()
             .ok_or_else(|| LocalError::Start("the model is not running".into()))?;
         let _in_use = InUse::new(&server.busy);
@@ -550,18 +574,35 @@ impl Runtime {
         let mut ids: Vec<String> = servers
             .iter()
             .filter(|(_, s)| !s.dead.load(Ordering::SeqCst) && !s.stop.is_cancelled())
-            .map(|(id, _)| id.clone())
+            .map(|((id, _), _)| id.clone())
             .collect();
         ids.sort();
+        ids.dedup();
         ids
     }
 
     /// The port a model's server listens on (tests).
     #[doc(hidden)]
     pub fn port(&self, model_id: &str) -> Option<u16> {
-        self.servers.lock().unwrap().get(model_id).map(|s| s.port)
+        let servers = self.servers.lock().unwrap();
+        servers.get(&(model_id.to_owned(), false)).map(|s| s.port)
+    }
+
+    /// The port of a model's CPU-only server (tests).
+    #[doc(hidden)]
+    pub fn cpu_port(&self, model_id: &str) -> Option<u16> {
+        let servers = self.servers.lock().unwrap();
+        servers.get(&(model_id.to_owned(), true)).map(|s| s.port)
     }
 }
+
+/// (P7-03, D213) The provider id of a model's CPU-only server (the code model).
+pub fn cpu_provider(model_id: &str) -> String {
+    format!("{CPU_PROVIDER}{model_id}")
+}
+
+/// The prefix of [`cpu_provider`] ids.
+pub const CPU_PROVIDER: &str = "local-cpu:";
 
 /// A Windows Job Object with KILL_ON_JOB_CLOSE (copied from alexia-mcp's `job.rs`, with the
 /// few kernel32 calls declared here because alexia-core has no `windows-sys`): llama-server dies
@@ -1030,15 +1071,18 @@ pub struct LocalJobs {
 }
 
 impl LocalJobs {
+    /// Also hands the router a weak handle, so its code steps can start the CPU code model.
     pub fn new(runtime: Arc<Runtime>, store: Arc<Store>, router: Arc<Router>) -> Arc<LocalJobs> {
-        Arc::new(LocalJobs {
+        let jobs = Arc::new(LocalJobs {
             runtime,
             store,
             router,
             paused: AtomicBool::new(false),
             seen: Mutex::new(HashMap::new()),
             machine: Mutex::new(None),
-        })
+        });
+        jobs.router.set_local_jobs(Arc::downgrade(&jobs));
+        jobs
     }
 
     /// Tests: use this machine instead of asking `nvidia-smi`.
@@ -1158,7 +1202,7 @@ impl LocalJobs {
     /// (P7-03, DV-09, D213) The code model: the owner's `local:` pin for `code` when it names an
     /// installed chat model, else in local-only mode the smallest installed one, else none.
     /// Always on the CPU (no layer on the GPU, whatever `gpu::fit` says), context at most
-    /// `CODE_CTX`.
+    /// `CODE_CTX`, on its own server (`Runtime::serve_cpu`) even when a GPU job runs the model.
     fn pick_code(&self) -> Option<(LocalModel, u32)> {
         let mut all: Vec<hf::Installed> = hf::installed(&self.store)
             .into_iter()
@@ -1208,7 +1252,12 @@ impl LocalJobs {
             return None;
         }
         let (model, layers) = self.pick(job).await?;
-        let provider = match self.runtime.serve(&model, layers).await {
+        let serving = if cpu {
+            self.runtime.serve_cpu(&model).await
+        } else {
+            self.runtime.serve(&model, layers).await
+        };
+        let provider = match serving {
             Ok(p) => p,
             Err(e) => {
                 tracing::warn!(

@@ -8,7 +8,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
 use alexia_store::{now_ms, Content, Ms, Part, SessionId, Store, Try, TryRow, Usage};
@@ -18,6 +18,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::catalog::{reasons, size_of, Candidate, Catalog};
+use crate::local::{LocalJobs, CPU_PROVIDER};
 use crate::permissions::is_local_only;
 use crate::redact::redact_request_known;
 use crate::{
@@ -126,6 +127,8 @@ pub struct Router {
     keys: Mutex<Option<(Instant, Arc<Vec<String>>)>>,
     catalog: Arc<Catalog>,
     store: Arc<Store>,
+    /// (P7-03) Set by `LocalJobs::new`: a code step starts the CPU code model through it.
+    local_jobs: Mutex<Weak<LocalJobs>>,
 }
 
 /// One step's ask (MO-14). `avoid` is `"provider\nmodel"` per entry.
@@ -286,7 +289,12 @@ impl Router {
             keys: Mutex::default(),
             catalog,
             store,
+            local_jobs: Mutex::new(Weak::new()),
         }
+    }
+
+    pub(crate) fn set_local_jobs(&self, jobs: Weak<LocalJobs>) {
+        *self.local_jobs.lock().unwrap_or_else(|e| e.into_inner()) = jobs;
     }
 
     /// The ranked list `hedged` would use now, for the dashboard and tests (at `Budget::CHAT`).
@@ -577,7 +585,8 @@ impl Router {
     /// MO-11, MO-12, MO-14, D213. One task step: the owner's pins for `ask.job` first, then the
     /// free list in the job's order (reasoning models first when `ask.think`), raced like
     /// `hedged`. Only models known to be free, a subscription CLI or a local model are asked,
-    /// local ones only for Vision, Check and Local, and for Code a pinned `local:` model.
+    /// local ones only for Vision, Check and Local, and for Code the CPU code server (started
+    /// here through `LocalJobs` when a `local:` model is pinned for code or local-only is on).
     /// Requests to non-local providers go out redacted; what was removed and which pins were
     /// skipped is left for `take_notes`.
     pub async fn step(
@@ -600,6 +609,23 @@ impl Router {
             local_only || local_code || matches!(ask.job, Job::Vision | Job::Check | Job::Local);
         let aside = self.aside(now);
         let skip = |c: &Candidate| ask.avoid.contains(&key(c)) || aside.contains(&key(c));
+        // D213: a code step's local model is the CPU code server, never a GPU server that
+        // happens to serve the same model; other jobs never get the CPU code server.
+        let local_for = |c: &Candidate| {
+            self.is_local(&c.provider)
+                && (ask.job == Job::Code) == c.provider.starts_with(CPU_PROVIDER)
+        };
+        if ask.job == Job::Code && (local_code || local_only) {
+            // Starts (or keeps) the CPU code model, which registers it as a local provider.
+            let jobs = self
+                .local_jobs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .upgrade();
+            if let Some(jobs) = jobs {
+                jobs.provider(Job::Code).await;
+            }
+        }
 
         // Models of runtime providers: the local ones for a local job, and any a pin names.
         let mut runtime = Vec::new();
@@ -624,9 +650,7 @@ impl Router {
                     .iter()
                     .find(|c| c.provider == format!("subscription:{cli}"))
             } else if let Some(id) = pin.strip_prefix("local:") {
-                runtime
-                    .iter()
-                    .find(|c| c.model == id && self.is_local(&c.provider))
+                runtime.iter().find(|c| c.model == id && local_for(c))
             } else {
                 pin.split_once('/')
                     .and_then(|(p, m)| catalog.iter().find(|c| c.provider == p && c.model == m))
@@ -656,7 +680,7 @@ impl Router {
             self.note(&ask.run, format!("Skipped the pinned model {pin}: {why}."));
         }
         if local_job && (local_only || !local_code) {
-            for c in runtime.iter().filter(|c| self.is_local(&c.provider)) {
+            for c in runtime.iter().filter(|c| local_for(c)) {
                 if needs.fits(c) && !skip(c) {
                     put(&mut queue, c.clone());
                 }
