@@ -115,7 +115,10 @@ fn api_hooks_add_list_remove() {
     let o = run(hub("hooks"), &["api", "hooks"]);
     assert!(o.status.success(), "{}", err(&o));
     let listed = out(&o);
-    assert!(listed.contains("build-done") && listed.contains(prompt), "{listed}");
+    assert!(
+        listed.contains("build-done") && listed.contains(prompt),
+        "{listed}"
+    );
     assert!(listed.contains("0 calls, last never"), "{listed}");
     assert!(!listed.contains(&secret) && !err(&o).contains(&secret));
 

@@ -1036,7 +1036,7 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
         Route {
             act: Act::ByAction,
             acts: &[],
-            otherwise: Verdict::Safe("Adding a hook gives the owner its secret once; removing it shuts that door. The owner set up each one on this screen or from the command line."),
+            otherwise: Verdict::Confirm("Adding a hook makes a secret that lets whoever holds it start Alexia's work from outside this computer; removing one cannot be undone."),
         },
     ),
 ];
@@ -1239,7 +1239,19 @@ mod tests {
         for path in ["/v1/hooks", "/v1/asked", "/api/state", "/hooks/x", "/"] {
             assert_eq!(Door::of(path), None, "{path}");
         }
-        assert_eq!(refuse("/v1/hooks", "POST", &Map::new()), None);
+        // Adding or removing a hook waits for the owner's yes: a leaked window token alone
+        // cannot mint a hook secret.
+        for body in [
+            json!({ "add": { "name": "x", "prompt": "y" } }),
+            json!({ "remove": "x" }),
+        ] {
+            let body = body.as_object().unwrap().clone();
+            let refusal = refuse("/v1/hooks", "POST", &body).expect("a confirm");
+            assert_eq!((refusal.status, refusal.confirmable), (409, true));
+            let mut yes = body;
+            yes.insert("confirm".into(), json!(true));
+            assert_eq!(refuse("/v1/hooks", "POST", &yes), None);
+        }
     }
 
     #[test]

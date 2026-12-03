@@ -185,8 +185,7 @@ struct Answer {
 
 impl Answer {
     fn json(&self) -> Value {
-        serde_json::from_str(&self.body)
-            .unwrap_or_else(|_| panic!("JSON: {}", self.body))
+        serde_json::from_str(&self.body).unwrap_or_else(|_| panic!("JSON: {}", self.body))
     }
 }
 
@@ -258,7 +257,13 @@ async fn add_hook(w: &World, name: &str, prompt: &str, urgency: Option<&str>) ->
     if let Some(u) = urgency {
         add["urgency"] = json!(u);
     }
-    let a = window(w, "POST", "/v1/hooks", Some(json!({ "add": add }))).await;
+    let a = window(
+        w,
+        "POST",
+        "/v1/hooks",
+        Some(json!({ "add": add, "confirm": true })),
+    )
+    .await;
     assert_eq!(a.status, 200, "{}", a.body);
     a.json()["secret"].as_str().expect("a secret").to_owned()
 }
@@ -492,7 +497,14 @@ async fn hook_rate_limited() {
 #[tokio::test]
 async fn hook_secret_shown_once() {
     let w = world().await;
-    let add = json!({ "add": { "name": "once", "prompt": "Say hi." } });
+    // Without the owner's yes, nothing is added and no secret is shown.
+    let unasked = json!({ "add": { "name": "once", "prompt": "Say hi." } });
+    let no = window(&w, "POST", "/v1/hooks", Some(unasked)).await;
+    assert_eq!(no.status, 409, "{}", no.body);
+    assert!(no.json().get("secret").is_none());
+    let none = window(&w, "GET", "/v1/hooks", None).await.json();
+    assert_eq!(none["hooks"], json!([]));
+    let add = json!({ "add": { "name": "once", "prompt": "Say hi." }, "confirm": true });
     let a = window(&w, "POST", "/v1/hooks", Some(add.clone())).await;
     assert_eq!(a.status, 200, "{}", a.body);
     let v = a.json();
@@ -510,7 +522,11 @@ async fn hook_secret_shown_once() {
     assert!(again.json().get("secret").is_none());
     assert_eq!(fire(&w, "once", &secret, b"").await.status, 202);
     // Removed, the secret opens nothing.
-    let remove = json!({ "remove": "once" });
+    let unasked = json!({ "remove": "once" });
+    let kept = window(&w, "POST", "/v1/hooks", Some(unasked)).await;
+    assert_eq!(kept.status, 409, "{}", kept.body);
+    assert_eq!(fire(&w, "once", &secret, b"").await.status, 202);
+    let remove = json!({ "remove": "once", "confirm": true });
     let gone = window(&w, "POST", "/v1/hooks", Some(remove)).await;
     assert_eq!(gone.status, 200, "{}", gone.body);
     assert_eq!(fire(&w, "once", &secret, b"").await.status, 401);
@@ -536,6 +552,12 @@ async fn hooks_list_has_no_secrets() {
     assert_eq!(hooks[1]["urgency"], "low");
     assert_eq!(hooks[1]["count"], 0);
     assert!(hooks[1]["lastAt"].is_null());
+    // A call's count lives in its own key: counting never rewrites the definitions.
+    let store = &w.api.parts.store;
+    let defs = store.kv_get("_core", "hooks").unwrap().unwrap();
+    assert!(defs["list-a"].get("count").is_none());
+    let used = store.kv_get("_core", "hook_use_list-a").unwrap().unwrap();
+    assert_eq!(used["count"], 1);
     for h in &hooks {
         assert!(h.get("secret").is_none());
     }
