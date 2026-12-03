@@ -2243,7 +2243,8 @@ fn server_id(id: &str) -> bool {
 fn env_name(name: &str) -> bool {
     let mut b = name.bytes();
     name.len() <= 64
-        && b.next().is_some_and(|c| c.is_ascii_uppercase() || c == b'_')
+        && b.next()
+            .is_some_and(|c| c.is_ascii_uppercase() || c == b'_')
         && b.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
 }
 

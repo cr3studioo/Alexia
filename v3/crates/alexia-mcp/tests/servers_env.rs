@@ -33,9 +33,15 @@ fn host(root: &Path, store: Arc<Store>) -> McpHost {
 /// A shell that prints `got-<$var>-end` and exits.
 fn echo(var: &str) -> (String, Vec<String>) {
     if cfg!(windows) {
-        ("cmd".into(), vec!["/C".into(), format!("echo got-%{var}%-end")])
+        (
+            "cmd".into(),
+            vec!["/C".into(), format!("echo got-%{var}%-end")],
+        )
     } else {
-        ("sh".into(), vec!["-c".into(), format!("echo got-${{{var}}}-end")])
+        (
+            "sh".into(),
+            vec!["-c".into(), format!("echo got-${{{var}}}-end")],
+        )
     }
 }
 

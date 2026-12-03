@@ -32,6 +32,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::gate::Sent;
+use crate::scan::{self, Finding};
 use crate::{board, json, Api};
 
 /// v2 `DEFAULT_REGISTRY` (D118): the app's own repository's releases are the shelf.
@@ -746,10 +747,18 @@ async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<S
     }
     let done = {
         let _clear = Progress(&api.library, id.clone());
-        install_plugin(&api, &id, flag(&sent, "update"), flag(&sent, "enable")).await
+        install_plugin(
+            &api,
+            &id,
+            flag(&sent, "update"),
+            flag(&sent, "enable"),
+            flag(&sent, "anyway"),
+        )
+        .await
     };
     match done {
-        Ok(signature) => {
+        Ok(Installed::Held(found)) => json::ok(scan::held(&found)),
+        Ok(Installed::Done(signature)) => {
             let signed = match signature {
                 Signature::Unverified => {
                     " — it is signed, but no publisher key is configured to check against"
@@ -763,6 +772,14 @@ async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<S
         }
         Err(why) => json::ok(json!({ "ok": false, "said": why })),
     }
+}
+
+/// What an install came to when nothing went wrong.
+enum Installed {
+    Done(Signature),
+    /// (P7-37) The scan found something that blocks it, and "Install anyway" was not pressed:
+    /// nothing was installed.
+    Held(Vec<Finding>),
 }
 
 enum Signature {
@@ -790,13 +807,15 @@ fn signature(api: &Api, entry: &Value) -> Result<Signature, String> {
 /// v2 `install()`: fetch, check, unpack, and stop. Nothing is written into the folder the host
 /// scans until the bytes hash to what the registry said. Installed, not enabled, unless
 /// `enable`; an update stops the plugin, replaces its folder (not its data) and turns it back
-/// on only if it was on.
+/// on only if it was on. (P7-37) The unpacked folder is scanned first: a block finding holds
+/// the install unless `anyway`, and a plugin installed anyway past one is unreviewed.
 async fn install_plugin(
     api: &Api,
     id: &str,
     update: bool,
     enable: bool,
-) -> Result<Signature, String> {
+    anyway: bool,
+) -> Result<Installed, String> {
     let found = match entry(api, id).await {
         Err(e) => return Err(format!("The registry could not be reached: {e}")),
         Ok(None) => return Err(format!("The registry has no plugin called “{id}”.")),
@@ -860,6 +879,16 @@ async fn install_plugin(
         ));
     }
     refuse_links(&root)?;
+    let found = scan::scan(&root);
+    let blocked = scan::blocks(&found) > 0;
+    if blocked && !anyway {
+        return Ok(Installed::Held(found));
+    }
+    if blocked && was.is_some() {
+        // An update past a block, on the owner's word and not on anyone's review: every tool
+        // is asked about again, from before it can run. A new install is unreviewed already.
+        host.set_reviewed(&pid, false).map_err(|e| e.to_string())?;
+    }
 
     match was {
         Some(was) => replace(host, &pid, &root, &raw, was.enabled || enable).await?,
@@ -878,10 +907,11 @@ async fn install_plugin(
             }
         }
     }
+    scan::remember(api, id, &found);
     if let Err(e) = persist_enabled(api) {
         tracing::warn!("the enabled list could not be written: {e}");
     }
-    Ok(signed)
+    Ok(Installed::Done(signed))
 }
 
 /// The update (v2 `replace`): the install folder and nothing else is replaced — not the
