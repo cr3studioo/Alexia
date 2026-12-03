@@ -948,6 +948,14 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
             otherwise: Verdict::Safe("It deletes a skin file that can be installed again from where it came from."),
         },
     ),
+    (
+        "/api/imports/mcp",
+        Route {
+            act: Act::ByAction,
+            acts: &[],
+            otherwise: Verdict::Safe("It adds MCP servers the owner already set up elsewhere, installed and not enabled, and unreviewed, so every tool is asked about; deleting one takes it away again."),
+        },
+    ),
 ];
 
 #[cfg(test)]
@@ -1132,10 +1140,10 @@ mod tests {
 
     #[test]
     fn table_is_v2s() {
-        assert_eq!(ROUTES.len(), 73);
+        assert_eq!(ROUTES.len(), 74);
         let mut paths: Vec<_> = ROUTES.iter().map(|(p, _)| *p).collect();
         paths.sort_unstable();
         paths.dedup();
-        assert_eq!(paths.len(), 73, "a path is listed twice");
+        assert_eq!(paths.len(), 74, "a path is listed twice");
     }
 }
