@@ -13,20 +13,23 @@ use alexia_mcp::{McpHost, PluginId};
 use alexia_store::{
     now_ms, Content, Layout, MessageBody, Ms, Part, Role, SessionId, Store, ToolCall,
 };
-use serde_json::{Map, Value};
+use chrono::Timelike;
+use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::checker::{self, Checker, Tally};
 use crate::permissions::{self, CallAsk};
+use crate::plan::{self, Plan, PlanFirst};
 use crate::prompt::{self, About};
-use crate::router::{Needs, Router, StepAsk};
+use crate::room::{self, Room};
+use crate::router::{self, Needs, Router, StepAsk};
 use crate::trace::Trace;
 use crate::trim::{self, TrimOptions};
 use crate::{
-    chat, commands, lane, local, Ask, Brain, BrainError, Budget, Bus, ChatChunk, ChatRequest,
-    DraftFrame, DraftSink, Job, Lane, Limits, Origin, OutFile, PermissionMode, Phase,
+    chat, commands, lane, local, Ask, Brain, BrainError, Budget, Builtin, Bus, ChatChunk,
+    ChatRequest, DraftFrame, DraftSink, Job, Lane, Limits, Origin, OutFile, PermissionMode, Phase,
     ProviderError, Question, Reply, Ruling, RunEnd, RunId, RunResult, Span, Steer, Step, StepFrame,
     StepOutcomeFrame, Struggle, ToolCtx, ToolOutcome, ToolProgress, ToolSpec, Tooling, Turn,
 };
@@ -294,6 +297,158 @@ pub(crate) fn capture(
     tokio::spawn(async move {
         caps.call(CAPTURE, args, CancellationToken::new()).await;
     });
+}
+
+/// (P7-04) How long one `turn.finished` provider may take. Nothing waits for it.
+const FINISHED_WAIT: Duration = Duration::from_secs(5);
+
+/// (P7-04) Fans a finished exchange out to every provider of `turn.finished`: spawned, never
+/// awaited. Not for a Scheduler turn (background), a guest's turn, a private conversation, or
+/// an empty answer. Credentials never make the trip, as with `capture`.
+pub(crate) fn finished(
+    caps: &Arc<dyn chat::Caps>,
+    store: &Store,
+    origin: &Origin,
+    session: SessionId,
+    said: &str,
+    answered: &str,
+) {
+    let Some(channel) = channel_of(origin) else {
+        return;
+    };
+    if answered.trim().is_empty()
+        || is_private(store, session)
+        || guest_turn(store, origin).is_some()
+    {
+        return;
+    }
+    let mut args = Map::new();
+    args.insert("said".into(), alexia_mcp::redact(said, &[]).into());
+    args.insert("answered".into(), alexia_mcp::redact(answered, &[]).into());
+    args.insert("channel".into(), channel.into());
+    args.insert("at".into(), now_ms().into());
+    let caps = caps.clone();
+    tokio::spawn(async move {
+        caps.call_all(chat::TURN_FINISHED, args, FINISHED_WAIT)
+            .await;
+    });
+}
+
+// ---- (P7-04, PE-06) what she could not do yet ----
+
+/// The builtin that keeps what she could not do, for `/wishes`.
+pub const WISH: &str = "wish.note";
+/// kv `_core`/`wishes`: `[{what, at}]`, newest last.
+const WISHES: &str = "wishes";
+/// The most wishes kept; the oldest drops.
+pub const MOST_WISHES: usize = 100;
+/// The most characters one wish keeps.
+const WISH_MAX: usize = 300;
+/// One read-modify-write of the list at a time: two calls in one step must both land.
+static WISH_LOCK: Mutex<()> = Mutex::new(());
+
+/// Every kept wish as `(what, at)`, oldest first. Absent or unreadable is none.
+pub fn wishes(store: &Store) -> Vec<(String, Ms)> {
+    stored_wishes(store)
+        .iter()
+        .filter_map(|w| {
+            Some((
+                w.get("what")?.as_str()?.to_owned(),
+                w.get("at").and_then(Value::as_i64).unwrap_or(0),
+            ))
+        })
+        .collect()
+}
+
+fn stored_wishes(store: &Store) -> Vec<Value> {
+    match store.kv_get("_core", WISHES) {
+        Ok(Some(Value::Array(all))) => all,
+        _ => Vec::new(),
+    }
+}
+
+/// Appends `what` (cut to 300 characters) to the wishes, keeping the newest 100.
+pub fn note_wish(store: &Store, what: &str) -> crate::Result<()> {
+    let what: String = what.trim().chars().take(WISH_MAX).collect();
+    let _held = WISH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = stored_wishes(store);
+    all.push(json!({ "what": what, "at": now_ms() }));
+    let extra = all.len().saturating_sub(MOST_WISHES);
+    all.drain(..extra);
+    store.kv_set("_core", WISHES, &Value::Array(all))?;
+    Ok(())
+}
+
+/// Forgets every wish.
+pub fn clear_wishes(store: &Store) -> crate::Result<()> {
+    let _held = WISH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    store.kv_set("_core", WISHES, &json!([]))?;
+    Ok(())
+}
+
+/// `wish.note {what}`: core's own tool, offered to the owner's runs beside the others. It
+/// writes only core's kv, so the rules treat it as read-only and it never asks.
+pub struct Wishes {
+    store: Arc<Store>,
+}
+
+impl Wishes {
+    pub fn new(store: Arc<Store>) -> Wishes {
+        Wishes { store }
+    }
+}
+
+#[async_trait::async_trait]
+impl Builtin for Wishes {
+    fn specs(&self) -> Vec<ToolSpec> {
+        vec![ToolSpec {
+            name: WISH.into(),
+            description: "Keep a note of something the owner asked for that you cannot do yet, and what would make it possible (a plugin or a skill). The owner reads these with /wishes.".into(),
+            params: json!({
+                "type": "object",
+                "properties": { "what": { "type": "string", "maxLength": WISH_MAX } },
+                "required": ["what"],
+                "additionalProperties": false
+            }),
+            annotations: serde_json::from_value(json!({
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "openWorldHint": false
+            }))
+            .ok(),
+            reviewed: true,
+            plugin: None,
+            words: "note what Alexia cannot do yet".into(),
+        }]
+    }
+
+    async fn call(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        _ctx: &ToolCtx,
+    ) -> Option<ToolOutcome> {
+        if name != WISH {
+            return None;
+        }
+        let what = args
+            .get("what")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if what.is_empty() {
+            return Some(failure(
+                "wish.note needs `what`: what you could not do, in one sentence.".into(),
+            ));
+        }
+        Some(match note_wish(&self.store, what) {
+            Ok(()) => ToolOutcome {
+                ok: true,
+                ..failure("Noted.".into())
+            },
+            Err(e) => failure(format!("The wish could not be kept ({e}).")),
+        })
+    }
 }
 
 /// A call the model made to a memory provider's tool never unlocks anything: only core's own
@@ -585,6 +740,8 @@ struct Run<'a> {
     said: String,
     /// (P4-34) Some(name): a guest's turn (`guest_turn`). Read once, when the run starts.
     guest: Option<String>,
+    /// (P7-03, P7-04) Deep thinking: every step of the run asks for it.
+    think: bool,
 }
 
 impl Run<'_> {
@@ -710,13 +867,39 @@ impl Run<'_> {
             .ok()
             .flatten()
             .and_then(|v| v.as_str().map(str::to_owned));
+        let now = chrono::Local::now();
         About {
             name,
             profile: profile.unwrap_or_default(),
             current_context: context,
             remembers: p.caps.answers(RECALL),
-            today: prompt::day_of(chrono::Local::now().date_naive()),
+            today: prompt::day_of(now.date_naive()),
             personality,
+            room: room::room(&self.room(now.hour() as u8, now.minute() as u8)),
+        }
+    }
+
+    /// (P7-04, PE-04) The cheap signals of how the owner seems right now.
+    fn room(&self, hour: u8, minute: u8) -> Room {
+        let p = &self.agent.parts;
+        let mut recent: Vec<String> = self
+            .messages
+            .iter()
+            .rev()
+            .filter(|(r, _)| *r == Role::User)
+            .map(|(_, b)| b.content.text())
+            .filter(|t| !t.trim().is_empty())
+            .take(3)
+            .collect();
+        recent.reverse();
+        Room {
+            local_hour: hour,
+            quiet_now: room::quiet_now(&p.store, (hour, minute)),
+            gaming: self.agent.local_jobs().is_some_and(|j| j.paused()),
+            in_call: room::in_call(&p.store),
+            spoken: matches!(&self.task.origin, Origin::Channel { channel, .. } if channel == SPEECH),
+            recent,
+            stops_last_hour: room::stops_since(&p.store, now_ms() - 3_600_000),
         }
     }
 
@@ -780,7 +963,12 @@ impl Run<'_> {
             // `all` is what the gate looks a call up in; `available` is what the model is
             // offered. A guest is offered only the owner's guest list, which is also what keeps
             // recall and the skills that read the owner's data away from a guest.
-            let all = p.tools.list().await;
+            let mut all = p.tools.list().await;
+            // (P7-04) wish.note for the owner, beside tools that exist: alone it would turn a
+            // run with no tools into one that needs a model with hands.
+            if self.guest.is_none() && !all.is_empty() && !all.iter().any(|t| t.name == WISH) {
+                all.extend(Wishes::new(p.store.clone()).specs());
+            }
             let available: Vec<ToolSpec> = match self.guest {
                 None => all.clone(),
                 Some(_) => {
@@ -855,7 +1043,7 @@ impl Run<'_> {
                 plugin: self.task.plugin.as_ref().map(|p| p.0.clone()),
                 run: Some(self.run.clone()),
                 session: Some(self.task.session),
-                think: false,
+                think: self.think,
             };
             if !steerable {
                 steerable = true;
@@ -993,6 +1181,17 @@ impl Run<'_> {
                     cancel: cancel.child_token(),
                     progress: Some(progress),
                 };
+                if step.name == WISH && self.guest.is_none() {
+                    let wishes = Wishes::new(p.store.clone());
+                    running.spawn(async move {
+                        let out = wishes.call(&step.name, &step.args, &ctx).await;
+                        (
+                            i,
+                            out.unwrap_or_else(|| failure("wish.note did not run.".into())),
+                        )
+                    });
+                    continue;
+                }
                 running.spawn(async move { (i, tools.call(&step.name, step.args, ctx).await) });
             }
             let mut outcomes: HashMap<usize, ToolOutcome> = HashMap::new();
@@ -1136,6 +1335,16 @@ impl Run<'_> {
             };
         };
         let plugin = spec.plugin.as_ref().map(|p| p.0.clone());
+        // (P7-04) wish.note writes only core's own kv: read-only for the rules, never asked.
+        if spec.name == WISH && spec.plugin.is_none() && self.guest.is_none() {
+            return Gate {
+                refused: None,
+                gate: "run",
+                decision: "run",
+                why: None,
+                plugin: None,
+            };
+        }
         let scope = permissions::scope(&p.store, &p.layout.root);
         // (P4-13) The real target of a merged tool, so rules and the silent list judge it.
         let target = p.tools.target(&step.name, &step.args).await;
@@ -1267,6 +1476,18 @@ impl Agent {
         draft: DraftSink,
         cancel: CancellationToken,
     ) -> Result<RunResult, BrainError> {
+        self.run_as(task, false, draft, cancel).await
+    }
+
+    /// `run`, thinking when `think` (a `/think <task>` turn whose prefix is already stripped),
+    /// when the conversation thinks, or when the new user turn still starts with `/think `.
+    async fn run_as(
+        &self,
+        task: Task,
+        think: bool,
+        draft: DraftSink,
+        cancel: CancellationToken,
+    ) -> Result<RunResult, BrainError> {
         let p = &self.parts;
         let (run, trace, done) = match task.steps_done {
             Some(n) => {
@@ -1324,6 +1545,15 @@ impl Agent {
             .find(|(r, _)| *r == Role::User)
             .map(|(_, b)| b.content.text())
             .unwrap_or_default();
+        let think = think
+            || router::thinking(&p.store, task.session)
+            || lane::think_prefix(&said).is_some();
+        // (P7-04) Thinking takes more steps: the ceiling doubles, and stays a ceiling.
+        let ceiling = if think {
+            ceiling.saturating_mul(2)
+        } else {
+            ceiling
+        };
         let task = Task { standing, ..task };
         let mut r = Run {
             agent: self,
@@ -1341,6 +1571,7 @@ impl Agent {
             text: String::new(),
             said,
             guest: guest_turn(&p.store, &task.origin),
+            think,
         };
         let ended = if done == 0 {
             r.boundaries().await
@@ -1470,6 +1701,86 @@ async fn attach(turn: &Turn) -> Content {
     Content::Parts(parts)
 }
 
+impl Agent {
+    /// (P7-04, RS-08) One cheap planning step with no tools. None when it failed or wrote no
+    /// list: the task then goes on without a plan.
+    async fn plan(
+        &self,
+        content: &Content,
+        think: bool,
+        run: &RunId,
+        session: SessionId,
+        cancel: &CancellationToken,
+    ) -> Option<Plan> {
+        let req = ChatRequest {
+            messages: vec![(Role::User, body(content.clone()))],
+            system: Some(plan::SYSTEM.into()),
+            tools: Vec::new(),
+            max_tokens: None,
+        };
+        let ask = StepAsk {
+            job: Job::Plan,
+            run: Some(run.clone()),
+            session: Some(session),
+            think,
+            ..StepAsk::default()
+        };
+        let (tx, mut rx) = mpsc::channel(64);
+        let heard = async move {
+            let mut text = String::new();
+            while let Some(chunk) = rx.recv().await {
+                if let ChatChunk::Text(t) = chunk {
+                    text.push_str(&t);
+                }
+            }
+            text
+        };
+        let (result, text) = tokio::join!(
+            self.parts
+                .router
+                .step(&req, &ask, STEP_BUDGET, tx, cancel.clone()),
+            heard
+        );
+        result.ok()?;
+        Plan::parse(&text)
+    }
+
+    /// A task-lane exchange that was answered: to memory and to `turn.finished`. ME-02: the
+    /// window's route hands its own exchange to memory (alexia-api `chat.rs`, after its learn
+    /// offer), so it is not offered twice; `turn.finished` has no other sender.
+    fn answered(&self, turn: &Turn, text: &str) {
+        let (caps, store) = (&self.parts.caps, &*self.parts.store);
+        let said = turn.content.text();
+        if turn.origin != Origin::Window {
+            capture(caps, store, &turn.origin, turn.session, &said, text);
+        }
+        finished(caps, store, &turn.origin, turn.session, &said, text);
+    }
+}
+
+/// The turn's content without its leading `/think` or `/plan` word.
+fn unprefixed(content: &Content) -> Content {
+    fn strip(text: &str) -> Option<String> {
+        lane::think_prefix(text)
+            .or_else(|| lane::plan_prefix(text))
+            .map(str::to_owned)
+    }
+    match content {
+        Content::Text(t) => Content::Text(strip(t).unwrap_or_else(|| t.clone())),
+        Content::Parts(parts) => {
+            let mut parts = parts.clone();
+            if let Some(Part::Text { text }) =
+                parts.iter_mut().find(|p| matches!(p, Part::Text { .. }))
+            {
+                if let Some(rest) = strip(text) {
+                    *text = rest;
+                }
+            }
+            Content::Parts(parts)
+        }
+    }
+}
+
 /// Lane::Command (owner's chat or window) → `commands::run`; else append the user turn, build a Task, `run`, map to Reply.
 #[async_trait::async_trait]
 impl Brain for Agent {
@@ -1489,10 +1800,72 @@ impl Brain for Agent {
         }
         let began = Instant::now();
         let store = &self.parts.store;
+        // (P7-03, P7-04) `/think <task>` and `/plan <task>`: the task is stored without them.
+        let typed = turn.content.text();
+        let thinks = lane::think_prefix(&typed).is_some();
+        let plans = !thinks && lane::plan_prefix(&typed).is_some();
+        let turn = if thinks || plans {
+            Turn {
+                content: unprefixed(&turn.content),
+                ..turn
+            }
+        } else {
+            turn
+        };
+        let think = thinks || router::thinking(store, turn.session);
         let content = attach(&turn).await;
         store
-            .append(turn.session, Role::User, None, &body(content))
+            .append(turn.session, Role::User, None, &body(content.clone()))
             .map_err(other)?;
+        let run = run_id();
+        let mut standing = Vec::new();
+        // (P7-04, RS-08) Plan first: the owner's foreground turns only.
+        let mode = plan::plan_first(store);
+        if (plans || mode != PlanFirst::Off)
+            && !matches!(turn.origin, Origin::Scheduler { .. })
+            && guest_turn(store, &turn.origin).is_none()
+        {
+            if let Some(planned) = self
+                .plan(&content, think, &run, turn.session, &cancel)
+                .await
+            {
+                if plans || mode == PlanFirst::Always || planned.steps.len() >= 3 {
+                    let question = Question {
+                        run: run.clone(),
+                        text: plan::question(&planned),
+                        detail: None,
+                    };
+                    let yes = self
+                        .parts
+                        .ask
+                        .confirm(&turn.origin, &question, cancel.child_token())
+                        .await;
+                    if cancel.is_cancelled() {
+                        return Err(BrainError::Cancelled);
+                    }
+                    if !yes {
+                        let text = plan::CHANGE.to_owned();
+                        store
+                            .append(
+                                turn.session,
+                                Role::Assistant,
+                                None,
+                                &body(Content::Text(text.clone())),
+                            )
+                            .map_err(other)?;
+                        self.answered(&turn, &text);
+                        return Ok(Reply {
+                            text,
+                            files: Vec::new(),
+                            lane: Lane::Task,
+                            model: None,
+                            spans: vec![Span::since("task", began, began)],
+                        });
+                    }
+                }
+                standing.push(format!("Your plan:\n{}", planned.numbered()));
+            }
+        }
         let messages = store
             .history(turn.session, None)
             .map_err(other)?
@@ -1503,28 +1876,19 @@ impl Brain for Agent {
             session: turn.session,
             origin: turn.origin.clone(),
             messages,
-            standing: Vec::new(),
+            standing,
             background: matches!(turn.origin, Origin::Scheduler { .. }),
             plugin: None,
-            run: None,
+            run: Some(run),
             parent: None,
             max_steps: None,
             steer: turn.steer.clone(),
             steps_done: None,
         };
-        let result = self.run(task, draft, cancel).await?;
-        // ME-02: the task lane's exchange goes to memory like the chat lane's. The window's
-        // route hands over its own (alexia-api `chat.rs`, after its learn offer), so it is
-        // not offered twice. A ceiling, a stop or a refusal is not a finished exchange.
-        if result.end == RunEnd::Answered && turn.origin != Origin::Window {
-            capture(
-                &self.parts.caps,
-                store,
-                &turn.origin,
-                turn.session,
-                &turn.content.text(),
-                &result.text,
-            );
+        let result = self.run_as(task, think, draft, cancel).await?;
+        // A ceiling, a stop or a refusal is not a finished exchange.
+        if result.end == RunEnd::Answered {
+            self.answered(&turn, &result.text);
         }
         match result.end {
             RunEnd::Stopped => Err(BrainError::Cancelled),

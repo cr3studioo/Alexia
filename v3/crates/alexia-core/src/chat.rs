@@ -29,6 +29,9 @@ const BUSY: &str = "The free models are all busy right now. Try again in a minut
 const NO_ANSWER: &str = "The free model sent back no answer. Try again.";
 /// How many characters are held back before deciding the reply is not the marker.
 const HOLD: usize = 8;
+/// (P7-04) After every answered owner turn, the exchange goes to every provider of this, so a
+/// plugin can celebrate a win or grow a bond without core knowing which.
+pub const TURN_FINISHED: &str = "turn.finished";
 
 /// What FastChat needs from plugins, by capability name. Implemented for `McpHost` and by a
 /// fake in tests.
@@ -45,6 +48,10 @@ pub trait Caps: Send + Sync {
     /// by capability, never by plugin id. Empty when the plugin is not known.
     fn provided_by(&self, _plugin: &alexia_mcp::PluginId) -> Vec<String> {
         Vec::new()
+    }
+    /// (P7-04) Every provider of `cap`, each under `per_call`; results ignored. Default: nothing.
+    async fn call_all(&self, cap: &str, args: Map<String, Value>, per_call: Duration) {
+        let _ = (cap, args, per_call);
     }
 }
 
@@ -83,6 +90,12 @@ impl Caps for alexia_mcp::McpHost {
             .find(|p| &p.id == plugin)
             .map(|p| p.provides)
             .unwrap_or_default()
+    }
+
+    async fn call_all(&self, cap: &str, args: Map<String, Value>, per_call: Duration) {
+        let _ = self
+            .call_capability_all(cap, args, alexia_mcp::CallCtx::default(), per_call)
+            .await;
     }
 }
 
@@ -318,6 +331,15 @@ impl Brain for FastChat {
 
         // ME-02, ME-15: one memory for every channel; never a private or proactive turn.
         crate::agent::capture(
+            &self.caps,
+            &self.store,
+            &turn.origin,
+            turn.session,
+            &said,
+            &text,
+        );
+        // (P7-04) And to whatever provides `turn.finished`, under the same rules.
+        crate::agent::finished(
             &self.caps,
             &self.store,
             &turn.origin,

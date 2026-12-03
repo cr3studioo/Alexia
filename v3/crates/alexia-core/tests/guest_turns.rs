@@ -628,9 +628,14 @@ async fn owner_turn_unchanged() {
     .await;
     // A guest list does not narrow the owner.
     guest_list(&w, &["weather__now"]);
+    // (P7-04) No plan step, so the first request is the run's; wish.note is core's own.
+    w.store
+        .kv_set("_core", "plan_first", &json!("off"))
+        .unwrap();
     let r = turn_in(&w, OWNER_CHAT, "find my tea notes").await.unwrap();
     assert_eq!(r.text, "Found it.");
-    assert_eq!(offered(&w).len(), specs().len());
+    assert_eq!(offered(&w).len(), specs().len() + 1);
+    assert!(offered(&w).iter().any(|t| t == "wish.note"));
     let said = system(&w);
     assert!(!said.contains("a guest of"), "{said}");
     assert!(said.contains("Lives in Brno."), "{said}");

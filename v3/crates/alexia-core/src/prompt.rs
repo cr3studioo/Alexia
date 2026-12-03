@@ -19,6 +19,8 @@ pub struct About {
     pub remembers: bool,
     pub today: String,
     pub personality: Option<String>,
+    /// (P7-04, PE-04) `room::room(..)`, placed after the day line.
+    pub room: Option<String>,
 }
 
 /// The one sentence the floor carries (TR-12).
@@ -29,6 +31,10 @@ pub const NO_HANDS: &str = "I ran out of models that can take actions. The ones 
 
 /// (P3-10) The standing instruction that keeps her word: given when `follow_up` is a tool.
 pub const FOLLOW_UP: &str = "When the owner asks you to remind them, to check on them later, to look into something while they sleep, or to set a timer, call `follow_up`. When you yourself say you will get back to them, call `follow_up` too, so you actually do. Never promise to come back without it.";
+
+/// (P7-04, PE-06) Always among the standing lines: she says plainly what she cannot do yet,
+/// and keeps it with `wish.note`.
+pub const CANT_YET: &str = "If nothing you have can do what is asked, say so in one plain sentence — \"I can't do that yet\" — say what would make it possible (a plugin or a skill), and call wish.note with it. Never pretend to have done it.";
 
 /// The tool [`FOLLOW_UP`] names (the scheduler's builtin).
 const FOLLOW_UP_TOOL: &str = "follow_up";
@@ -51,6 +57,14 @@ pub fn system(tools: &[ToolSpec], about: &About, standing: &[String]) -> String 
     )];
     if !about.today.is_empty() {
         floor.push(format!("Today is {}.", about.today));
+    }
+    if let Some(room) = about
+        .room
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        floor.push(room.to_owned());
     }
     floor.push(
         if tools.is_empty() {
@@ -79,6 +93,7 @@ pub fn system(tools: &[ToolSpec], about: &About, standing: &[String]) -> String 
     if tools.iter().any(|t| t.name == FOLLOW_UP_TOOL) {
         parts.push(FOLLOW_UP.into());
     }
+    parts.push(CANT_YET.into());
     parts.extend(standing.iter().map(|s| s.trim().to_string()));
     if !profile.is_empty() {
         parts.push(format!("What you know about the user:\n{profile}"));
@@ -435,6 +450,7 @@ mod tests {
             remembers: false,
             today: String::new(),
             personality: None,
+            room: None,
         }
     }
 

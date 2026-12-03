@@ -86,8 +86,9 @@ pub fn lane(content: &Content) -> Lane {
     }
     let text = content.text();
     let text = text.trim();
-    // (P7-03) `/think <task>` is one task thought through, not a command.
-    if think_prefix(text).is_some() {
+    // (P7-03) `/think <task>` is one task thought through, not a command; (P7-04) `/plan
+    // <task>` is one task planned first.
+    if think_prefix(text).is_some() || plan_prefix(text).is_some() {
         return Lane::Task;
     }
     if text.starts_with('/') {
@@ -116,6 +117,18 @@ pub fn think_prefix(text: &str) -> Option<&str> {
     }
     let rest = rest.trim();
     (!rest.is_empty() && !matches!(rest, "on" | "off" | "status")).then_some(rest)
+}
+
+/// (P7-04, RS-08) Some(rest) when the text is "/plan " followed by a task (not on, off, big,
+/// always or status). Used by the lane (→ Task) and by the agent, which always shows its plan.
+pub fn plan_prefix(text: &str) -> Option<&str> {
+    let rest = text.trim().strip_prefix("/plan")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim();
+    (!rest.is_empty() && !matches!(rest, "on" | "off" | "big" | "always" | "status"))
+        .then_some(rest)
 }
 
 /// Byte offset of the first `pat` in `text` with no letter or digit on either side.
