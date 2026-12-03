@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::free::{Auth, FreeRow};
 use crate::openai::OpenAiCompat;
+use crate::permissions::is_local_only;
 use crate::router::Router;
 use crate::{gpu, hf};
 use crate::{ChatChunk, ChatDone, ChatRequest, Job, ModelInfo, Provider, ProviderError};
@@ -1001,10 +1002,14 @@ fn is_embedding(arch: &str) -> bool {
     arch.contains("bert") || arch.contains("embedding")
 }
 
+/// (P7-03, DV-09) The most context a local code model gets: it runs on the CPU.
+pub const CODE_CTX: u32 = 16_384;
+
 fn job_key(job: Job) -> &'static str {
     match job {
         Job::Vision => "vision",
         Job::Check => "check",
+        Job::Code => "code",
         _ => "local",
     }
 }
@@ -1065,6 +1070,9 @@ impl LocalJobs {
     /// does), embeddings the smallest that fits (else the smallest), the checker the smallest that
     /// fits (else none).
     async fn pick(&self, job: Job) -> Option<(LocalModel, u32)> {
+        if job == Job::Code {
+            return self.pick_code();
+        }
         let machine = self.machine().await;
         let headroom = gpu::headroom_mb(&self.store);
         let want = match job {
@@ -1147,10 +1155,56 @@ impl LocalJobs {
         Some((model, f.gpu_layers))
     }
 
+    /// (P7-03, DV-09, D213) The code model: the owner's `local:` pin for `code` when it names an
+    /// installed chat model, else in local-only mode the smallest installed one, else none.
+    /// Always on the CPU (no layer on the GPU, whatever `gpu::fit` says), context at most
+    /// `CODE_CTX`.
+    fn pick_code(&self) -> Option<(LocalModel, u32)> {
+        let mut all: Vec<hf::Installed> = hf::installed(&self.store)
+            .into_iter()
+            .filter(|i| !i.meta.vision_projector && !is_embedding(&i.meta.arch))
+            .collect();
+        all.sort_by_key(|i| i.meta.bytes);
+        let pins = self
+            .router
+            .pins()
+            .remove(job_key(Job::Code))
+            .unwrap_or_default();
+        let pinned = pins.iter().find_map(|p| {
+            let id = p.strip_prefix("local:")?;
+            all.iter().find(|i| i.id == id)
+        });
+        let chosen = match pinned {
+            Some(p) => p,
+            None if is_local_only(&self.store) => all.first()?,
+            None => return None,
+        };
+        let saved = notes(&self.store);
+        let context = saved_context(chosen, &saved).unwrap_or(chosen.meta.context);
+        let context = if context == 0 {
+            CODE_CTX
+        } else {
+            context.min(CODE_CTX)
+        };
+        let model = LocalModel {
+            id: chosen.id.clone(),
+            path: chosen.path.clone(),
+            mmproj: None,
+            draft: None,
+            context,
+            embedding: false,
+        };
+        Some((model, 0))
+    }
+
     /// The provider and the model id to ask it for.
     async fn start(&self, job: Job) -> Option<(Arc<dyn Provider>, String)> {
-        // D213: none of the local jobs is chat.
-        if !matches!(job, Job::Vision | Job::Check | Job::Local) || self.is_paused() {
+        // D213: none of the local jobs is chat. Code runs on the CPU, so a game (paused, the
+        // GPU in use) does not stop it.
+        let cpu = job == Job::Code;
+        if !matches!(job, Job::Vision | Job::Check | Job::Local | Job::Code)
+            || (self.is_paused() && !cpu)
+        {
             return None;
         }
         let (model, layers) = self.pick(job).await?;
@@ -1164,7 +1218,7 @@ impl LocalJobs {
                 return None;
             }
         };
-        if self.is_paused() {
+        if self.is_paused() && !cpu {
             return None;
         }
         self.router.set_provider(provider.clone(), true);
@@ -1172,7 +1226,9 @@ impl LocalJobs {
     }
 
     /// Starts the model for the job if needed and registers it with the router (`set_provider`, local).
-    /// `None` for `Chat`, `Plan`, `Step` and `Code` (D213), when paused, or when no model is installed.
+    /// `None` for `Chat`, `Plan` and `Step` (D213), when paused (except `Code`, on the CPU), or
+    /// when no model is installed. `Code` only when a `local:` model is pinned for it or
+    /// local-only mode is on.
     pub async fn provider(&self, job: Job) -> Option<Arc<dyn Provider>> {
         self.start(job).await.map(|s| s.0)
     }
