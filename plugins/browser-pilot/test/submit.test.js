@@ -107,6 +107,20 @@ test('czech_words_detected', () => {
   assert.equal(isSubmitLike({ tag: 'input', type: 'text', text: 'Order number' }), false)
 })
 
+test('purchase_words_ask', () => {
+  const words = [
+    'Purchase', 'Complete purchase', 'Subscribe', 'Payment', 'Continue to payment', 'Proceed to payment', 'Donate',
+    'Zakoupit', 'Předplatit', 'Pokračovat k platbě', 'Přejít k platbě', 'Platba', 'Darovat',
+  ]
+  for (const text of words) {
+    assert.equal(isSubmitLike({ tag: 'button', text }), true, text)
+    // Decomposed, shouted text from a page reads the same once normalised.
+    assert.equal(isSubmitLike({ tag: 'button', text: text.toUpperCase().normalize('NFD') }), true, text)
+  }
+  assert.equal(isSubmitLike({ tag: 'input', type: 'text', text: 'Payment' }), false)
+  assert.equal(isSubmitLike({ tag: 'input', type: 'text', value: 'Complete purchase' }), false)
+})
+
 test('card_field_fill_refused', async () => {
   for (const field of [
     { autocomplete: 'cc-number' },

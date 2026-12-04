@@ -7,7 +7,9 @@
 
 export const SUBMIT_WORDS = [
   'submit', 'send', 'buy', 'buy now', 'place order', 'pay', 'pay now', 'checkout', 'order', 'confirm', 'book',
+  'purchase', 'complete purchase', 'subscribe', 'payment', 'continue to payment', 'proceed to payment', 'donate',
   'odeslat', 'koupit', 'objednat', 'zaplatit', 'dokončit objednávku', 'potvrdit', 'rezervovat',
+  'zakoupit', 'předplatit', 'pokračovat k platbě', 'přejít k platbě', 'platba', 'darovat',
 ]
 export const CANNOT_ASK = "I can only submit after asking you, and I can't ask from here."
 export const NO_CARDS = "I don't type card details. Finish the payment yourself on this page."
