@@ -1017,10 +1017,7 @@ const said = (value: string): HTMLElement =>
   widget(fakeHost(), { type: 'status', key: 'link_qr', label: 'Link code', value }).querySelector<HTMLElement>('.said')!
 
 test('status_drawing_keeps_spaces', () => {
-  const qr = '                 
-  █▀▀▀▀▀█  ▄ █   
-  █ ███ █   ▀▄   
-                 '
+  const qr = ['                 ', '  █▀▀▀▀▀█  ▄ █   ', '  █ ███ █   ▀▄   ', '                 '].join('\n')
   const drawn = said(qr)
   expect(drawn.classList.contains('drawing')).toBe(true)
   expect(drawn.textContent).toBe(qr)

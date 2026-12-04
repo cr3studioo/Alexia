@@ -2302,6 +2302,9 @@ details.advanced[open] > summary {
   letter-spacing: 0;
   overflow-x: auto;
   max-width: 100%;
+  /* Scanners want dark modules on light, whatever the theme. */
+  color: #000;
+  background: #fff;
 }
 
 .reading:has(> .said) {

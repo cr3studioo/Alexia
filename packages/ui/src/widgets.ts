@@ -575,8 +575,7 @@ export function widget(host: WidgetHost, declared: Rendered): HTMLElement {
       const state = said.startsWith('▲') ? 'caution' : said.startsWith('■') ? 'idle' : 'ready'
       const row = el('div', 'reading')
       // Block elements over several lines are a picture (a link QR): its spaces are part of it.
-      const drawing = said.includes('
-') && /[▀-▟]/.test(said) ? ' drawing' : ''
+      const drawing = said.includes('\n') && /[▀-▟]/.test(said) ? ' drawing' : ''
       row.append(el('span', 'label', declared.label), el('span', `said ${state}${drawing}`, said))
       field.append(row)
       break
