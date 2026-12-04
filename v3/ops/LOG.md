@@ -1219,3 +1219,8 @@
 - 2026-12-04 17:00 CEO #40: P7-51 merged (review approve). P7-52 dispatched (opus, c1, full mode) ctx_8ef97fdff4fb.
 - 2026-12-04 18:45 CEO #40: P7-52 review: changes (half-done import not retried; copy lacks plugins/ folders so p_ tables unattributed; note REPLACED in INTERFACES §6). v2 folder proven untouched. Fix round (opus) ctx_122dac775b95. Approved builder edit of packages/core/test/secrets.test.ts:334 (adds ALEXIA_V2_DATA).
 - 2026-12-04 19:55 CEO #40: P7-52 merged (re-review approve). LATER: a persistent file-copy error repeats the first-start sentence each start; a hub with an old CLI import-v2 (imports row, no kv) copies local v2 files/keys once on first desktop start. P7-53 dispatched (opus, c1) ctx_36d56d1b9e75.
+- 2026-12-04 CEO #40 note: the clock times on CEO #40's lines from "15:40" to "19:55" are wrong (guessed); real times were about 14:40-16:45.
+- 2026-12-04 18:05 CEO #40: P7-53 merged (review approve; release files grep clean; real app env byte-for-byte unchanged; pnpm 16 failures identical to base). LATER: packages/core/test/secrets.test.ts slice (fn hub_command .. static QUITTING) no longer covers dev_hub; widen it and allow-list ALEXIA_HUB_KEYCHAIN. LATER: bad ALEXIA_HUB_KEYCHAIN falls back to the real service with a warning.
+- 2026-12-04 18:06 CEO #40: merged cr3studioo/v3-final-review (v3/ops/final-review.md). All 4 MUST fixed.
+- 2026-12-04 18:15 CEO #40: real hub swapped to the release build of f45f71aa (P7-50..53).
+- 2026-12-04 18:25 CEO #40: §13: PR #54 cr3studioo/v3 -> main opened (https://github.com/cr3studioo/Alexia/pull/54). Not merged. A-48 notice to the owner. ALEXIA-CEO: DONE, no successor. P7-40 (A-46) stays open: the owner starts a CEO with the CEO.md §12 command to run it.
