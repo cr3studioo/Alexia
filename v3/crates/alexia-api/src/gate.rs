@@ -331,6 +331,11 @@ pub(crate) fn verdict_of(path: &str, body: &Map<String, Value>) -> Option<Verdic
                 })
                 .flatten()
         })
+        .or_else(|| {
+            automation_path(path)
+                .then(|| ROUTES.iter().find(|(p, _)| *p == AUTOMATIONS))
+                .flatten()
+        })
         .map(|(_, r)| r)?;
     let act = route.act.of(body);
     Some(
@@ -343,6 +348,16 @@ pub(crate) fn verdict_of(path: &str, body: &Map<String, Value>) -> Option<Verdic
 fn local_model_id(path: &str) -> bool {
     path.strip_prefix("/api/local-models/")
         .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+}
+
+/// The table's entry for `/api/automations/<kind>/<id>`.
+const AUTOMATIONS: &str = "/api/automations/";
+
+/// `^/api/automations/[^/]+/[^/]+$`.
+fn automation_path(path: &str) -> bool {
+    path.strip_prefix(AUTOMATIONS)
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(kind, id)| !kind.is_empty() && !id.is_empty() && !id.contains('/'))
 }
 
 /// guard.ts `Refusal`.
@@ -1071,6 +1086,17 @@ pub(crate) const ROUTES: &[(&str, Route)] = &[
             otherwise: Verdict::Safe("It adds MCP servers the owner already set up elsewhere, installed and not enabled, and unreviewed, so every tool is asked about; deleting one takes it away again."),
         },
     ),
+    (
+        "/api/automations/",
+        Route {
+            act: Act::ByAction,
+            acts: &[(
+                "run_now",
+                Verdict::Safe("It runs something the owner already set up, once, now."),
+            )],
+            otherwise: Verdict::Confirm("Deleting an automation cannot be undone."),
+        },
+    ),
 ];
 
 #[cfg(test)]
@@ -1255,11 +1281,32 @@ mod tests {
 
     #[test]
     fn table_is_v2s() {
-        assert_eq!(ROUTES.len(), 75);
+        assert_eq!(ROUTES.len(), 76);
         let mut paths: Vec<_> = ROUTES.iter().map(|(p, _)| *p).collect();
         paths.sort_unstable();
         paths.dedup();
-        assert_eq!(paths.len(), 75, "a path is listed twice");
+        assert_eq!(paths.len(), 76, "a path is listed twice");
+    }
+
+    #[test]
+    fn automations_delete_asks_and_run_now_does_not() {
+        let body = |action: &str| json!({ "action": action }).as_object().unwrap().clone();
+        for path in ["/api/automations/job/3", "/api/automations/hook/build"] {
+            let refusal = refuse(path, "POST", &body("delete")).expect("a confirm");
+            assert_eq!((refusal.status, refusal.confirmable), (409, true));
+            let mut yes = body("delete");
+            yes.insert("confirm".into(), json!(true));
+            assert_eq!(refuse(path, "POST", &yes), None);
+            assert_eq!(refuse(path, "POST", &body("run_now")), None);
+        }
+        for path in [
+            "/api/automations/job",
+            "/api/automations/job/",
+            "/api/automations/job/3/x",
+        ] {
+            let refusal = refuse(path, "POST", &body("run_now")).expect("not served");
+            assert_eq!(refusal.status, 404, "{path}");
+        }
     }
 
     #[test]
