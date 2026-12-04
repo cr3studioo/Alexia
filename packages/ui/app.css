@@ -7023,14 +7023,18 @@ button:not([disabled]):active {
   color: var(--ink-quiet);
   background: var(--wash);
 }
-.device-meters { display: grid; gap: var(--space-2); }
+.device-meters { display: grid; gap: var(--space-3); }
 .device-meter {
   display: grid;
-  grid-template-columns: 4.5rem 1fr auto;
-  align-items: center;
-  gap: var(--space-3);
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "label value" "bar bar";
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
 }
+.device-meter .device-label { grid-area: label; }
+.device-meter .device-bar { grid-area: bar; }
+.device-meter .device-value { grid-area: value; }
 .device-label { color: var(--ink-quiet); }
 .device-bar {
   height: 4px;
