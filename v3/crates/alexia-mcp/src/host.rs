@@ -338,11 +338,11 @@ impl McpHost {
         Arc::clone(&self.inner.up.read().unwrap_or_else(|e| e.into_inner()))
     }
 
-    pub(crate) fn store(&self) -> &alexia_store::Store {
+    pub fn store(&self) -> &alexia_store::Store {
         &self.inner.store
     }
 
-    pub(crate) fn layout(&self) -> &alexia_store::Layout {
+    pub fn layout(&self) -> &alexia_store::Layout {
         &self.inner.cfg.layout
     }
 

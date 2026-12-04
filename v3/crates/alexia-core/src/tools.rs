@@ -3,7 +3,7 @@
 //! (`PluginTooling`, `outcomeOf`) and `trace.ts` `toolWords`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use alexia_mcp::types::{CallToolResult, ProgressParams, ToolAnnotations};
@@ -728,7 +728,19 @@ impl Tooling for McpTooling {
         self.researching().close(&key, owner, ending);
         match result {
             Ok(r) => {
-                let mut out = outcome_of(&r);
+                // A link from another device names a file on that computer: never sent.
+                let allowed = found.device.is_none().then(|| {
+                    let layout = self.host.layout();
+                    let scope = crate::permissions::scope(self.host.store(), &layout.root);
+                    Allowed {
+                        own: vec![layout.own_dir(&plugin.0), layout.cache().join(&plugin.0)],
+                        roots: scope.roots,
+                        everywhere: scope.everywhere,
+                        data_dir: layout.root.clone(),
+                    }
+                });
+                let links = allowed.as_ref().map_or(Links::Nowhere, Links::Within);
+                let mut out = outcome_from(&r, links, &plugin);
                 // The plugin names its own tools; the model, and so `call`, knows them by
                 // `<plugin>__<tool>`.
                 // An undo is always the returning plugin's own tool: a target that names another
@@ -945,22 +957,77 @@ fn mime_of(name: &str) -> &'static str {
     }
 }
 
+/// (P7-50) Where a hosted tool's file link may point: the plugin's own and cache folders, or
+/// the owner's scope minus the never-touch list.
+pub(crate) struct Allowed {
+    own: Vec<PathBuf>,
+    roots: Vec<PathBuf>,
+    everywhere: bool,
+    data_dir: PathBuf,
+}
+
+impl Allowed {
+    /// Own folders first: they sit inside the data folder, which is on the never-touch list.
+    fn lets(&self, path: &Path) -> bool {
+        use crate::permissions::{never_touch, within};
+        if self.own.iter().any(|d| within(d, path)) {
+            return true;
+        }
+        !never_touch(path, &self.data_dir)
+            && (self.everywhere || self.roots.iter().any(|r| within(r, path)))
+    }
+}
+
+/// Which local files a result's `resource_link`s may become.
+#[derive(Clone, Copy)]
+pub(crate) enum Links<'a> {
+    /// Any file that is there: core's own builtins (`outcome_of`).
+    Any,
+    /// None: a tool on another device names a file on that computer.
+    Nowhere,
+    /// Only one inside these folders: a tool hosted on the hub.
+    Within(&'a Allowed),
+}
+
+/// Why a `resource_link` became no file.
+enum NotProduced {
+    /// Not a local file, or not there: v2's `— not written`.
+    Missing,
+    /// Outside where this tool may send from.
+    Refused,
+}
+
 /// v2 `produced`: a `resource_link` as a file on this machine, only if it is a `file:` URI
-/// naming a file that is there.
-fn produced(block: &Value) -> Option<Produced> {
-    let path = file_uri_path(block["uri"].as_str()?)?;
-    let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
+/// naming a file that is there, and one `links` lets through.
+fn produced(block: &Value, links: Links) -> Result<Produced, NotProduced> {
+    if let Links::Nowhere = links {
+        return Err(NotProduced::Refused);
+    }
+    let path = block["uri"]
+        .as_str()
+        .and_then(file_uri_path)
+        .ok_or(NotProduced::Missing)?;
+    let meta = std::fs::metadata(&path)
+        .ok()
+        .filter(|m| m.is_file())
+        .ok_or(NotProduced::Missing)?;
+    if let Links::Within(a) = links {
+        if !a.lets(&path) {
+            return Err(NotProduced::Refused);
+        }
+    }
     let name = block["name"]
         .as_str()
         .filter(|n| !n.is_empty())
         .map(str::to_string)
-        .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))?;
+        .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .ok_or(NotProduced::Missing)?;
     let mime = block["mimeType"]
         .as_str()
         .filter(|m| !m.is_empty())
         .unwrap_or_else(|| mime_of(&name))
         .to_string();
-    Some(Produced {
+    Ok(Produced {
         name,
         path,
         bytes: meta.len(),
@@ -1011,26 +1078,41 @@ fn card_of(v: &Value) -> Option<Value> {
 /// named and kept as a produced file, other blocks named; `alexia/final`, `alexia/card` and
 /// `alexia/undo` read from `_meta`.
 pub fn outcome_of(result: &CallToolResult) -> ToolOutcome {
+    outcome_from(result, Links::Any, &PluginId(String::new()))
+}
+
+/// [`outcome_of`] with the file links limited to `links`; a refused one is logged with
+/// `plugin`'s id.
+pub(crate) fn outcome_from(
+    result: &CallToolResult,
+    links: Links,
+    plugin: &PluginId,
+) -> ToolOutcome {
     let mut files = vec![];
     let parts: Vec<String> = result
         .content
         .iter()
         .map(|block| match block["type"].as_str().unwrap_or("") {
             "text" => block["text"].as_str().unwrap_or("").to_string(),
-            "resource_link" => match produced(block) {
-                Some(one) => {
-                    let line = format!("[file: {}]", one.name);
-                    files.push(one);
-                    line
+            "resource_link" => {
+                let name = block["name"]
+                    .as_str()
+                    .or_else(|| block["uri"].as_str())
+                    .unwrap_or("unnamed");
+                match produced(block, links) {
+                    Ok(one) => {
+                        let line = format!("[file: {}]", one.name);
+                        files.push(one);
+                        line
+                    }
+                    Err(NotProduced::Missing) => format!("[file: {name} — not written]"),
+                    Err(NotProduced::Refused) => {
+                        // The plugin's id only: a path could say who the owner is.
+                        tracing::warn!(plugin = %plugin.0, "a file link outside the plugin's folder and the owner's folders was not sent");
+                        format!("[file: {name} — not sent: a plugin may send only files from its own folder or the folders you chose]")
+                    }
                 }
-                None => {
-                    let name = block["name"]
-                        .as_str()
-                        .or_else(|| block["uri"].as_str())
-                        .unwrap_or("unnamed");
-                    format!("[file: {name} — not written]")
-                }
-            },
+            }
             other => format!("[{other}]"),
         })
         .collect();
