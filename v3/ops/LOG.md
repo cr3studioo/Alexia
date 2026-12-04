@@ -1168,3 +1168,6 @@
 2026-12-04 CEO #38: helpers repointed to V:/C:\alexia-target; new Orca run run_6dec00020c66; full workspace fmt/clippy/test of ecb8e891 running (target C:/alexia-target/main, 32 GB RAM now).
 2026-12-04 CEO #38: dispatched P7-38 Opus re-review (ctx_cc6de0df8aa1), P7-37 Opus build+review (ctx_a5242e713119), both on c1.
 2026-12-04 CEO #38: A-43 hourly sync retired (repo now on T7, all branches on origin; sync.ps1 blank after restore, task not restored).
+2026-12-04 CEO #38: started the real hub after the reset (WMI, V:\Alexia-wt\hub-bin, data via %LOCALAPPDATA%\AlexiaHub junction); plugins started, no errors. P7-33 JS checks: lint, typecheck, v3 invariants, now-playing 5/5 ok; pnpm invariants only known #11.
+2026-12-04 CEO #38: P7-33 src-tauri clippy ok, orb test 1/1 (needed empty stand-ins in gitignored src-tauri/binaries + resources/hub: tauri-build demands the sidecar files; real app builds use pnpm sidecar). P7-33 checks complete except the workspace run.
+2026-12-04 CEO #38: restored PC had Rust 1.100.1; it adds clippy result_large_err (core tools.rs:109) and a new build layout (test exes under debug/build/<crate>/<hash>/out) so every mcp-fixture lookup test fails. Installed 1.96.1 (the v3 CI pin) and set rustup overrides for V:/Alexia and V:/Alexia-wt. Reviewers told. LATER: make fixture lookup layout-proof before any toolchain bump.
