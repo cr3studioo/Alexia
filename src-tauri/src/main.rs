@@ -319,6 +319,20 @@ fn open_main(app: &AppHandle) {
     }
 }
 
+/// P7-53: where Alexia Dev's hub lives and which keychain services it uses, so a preview never
+/// runs on the real store or secrets: its own folder, its own service, and v2's vault read from
+/// the dev shell's own service. Nothing for the real app. Names of services, never a secret.
+fn dev_hub(app: &AppHandle) -> Result<Vec<(&'static str, std::ffi::OsString)>, Box<dyn std::error::Error>> {
+    let mut env = Vec::new();
+    if let Some(dev) = DEV {
+        let data = hub::data_dir(app.path().local_data_dir().ok(), Some(dev)).ok_or("Alexia Dev's hub folder could not be found.")?;
+        env.push(("ALEXIA_V3_DATA", data.into()));
+        env.push(("ALEXIA_HUB_KEYCHAIN", format!("{}.hub", vault::SERVICE).into()));
+        env.push(("ALEXIA_V2_KEYCHAIN", vault::SERVICE.into()));
+    }
+    Ok(env)
+}
+
 /// The hub, started by this shell on `port`. No secret goes in its environment (D-P2D-5): it
 /// reads its own credentials. The plugins it runs get the bundled Node, the alexia-core sidecar.
 fn hub_command(app: &AppHandle, port: u16) -> Result<Command, Box<dyn std::error::Error>> {
@@ -343,7 +357,8 @@ fn hub_command(app: &AppHandle, port: u16) -> Result<Command, Box<dyn std::error
         .env("ALEXIA_WINDOW_PORT", port.to_string())
         // Its stdin closing is its stop, so a quit stops its plugins and records a clean stop.
         .env("ALEXIA_HUB_STOP_ON_EOF", "1")
-        .args(["run"]))
+        .args(["run"])
+        .envs(dev_hub(app)?))
 }
 
 /// Set on the way out, so a hub stopped by quitting is not started again behind it.
@@ -387,7 +402,7 @@ fn navigate(app: &AppHandle, port: u16) {
 /// Attach to the hub already running, or start one; on failure the starting page says why.
 fn launch(app: &AppHandle, lapse: u32) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let result = match hub::find(app.path().local_data_dir().ok()) {
+    let result = match hub::find(app.path().local_data_dir().ok(), DEV) {
         Some(port) => {
             attach(app, port, lapse, generation);
             Ok(())

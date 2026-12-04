@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! SP-18: plugin and core secrets in the OS keychain (Credential Manager, macOS Keychain).
 //!
-//! Service `alexia`, account `<owner>.<key>`: v2's names (`docs/spec/storage.md`, secrets row),
-//! so an entry v2's core wrote through `cross-keychain` is the same entry here. A secret is never
-//! logged and never put in an `Error`.
+//! Service `alexia` (`ALEXIA_HUB_KEYCHAIN` when set, see `hub_service`), account `<owner>.<key>`:
+//! v2's names (`docs/spec/storage.md`, secrets row), so an entry v2's core wrote through
+//! `cross-keychain` is the same entry here. A secret is never logged and never put in an `Error`.
 
 use crate::{is_ident, is_plugin_id, Error, Result};
 
@@ -11,9 +11,51 @@ use crate::{is_ident, is_plugin_id, Error, Result};
 /// Tests and CI only; the hub never sets it.
 pub const MEMORY_BACKEND_ENV: &str = "ALEXIA_SECRETS_IN_MEMORY";
 
+/// The hub's own keychain service when `ALEXIA_HUB_KEYCHAIN` does not name one (P7-53: Alexia
+/// Dev's shell sets it, so a preview never reads or writes the real app's entries).
 const SERVICE: &str = "alexia";
+/// v2's vault service when `ALEXIA_V2_KEYCHAIN` does not name one.
+const V2_SERVICE: &str = "dev.alexia.app";
 
-/// Service "alexia", account "<owner>.<key>", where owner is a plugin id or "_core".
+/// The hub's keychain service: `ALEXIA_HUB_KEYCHAIN` when it is a plain name, else `alexia`.
+/// Read once, on first use.
+pub fn hub_service() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| service_from("ALEXIA_HUB_KEYCHAIN", SERVICE))
+}
+
+/// The service `read_v2_vault` reads: `ALEXIA_V2_KEYCHAIN` when it is a plain name, else
+/// `dev.alexia.app`. Read once, on first use.
+pub fn v2_service() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| service_from("ALEXIA_V2_KEYCHAIN", V2_SERVICE))
+}
+
+/// `var` when it is set and `[A-Za-z0-9._-]+`, else `default`, with a warning when it was set
+/// to something else. A service name is not a secret, so the variable's name may be logged.
+fn service_from(var: &str, default: &str) -> String {
+    let Some(value) = std::env::var_os(var) else {
+        return default.to_owned();
+    };
+    let plain = |s: &&str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    match value.to_str().filter(plain) {
+        Some(name) => name.to_owned(),
+        None => {
+            tracing::warn!(
+                variable = var,
+                using = default,
+                "not a plain keychain service name; using the default"
+            );
+            default.to_owned()
+        }
+    }
+}
+
+/// Service `hub_service()`, account "<owner>.<key>", where owner is a plugin id or "_core".
 /// Never logged, never cached by callers. `env_name(owner, key)`, when set and non-empty, wins
 /// over the keychain (INTERFACES.md §0.3: environment variables for CI).
 pub fn get(owner: &str, key: &str) -> Result<Option<String>> {
@@ -241,10 +283,11 @@ fn import_with(
     r
 }
 
-/// The one Credential Manager read of v2's entry: `Ok(None)` when it is absent.
+/// The one Credential Manager read of v2's entry (service `v2_service()`): `Ok(None)` when it
+/// is absent.
 #[cfg(windows)]
 pub fn read_v2_vault() -> Result<Option<Vec<u8>>> {
-    match keyring::Entry::new("dev.alexia.app", "_core.vault").and_then(|e| e.get_secret()) {
+    match keyring::Entry::new(v2_service(), "_core.vault").and_then(|e| e.get_secret()) {
         Ok(blob) => Ok(Some(blob)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(_) => Err(Error::Keychain(
@@ -322,12 +365,12 @@ mod mem {
 }
 
 mod os {
-    use super::SERVICE;
+    use super::hub_service;
     use crate::{Error, Result};
     use keyring::Entry;
 
     pub fn get(account: &str) -> Result<Option<String>> {
-        match Entry::new(SERVICE, account).and_then(|e| e.get_password()) {
+        match Entry::new(hub_service(), account).and_then(|e| e.get_password()) {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(fail("read", e, None)),
@@ -335,13 +378,13 @@ mod os {
     }
 
     pub fn set(account: &str, secret: &str) -> Result<()> {
-        Entry::new(SERVICE, account)
+        Entry::new(hub_service(), account)
             .and_then(|e| e.set_password(secret))
             .map_err(|e| fail("written", e, Some(secret)))
     }
 
     pub fn delete(account: &str) -> Result<()> {
-        match Entry::new(SERVICE, account).and_then(|e| e.delete_credential()) {
+        match Entry::new(hub_service(), account).and_then(|e| e.delete_credential()) {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(fail("cleared", e, None)),
         }

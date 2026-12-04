@@ -34,7 +34,7 @@ use serde_json::{json, Value};
 ///
 /// A dev build (`pnpm app:dev`) is compiled with `ALEXIA_KEYCHAIN` set, so trying a change never
 /// touches the real Alexia's secrets.
-const SERVICE: &str = match option_env!("ALEXIA_KEYCHAIN") { Some(service) => service, None => "dev.alexia.app" };
+pub(crate) const SERVICE: &str = match option_env!("ALEXIA_KEYCHAIN") { Some(service) => service, None => "dev.alexia.app" };
 
 #[derive(Deserialize)]
 struct Ask {
