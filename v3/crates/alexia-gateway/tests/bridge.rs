@@ -539,7 +539,8 @@ async fn five_wrong_codes_then_ignored() {
         .await;
         assert!(got.is_empty());
     }
-    // The right code now is not even looked at in that chat.
+    // The fifth miss made a new code (P7-43); the right one now is not even looked at in that chat.
+    let code = ch.pairing_code().unwrap();
     let got = feed(&ch, &fake, vec![msg("c1", "right", &code, false)]).await;
     assert!(got.is_empty());
     assert!(ch.owners().unwrap().is_empty());
@@ -549,6 +550,136 @@ async fn five_wrong_codes_then_ignored() {
     let got = feed(&ch, &fake, vec![msg("c2", "ok", &code, false)]).await;
     assert!(got.is_empty());
     assert_eq!(ch.owners().unwrap(), vec!["c2".to_string()]);
+}
+
+/// One wrong code from chat `c`, made against the code as it is now (it moves every fifth miss).
+async fn miss(ch: &PluginChannel, fake: &FakePlugin, c: &str) {
+    let code = ch.pairing_code().unwrap();
+    let got = feed(
+        ch,
+        fake,
+        vec![msg(c, &format!("{c}-w"), &wrong(&code), false)],
+    )
+    .await;
+    assert!(got.is_empty());
+}
+
+fn service_misses(store: &Store) -> Option<serde_json::Value> {
+    store
+        .kv_get("_core", &format!("bridge_misses.{SERVICE}"))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn misses_from_many_chats_share_one_limit() {
+    let (fake, store) = (FakePlugin::new(SERVICE, true), store());
+    let ch = channel(&fake, &store);
+    for i in 0..20 {
+        miss(&ch, &fake, &format!("m{i}")).await;
+    }
+    assert_eq!(
+        service_misses(&store).unwrap()["at"]
+            .as_array()
+            .unwrap()
+            .len(),
+        20
+    );
+    // A chat that never guessed still gets nowhere with the right code.
+    let code = ch.pairing_code().unwrap();
+    let got = feed(&ch, &fake, vec![msg("fresh", "1", &code, false)]).await;
+    assert!(got.is_empty());
+    assert!(ch.owners().unwrap().is_empty());
+    assert!(fake.calls().is_empty(), "no word to a stranger");
+    assert_eq!(
+        ch.pairing_code().unwrap(),
+        code,
+        "an ignored guess spends nothing"
+    );
+}
+
+#[tokio::test]
+async fn fifth_miss_rotates_code() {
+    let (fake, store) = (FakePlugin::new(SERVICE, true), store());
+    let ch = channel(&fake, &store);
+    let code = ch.pairing_code().unwrap();
+    for i in 0..4 {
+        miss(&ch, &fake, &format!("r{i}")).await;
+        assert_eq!(ch.pairing_code().unwrap(), code, "miss {} keeps it", i + 1);
+    }
+    miss(&ch, &fake, "r4").await;
+    let next = ch.pairing_code().unwrap();
+    assert_ne!(next, code, "the fifth miss makes a new code");
+    assert_eq!(next.len(), 6);
+    assert!(fake.calls().is_empty(), "no word to a stranger");
+    // The old code is dead; the new one pairs.
+    let got = feed(&ch, &fake, vec![msg("r9", "old", &code, false)]).await;
+    assert!(got.is_empty());
+    assert!(ch.owners().unwrap().is_empty());
+    let got = feed(&ch, &fake, vec![msg("r9", "new", &next, false)]).await;
+    assert!(got.is_empty());
+    assert_eq!(ch.owners().unwrap(), vec!["r9".to_string()]);
+}
+
+#[tokio::test]
+async fn misses_survive_restart() {
+    let (fake, store) = (FakePlugin::new(SERVICE, true), store());
+    let ch = channel(&fake, &store);
+    for i in 0..20 {
+        miss(&ch, &fake, &format!("s{i}")).await;
+    }
+    drop(ch);
+    // The hub started again: a new channel on the same store.
+    let again = channel(&fake, &store);
+    let code = again.pairing_code().unwrap();
+    let got = feed(&again, &fake, vec![msg("fresh", "1", &code, false)]).await;
+    assert!(got.is_empty());
+    assert!(again.owners().unwrap().is_empty());
+    assert!(fake.calls().is_empty());
+}
+
+#[tokio::test]
+async fn right_guess_clears_misses() {
+    let (fake, store) = (FakePlugin::new(SERVICE, true), store());
+    let ch = channel(&fake, &store);
+    for i in 0..19 {
+        miss(&ch, &fake, &format!("a{i}")).await;
+    }
+    let code = ch.pairing_code().unwrap();
+    let got = feed(&ch, &fake, vec![msg("p1", "1", &code, false)]).await;
+    assert!(got.is_empty());
+    assert_eq!(ch.owners().unwrap(), vec!["p1".to_string()]);
+    assert_eq!(service_misses(&store), None, "the misses are gone");
+    // A whole new limit: 19 more misses (38 in the hour) and the code still pairs.
+    for i in 0..19 {
+        miss(&ch, &fake, &format!("b{i}")).await;
+    }
+    let code = ch.pairing_code().unwrap();
+    let got = feed(&ch, &fake, vec![msg("p2", "2", &code, false)]).await;
+    assert!(got.is_empty());
+    assert_eq!(
+        ch.owners().unwrap(),
+        vec!["p1".to_string(), "p2".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn code_is_six_digits() {
+    let (fake, store) = (FakePlugin::new(SERVICE, true), store());
+    let ch = channel(&fake, &store);
+    let key = format!("bridge_code.{SERVICE}");
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..1_000 {
+        // No stored code: `pairing_code` draws a new one.
+        store.kv_delete("_core", &key).unwrap();
+        let code = ch.pairing_code().unwrap();
+        assert_eq!(code.len(), 6, "{code:?}");
+        assert!(code.bytes().all(|b| b.is_ascii_digit()), "{code:?}");
+        let n: u32 = code.parse().unwrap();
+        assert!((100_000..=999_999).contains(&n), "{n}");
+        seen.insert(code);
+    }
+    // 1 000 draws from 900 000 codes: a few repeats at most, never a stuck source.
+    assert!(seen.len() > 950, "only {} different codes", seen.len());
 }
 
 #[tokio::test]
