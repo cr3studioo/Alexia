@@ -1218,3 +1218,4 @@
 - 2026-12-04 15:42 CEO #40: P7-51 dispatched (opus, c1, full mode) ctx_aeb86baaa3a0.
 - 2026-12-04 17:00 CEO #40: P7-51 merged (review approve). P7-52 dispatched (opus, c1, full mode) ctx_8ef97fdff4fb.
 - 2026-12-04 18:45 CEO #40: P7-52 review: changes (half-done import not retried; copy lacks plugins/ folders so p_ tables unattributed; note REPLACED in INTERFACES §6). v2 folder proven untouched. Fix round (opus) ctx_122dac775b95. Approved builder edit of packages/core/test/secrets.test.ts:334 (adds ALEXIA_V2_DATA).
+- 2026-12-04 19:55 CEO #40: P7-52 merged (re-review approve). LATER: a persistent file-copy error repeats the first-start sentence each start; a hub with an old CLI import-v2 (imports row, no kv) copies local v2 files/keys once on first desktop start. P7-53 dispatched (opus, c1) ctx_36d56d1b9e75.
