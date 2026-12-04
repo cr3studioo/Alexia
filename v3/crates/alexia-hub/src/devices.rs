@@ -703,6 +703,10 @@ impl Loop {
             );
             if let Ok(Ok(r)) = tokio::time::timeout(Duration::from_secs(10), call).await {
                 if let Some(mut s) = r.structured_content {
+                    // device.presence nests the readings under `vitals`; the page reads them flat.
+                    if let Some(Value::Object(inner)) = s.remove("vitals") {
+                        s.extend(inner);
+                    }
                     s.insert("at".into(), json!(now_ms()));
                     all.insert(row.id, Value::Object(s));
                 }
