@@ -10,13 +10,17 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 use tokio::process::{ChildStdin, ChildStdout};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::jsonrpc::{Id, Message, Notification, Outcome, Request, Response, RpcError, V2};
 use crate::process::{read_lines, StderrLog};
 use crate::types::{ProgressParams, ProgressToken};
 use crate::{CallError, ProgressSink};
+
+/// However often a call reports progress, it ends this long after it started (or after its own
+/// timeout, if that is longer): a plugin cannot hold a call, and its elicitation slot, forever.
+const CALL_CEILING: Duration = Duration::from_secs(30 * 60);
 
 #[async_trait::async_trait]
 pub trait Incoming: Send + Sync {
@@ -45,12 +49,19 @@ struct Shared {
     out: mpsc::UnboundedSender<String>,
     next_id: AtomicI64,
     pending: Mutex<HashMap<i64, oneshot::Sender<Outcome>>>,
-    progress: Mutex<HashMap<i64, ProgressSink>>,
+    progress: Mutex<HashMap<i64, Tracked>>,
     /// The plugin's own requests in flight, so its `notifications/cancelled` can stop them.
     incoming: Mutex<HashMap<Id, CancellationToken>>,
     closed: CancellationToken,
     born: Instant,
     heard_ms: AtomicU64,
+}
+
+/// A request that asked for progress: where its frames go, and the bell each frame rings so
+/// the waiting `request` moves its deadline.
+struct Tracked {
+    sink: ProgressSink,
+    beat: Arc<Notify>,
 }
 
 /// A poisoned lock still holds a usable map.
@@ -122,6 +133,8 @@ impl Conn {
     /// and forwards matching `notifications/progress` there. On `cancel`: sends
     /// `notifications/cancelled {requestId}` and returns `CallError::Cancelled`. On timeout:
     /// sends the same and returns `CallError::Timeout`. Stdout EOF → `CallError::Gone`.
+    /// `timeout` counts from the start or from this request's latest progress frame, but the
+    /// wait never runs past `CALL_CEILING` (or `timeout`, if longer) after the start.
     pub async fn request(
         &self,
         method: &str,
@@ -134,8 +147,13 @@ impl Conn {
         if s.closed.is_cancelled() {
             return Err(CallError::Gone);
         }
+        // A year stands for "no limit": `Instant + Duration::MAX` would panic.
+        let timeout = timeout.min(Duration::from_secs(365 * 24 * 3600));
+        let start = tokio::time::Instant::now();
+        let ceiling = start + timeout.max(CALL_CEILING);
         let id = s.next_id.fetch_add(1, Ordering::Relaxed);
         let mut params = params;
+        let beat = Arc::new(Notify::new());
         if let Some(sink) = progress {
             let p = params.get_or_insert_with(|| json!({}));
             if !p.is_object() {
@@ -150,9 +168,10 @@ impl Conn {
                 *meta = json!({});
             }
             meta["progressToken"] = json!(id);
-            lock(&s.progress).insert(id, sink);
+            let beat = Arc::clone(&beat);
+            lock(&s.progress).insert(id, Tracked { sink, beat });
         }
-        let (tx, rx) = oneshot::channel();
+        let (tx, mut rx) = oneshot::channel();
         lock(&s.pending).insert(id, tx);
         // Removes this call's entries however the wait below ends.
         let _cleanup = Cleanup(s, id);
@@ -170,15 +189,22 @@ impl Conn {
             let _ = s.notify("notifications/cancelled", Some(json!({"requestId": id})));
             Err(err)
         };
-        tokio::select! {
-            biased;
-            r = rx => match r {
-                Ok(Outcome::Result(v)) => Ok(v),
-                Ok(Outcome::Error(e)) => Err(CallError::Rpc(e)),
-                Err(_) => Err(CallError::Gone),
-            },
-            () = cancel.cancelled() => cancelled(CallError::Cancelled),
-            () = tokio::time::sleep(timeout) => cancelled(CallError::Timeout),
+        let mut deadline = start + timeout;
+        loop {
+            tokio::select! {
+                biased;
+                r = &mut rx => return match r {
+                    Ok(Outcome::Result(v)) => Ok(v),
+                    Ok(Outcome::Error(e)) => Err(CallError::Rpc(e)),
+                    Err(_) => Err(CallError::Gone),
+                },
+                () = cancel.cancelled() => return cancelled(CallError::Cancelled),
+                () = tokio::time::sleep_until(deadline) => return cancelled(CallError::Timeout),
+                // Never rings for a request without progress: only `Tracked` holds another `beat`.
+                () = beat.notified() => {
+                    deadline = (tokio::time::Instant::now() + timeout).min(ceiling);
+                }
+            }
         }
     }
 
@@ -303,8 +329,13 @@ fn on_line(s: &Arc<Shared>, log: &StderrLog, incoming: &Arc<dyn Incoming>, line:
             let ProgressToken::Num(id) = p.progress_token else {
                 return;
             };
-            let sink = lock(&s.progress).get(&id).cloned();
-            if let Some(sink) = sink {
+            let tracked = lock(&s.progress)
+                .get(&id)
+                .map(|t| (t.sink.clone(), Arc::clone(&t.beat)));
+            if let Some((sink, beat)) = tracked {
+                // The call is alive: its deadline moves even when the frame below is dropped.
+                // `notify_one` keeps a permit if `request` is not waiting at this moment.
+                beat.notify_one();
                 // Progress is lossy: a full sink drops a frame rather than stall the reader.
                 let _ = sink.try_send(p);
             }

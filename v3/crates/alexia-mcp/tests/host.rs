@@ -52,6 +52,11 @@ struct Fx {
 }
 
 fn host(root: &Path, dirs: Vec<PathBuf>) -> Fx {
+    host_with(root, dirs, Timings::default())
+}
+
+/// `host` with these timings (`exit_grace_ms` is always `GRACE_MS`).
+fn host_with(root: &Path, dirs: Vec<PathBuf>, timings: Timings) -> Fx {
     let store = Arc::new(Store::open_in_memory().unwrap());
     let events = Arc::new(Mutex::new(vec![]));
     let sink: EventSink = {
@@ -64,7 +69,7 @@ fn host(root: &Path, dirs: Vec<PathBuf>) -> Fx {
         node: PathBuf::from("node"),
         timings: Timings {
             exit_grace_ms: GRACE_MS,
-            ..Timings::default()
+            ..timings
         },
         dial: None,
     };
@@ -225,6 +230,33 @@ async fn call_tool_round_trip() {
         got["params"]["_meta"]["alexia/call-context"],
         json!({"conversationId": "7"})
     );
+    fx.host.shutdown().await;
+}
+
+#[tokio::test]
+async fn progress_without_caller_sink() {
+    let r = root("drip");
+    plugin(&r.join("ext"), "drip", &["drip"], json!({}));
+    let timings = Timings {
+        call_ms: 2000,
+        ..Timings::default()
+    };
+    let fx = host_with(&r, vec![r.join("ext")], timings);
+    fx.host.start(&[id("drip")]).await.unwrap();
+
+    // No caller sink, yet the plugin's frames keep a 6 s call alive past `call_ms`:
+    // the host gave the call a progressToken of its own.
+    let out = fx
+        .host
+        .call_tool(
+            &id("drip"),
+            "drip",
+            args(json!({"ms": 6000, "every": 200})),
+            CallCtx::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(text(&out), "dripped");
     fx.host.shutdown().await;
 }
 
