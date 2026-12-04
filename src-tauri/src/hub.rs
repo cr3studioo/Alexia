@@ -31,11 +31,18 @@ pub fn ours(held: Held) -> bool {
     held == Held::Started
 }
 
-/// `window.json` in the hub's data folder: `ALEXIA_V3_DATA` when absolute, else
-/// `<local data>/AlexiaHub` — the same rule as `alexia_store::data_dir`.
-pub fn window_json(local_data: Option<PathBuf>) -> Option<PathBuf> {
+/// The hub's data folder: `ALEXIA_V3_DATA` when absolute, else `<local data>/AlexiaHub` — the
+/// same rule as `alexia_store::data_dir`. A dev build (`dev`, the Alexia Dev name) uses
+/// `<local data>/<dev> Hub` in place of `AlexiaHub`, so a preview never meets the real hub (P7-53).
+pub fn data_dir(local_data: Option<PathBuf>, dev: Option<&str>) -> Option<PathBuf> {
     let data = std::env::var_os("ALEXIA_V3_DATA").map(PathBuf::from).filter(|dir| dir.is_absolute());
-    Some(data.or_else(|| local_data.map(|base| base.join("AlexiaHub")))?.join("window.json"))
+    let folder = dev.map_or_else(|| "AlexiaHub".to_owned(), |dev| format!("{dev} Hub"));
+    data.or_else(|| local_data.map(|base| base.join(folder)))
+}
+
+/// `window.json` in `data_dir(local_data, dev)`.
+pub fn window_json(local_data: Option<PathBuf>, dev: Option<&str>) -> Option<PathBuf> {
+    Some(data_dir(local_data, dev)?.join("window.json"))
 }
 
 /// `{"port":u16,"pid":u32}`: the port, if the text is that and process `pid` is `alive`.
@@ -52,8 +59,8 @@ pub fn port_in(path: &Path, alive: impl Fn(u32) -> bool) -> Option<u16> {
 }
 
 /// A hub already running on this PC: its `window.json` names a live process and its port answers.
-pub fn find(local_data: Option<PathBuf>) -> Option<u16> {
-    port_in(&window_json(local_data)?, alive).filter(|port| answers(*port))
+pub fn find(local_data: Option<PathBuf>, dev: Option<&str>) -> Option<u16> {
+    port_in(&window_json(local_data, dev)?, alive).filter(|port| answers(*port))
 }
 
 /// Something is listening on `127.0.0.1:<port>`, asked for at most a second.
@@ -145,6 +152,20 @@ mod tests {
     fn a_pid_that_is_not_running_is_not_alive() {
         assert!(alive(std::process::id()));
         assert!(!alive(u32::MAX - 1));
+    }
+
+    // Both assume `ALEXIA_V3_DATA` is not set where the tests run; it wins over either folder.
+    #[test]
+    fn dev_window_json_is_in_the_dev_folder() {
+        let base = std::env::temp_dir().join("alexia-p7-53");
+        assert_eq!(window_json(Some(base.clone()), Some("Alexia Dev")), Some(base.join("Alexia Dev Hub").join("window.json")));
+        assert_eq!(window_json(None, Some("Alexia Dev")), None, "never AlexiaHub, even with no local data");
+    }
+
+    #[test]
+    fn real_window_json_is_unchanged() {
+        let base = std::env::temp_dir().join("alexia-p7-53");
+        assert_eq!(window_json(Some(base.clone()), None), Some(base.join("AlexiaHub").join("window.json")));
     }
 
     #[test]

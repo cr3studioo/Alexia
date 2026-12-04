@@ -25,7 +25,8 @@
 2. **Licence.** Every crate is `license = "AGPL-3.0-only"`, set once in `[workspace.package]`.
    Every `.rs` file starts with `// SPDX-License-Identifier: AGPL-3.0-only`.
 3. **No secrets in files.** Secrets live in Windows Credential Manager through the `keyring`
-   crate (service `alexia`, account `<owner>.<key>`, the v2 naming), or in environment variables
+   crate (service `alexia`, or (P7-53) `ALEXIA_HUB_KEYCHAIN` when it is a plain name
+   `[A-Za-z0-9._-]+`, read once; account `<owner>.<key>`, the v2 naming), or in environment variables
    for CI. Never in the database, never in logs, specs, tests or fixtures.
    (V3-1) The environment variable is `ALEXIA_SECRET_<OWNER>_<KEY>`: owner and key uppercased,
    every character that is not A-Z or 0-9 becomes `_` (`_core.telegram_bot_token` →
@@ -2423,6 +2424,13 @@ page answers 503 "The window's files were not found. Set ALEXIA_UI_DIR."
 (P7-52) `ALEXIA_V2_DATA` v2's absolute data folder, set by the desktop shell to
 `<local data>/<DEV or "Alexia">`; read by `run` only; relative → ignored with a warning; unset →
 nothing new.
+(P7-53) Set by the desktop shell only when it was compiled as Alexia Dev (`DEV`), never by the
+real app: `ALEXIA_V3_DATA` `<local data>/<DEV> Hub` (one already in the shell's environment, if
+absolute, wins), where the shell also looks for `window.json`; `ALEXIA_HUB_KEYCHAIN` the hub's
+keychain service (`get`/`set`/`delete`), `<vault::SERVICE>.hub`, default `alexia`;
+`ALEXIA_V2_KEYCHAIN` the service `secrets::read_v2_vault` reads, `vault::SERVICE`, default
+`dev.alexia.app`. Both are read once (`OnceLock`); a value that is not `[A-Za-z0-9._-]+` gives
+the default with a warning.
 
 The Ask seam (review 2): the asker is built on the `ChannelSet` before the agent, and the agent
 before the gateway, so nothing is set after construction except `host.set_upcalls`,

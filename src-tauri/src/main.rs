@@ -329,7 +329,7 @@ fn hub_command(app: &AppHandle, port: u16) -> Result<Command, Box<dyn std::error
     let node = StdCommand::from(app.shell().sidecar("alexia-core")?).get_program().to_owned();
     let ui = Some(resources.join("ui")).filter(|dir| dir.join("index.html").is_file());
     let ui = ui.or_else(|| std::env::var_os("ALEXIA_UI_DIR").map(Into::into));
-    Ok(app
+    let command = app
         .shell()
         .command(exe)
         .env_clear()
@@ -343,7 +343,17 @@ fn hub_command(app: &AppHandle, port: u16) -> Result<Command, Box<dyn std::error
         .env("ALEXIA_WINDOW_PORT", port.to_string())
         // Its stdin closing is its stop, so a quit stops its plugins and records a clean stop.
         .env("ALEXIA_HUB_STOP_ON_EOF", "1")
-        .args(["run"]))
+        .args(["run"]);
+    // P7-53: Alexia Dev's hub has its own folder and keychain service, and reads v2's vault from
+    // the dev shell's own service, so a preview never runs on the real store or secrets.
+    if let Some(dev) = DEV {
+        let data = hub::data_dir(app.path().local_data_dir().ok(), Some(dev)).ok_or("Alexia Dev's hub folder could not be found.")?;
+        return Ok(command
+            .env("ALEXIA_V3_DATA", data)
+            .env("ALEXIA_HUB_KEYCHAIN", format!("{}.hub", vault::SERVICE))
+            .env("ALEXIA_V2_KEYCHAIN", vault::SERVICE));
+    }
+    Ok(command)
 }
 
 /// Set on the way out, so a hub stopped by quitting is not started again behind it.
@@ -387,7 +397,7 @@ fn navigate(app: &AppHandle, port: u16) {
 /// Attach to the hub already running, or start one; on failure the starting page says why.
 fn launch(app: &AppHandle, lapse: u32) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let result = match hub::find(app.path().local_data_dir().ok()) {
+    let result = match hub::find(app.path().local_data_dir().ok(), DEV) {
         Some(port) => {
             attach(app, port, lapse, generation);
             Ok(())
