@@ -183,8 +183,8 @@ test('the layout key is the same in the head script and in board.ts', () => {
 
 test('every core page has its markup, once, and the UI names no plugin', () => {
   const html = readFileSync(join(ui, 'index.html'), 'utf8')
-  // Local stats is drawn by pages.ts; every other core page is in the markup.
-  for (const page of CORE_PAGES.filter((one) => one.id !== 'local-stats')) {
+  // Local stats is drawn by pages.ts and Automations by automations.ts; every other core page is in the markup.
+  for (const page of CORE_PAGES.filter((one) => one.id !== 'local-stats' && one.id !== 'automations')) {
     expect(html.split(`data-page="${page.id}"`).length - 1, page.id).toBe(1)
   }
   for (const file of ['pages.ts', 'board.ts', 'layout.ts']) {
@@ -758,7 +758,7 @@ const pointer = (target: HTMLElement, type: string, x: number, y = 0): void => {
 const saves = (sent: readonly { path: string; body: unknown }[]): Layout[] =>
   sent.filter((one) => one.path === '/api/setup').map((one) => (one.body as { layout: Layout }).layout)
 const drawnAt = (root: HTMLElement): string[] =>
-  CORE_PAGES.filter((one) => one.id !== 'local-stats').map((one) => {
+  CORE_PAGES.filter((one) => one.id !== 'local-stats' && one.id !== 'automations').map((one) => {
     const style = pageEl(root, one.id).style
     return `${one.id} ${style.left} ${style.top} ${style.width} ${style.height}`
   })
@@ -911,7 +911,7 @@ test('General shows no Remove in its bar, and every other core page does', () =>
   const { board, root } = mountAt(1440, 900)
   board.edit(true)
   const bar = root.querySelector<HTMLElement>('.page-bar')!
-  for (const page of CORE_PAGES.filter((one) => one.id !== 'local-stats')) {
+  for (const page of CORE_PAGES.filter((one) => one.id !== 'local-stats' && one.id !== 'automations')) {
     pageEl(root, page.id).querySelector<HTMLButtonElement>(':scope > .page-grab')!.click()
     expect(bar.hidden, page.id).toBe(false)
     const remove = [...bar.querySelectorAll('button')].some((b) => b.textContent === 'Remove')

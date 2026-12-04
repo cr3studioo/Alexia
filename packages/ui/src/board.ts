@@ -69,6 +69,7 @@ import {
   reconcile,
   rememberedPages,
 } from './pages.js'
+import { mountAutomations } from './automations.js'
 import { temps } from './desktop.js'
 import { el, refreshDriven, type WidgetHost } from './widgets.js'
 
@@ -301,6 +302,13 @@ export function mountBoard(root: HTMLElement, token: string, options: BoardOptio
       )
       if (host && moves(pane)) hosts.set(info.id, host)
       else hosts.delete(info.id)
+      return
+    }
+    if (info.id === 'automations') {
+      // Mounted once while on the board: a redraw would drop a new hook's secret, shown once.
+      if (drawnAs.has(info.id)) return
+      drawnAs.set(info.id, '')
+      mountAutomations(section, token)
       return
     }
     if (info.id === 'local-stats') {
