@@ -1,0 +1,27 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "hook-bridge",
+  "name": "Webhooks",
+  "summary": "Calls your own webhooks (Zapier, IFTTT, Make, n8n, Home Assistant) — only the ones you list.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": { "run": "node", "args": ["index.js"] },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.request", "why": "To call the webhook addresses you list here, and no others." }
+  ],
+  "provides": ["webhook.send"],
+  "settings": [
+    {
+      "type": "text",
+      "key": "hooks",
+      "label": "Your webhooks",
+      "multiline": true,
+      "placeholder": "lights = https://example.org/webhook/abc",
+      "hint": "One per line: name = https://… Only these addresses are ever called. http works only for a private IP address on your own network."
+    }
+  ]
+}
