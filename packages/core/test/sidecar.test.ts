@@ -107,7 +107,7 @@ test('the windows wait for the hub: the starting page first, the hub only once i
   expect(source).toMatch(/if hub::answers\(port\) \{\s*return navigate\(&waiting, port\);/)
   expect(source).toMatch(/window\.navigate\(url\.clone\(\)\)/)
   // Never the edge of the screen.
-  expect(source.slice(source.indexOf('fn navigate('))).toMatch(/if label != "control" \{\s*let _ = window\.navigate/)
+  expect(source.slice(source.indexOf('fn navigate('))).toMatch(/if label != "control" && label != "orb" \{\s*let _ = window\.navigate/)
   // The page's *Try again* is an event this process listens for, by the same name.
   const page = files(['src-tauri/placeholder/index.html'])[0]?.text ?? ''
   expect(page).toContain("emit('start-core-again')")
