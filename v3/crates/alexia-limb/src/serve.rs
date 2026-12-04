@@ -220,7 +220,7 @@ fn presence_tool() -> Tool {
         name: PRESENCE_TOOL.into(),
         title: Some("Presence".into()),
         description: Some(
-            "How long since someone last used this device's keyboard or mouse, and whether it is locked."
+            "How long since someone last used this device's keyboard or mouse, whether it is locked, and its battery, CPU, memory, disk and GPU."
                 .into(),
         ),
         input_schema: json!({ "type": "object", "properties": {} }),
@@ -247,7 +247,11 @@ fn text_result(
 }
 
 async fn presence(facts: &Facts) -> CallToolResult {
-    match alexia_mesh::presence::idle_now().await {
+    let (idle, vitals) = tokio::join!(
+        alexia_mesh::presence::idle_now(),
+        alexia_mesh::vitals::now()
+    );
+    match idle {
         Some(idle) => {
             let secs = idle.idle_ms / 1000;
             let state = if idle.locked { "locked" } else { "unlocked" };
@@ -256,6 +260,7 @@ async fn presence(facts: &Facts) -> CallToolResult {
             s.insert("platform".into(), json!(facts.platform));
             s.insert("idleMs".into(), json!(idle.idle_ms));
             s.insert("locked".into(), json!(idle.locked));
+            s.insert("vitals".into(), vitals);
             text_result(
                 format!(
                     "{} was last used {secs} s ago and is {state}.",

@@ -26,6 +26,8 @@ mod upcalls;
 use upcalls::Forward;
 #[path = "voice.rs"]
 mod voice;
+#[path = "window.rs"]
+mod window;
 
 const USAGE: &str = "\
 usage:
@@ -579,6 +581,18 @@ async fn run() -> Res<()> {
                 voice::LimbVoice::new(node.clone(), DeviceId(hub.id.clone()), store.clone());
             tokio::spawn(voice.run(stop_voice.clone()))
         });
+    // The hub's window for the desktop app here, while this limb runs.
+    let window_file = layout.root.join("window.json");
+    let window_task = hubs(&store)
+        .ok()
+        .and_then(|h| h.into_iter().next())
+        .map(|hub| {
+            tokio::spawn(window::serve(
+                node.clone(),
+                DeviceId(hub.id),
+                window_file.clone(),
+            ))
+        });
     println!(
         "The limb is running as {}. Press Ctrl+C to stop.",
         node.name()
@@ -618,6 +632,10 @@ async fn run() -> Res<()> {
         closed.cancel();
     }
     stop_voice.cancel();
+    if let Some(task) = window_task {
+        task.abort();
+        let _ = std::fs::remove_file(&window_file);
+    }
     if let Some(task) = voice_task {
         let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
     }

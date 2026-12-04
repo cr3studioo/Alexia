@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use alexia_core::tools::Prefer;
 use alexia_core::{Bus, Event, Origin};
-use alexia_mcp::{Dial, DialError, McpHost, PluginId, PluginState};
+use alexia_mcp::{CallCtx, Dial, DialError, McpHost, PluginId, PluginState};
 use alexia_mesh::link::into_stdio;
 use alexia_mesh::node::{Node, NodeConfig};
 use alexia_mesh::ops::HubOp;
@@ -52,6 +52,8 @@ const ACTIVE_MS: u64 = 60_000;
 /// running hub last saw of each device, for `alexia-hub devices`.
 const SERVERS: &str = "servers";
 pub const LIVE: &str = "devices.live";
+/// kv `_core`: each device's last vitals and presence, and the hub's own, with `at` (Devices page).
+pub const VITALS: &str = "devices.vitals";
 /// (P5-07) The phone's gateway channel; its chat is the device id.
 pub const PHONE: &str = "phone";
 
@@ -398,6 +400,7 @@ impl Mesh {
                     _ = tick.tick() => {
                         task.sync().await;
                         task.retry().await;
+                        task.vitals().await;
                         if opts.hub_idle {
                             if let Some(i) = presence::idle_now().await {
                                 task.presence.report(HUB, i.idle_ms, i.locked, now_ms());
@@ -667,6 +670,46 @@ impl Loop {
             if let Ok(reach @ (Reach::Direct | Reach::Relayed)) = self.node.connect(&device).await {
                 self.event(MeshEvent::Online { device, reach }).await;
             }
+        }
+    }
+
+    /// kv `devices.vitals`: the hub's own vitals and each running device's `device.presence`.
+    /// A device that does not answer keeps its last entry, so the page can say when it was.
+    async fn vitals(&self) {
+        let mut all = match self.store.kv_get("_core", VITALS) {
+            Ok(Some(Value::Object(m))) => m,
+            _ => serde_json::Map::new(),
+        };
+        let mut hub = alexia_mesh::vitals::now().await;
+        hub["at"] = json!(now_ms());
+        all.insert(HUB.into(), hub);
+        let running: Vec<String> = self
+            .host
+            .plugins()
+            .into_iter()
+            .filter(|p| p.state == PluginState::Running)
+            .map(|p| p.id.0)
+            .collect();
+        for row in self.store.devices().unwrap_or_default() {
+            if is_phone(&row) || !running.contains(&row.id) {
+                continue;
+            }
+            let id = PluginId(row.id.clone());
+            let call = self.host.call_tool(
+                &id,
+                "device.presence",
+                serde_json::Map::new(),
+                CallCtx::default(),
+            );
+            if let Ok(Ok(r)) = tokio::time::timeout(Duration::from_secs(10), call).await {
+                if let Some(mut s) = r.structured_content {
+                    s.insert("at".into(), json!(now_ms()));
+                    all.insert(row.id, Value::Object(s));
+                }
+            }
+        }
+        if let Err(e) = self.store.kv_set("_core", VITALS, &Value::Object(all)) {
+            tracing::warn!("the devices' vitals were not saved: {e}");
         }
     }
 

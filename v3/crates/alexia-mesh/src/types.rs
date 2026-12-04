@@ -182,6 +182,9 @@ pub const OP_FACE: &str = "/alexia/face/1";
 pub const PHONE_PATH: &str = "/alexia/phone/1";
 /// (P6, D-P6-4) Device → hub, POST, duplex ndjson: the device's mic up, the hub's speech down.
 pub const VOICE_PATH: &str = "/alexia/voice/1";
+/// Computer → hub, POST, duplex ndjson: one TCP connection to the hub's window, as base64 lines
+/// (window.rs). For a computer's app showing the hub's chats; never for a phone.
+pub const WINDOW_PATH: &str = "/alexia/window/1";
 /// `Hello.platform` of an iPhone. A limb with this platform is a phone: it dials, it is never dialled.
 pub const PLATFORM_IOS: &str = "ios";
 pub const KEEPALIVE_MS: u64 = 5_000;

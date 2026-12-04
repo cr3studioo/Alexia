@@ -49,6 +49,7 @@ pub mod scan;
 mod state;
 
 mod automations;
+mod devices;
 mod imports;
 mod scripts;
 mod skins;
@@ -229,6 +230,7 @@ fn app(api: Arc<Api>) -> axum::Router {
         .merge(imports::routes())
         .merge(scripts::routes())
         .merge(automations::routes())
+        .merge(devices::routes())
         .fallback(|| async { json::empty(404) })
         .method_not_allowed_fallback(|| async { json::empty(404) })
         // Inside the gate: only the window's own `/api/state` moves it to another chat (HB-04).

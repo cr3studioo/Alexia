@@ -11,7 +11,9 @@ pub mod phone;
 pub mod presence;
 pub mod qr;
 mod types;
+pub mod vitals;
 pub mod voice;
+pub mod window;
 pub mod wol;
 
 pub use error::*;

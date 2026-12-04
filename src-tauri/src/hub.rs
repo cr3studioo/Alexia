@@ -63,6 +63,26 @@ pub fn find(local_data: Option<PathBuf>, dev: Option<&str>) -> Option<u16> {
     port_in(&window_json(local_data, dev)?, alive).filter(|port| answers(*port))
 }
 
+/// The hub on another computer, through this computer's limb (`<data>/limb/window.json`): only
+/// when an HTTP request through it is answered, since the limb's port takes a connection even
+/// while the hub is out of reach.
+pub fn find_limb(local_data: Option<PathBuf>, dev: Option<&str>) -> Option<u16> {
+    let file = data_dir(local_data, dev)?.join("limb").join("window.json");
+    port_in(&file, alive).filter(|port| answers_http(*port))
+}
+
+/// An HTTP answer from `127.0.0.1:<port>` within three seconds.
+fn answers_http(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut tcp) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1)) else {
+        return false;
+    };
+    let _ = tcp.set_read_timeout(Some(Duration::from_secs(3)));
+    let asked = format!("HEAD / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let mut head = [0u8; 8];
+    tcp.write_all(asked.as_bytes()).is_ok() && tcp.read_exact(&mut head).is_ok() && &head == b"HTTP/1.1"
+}
+
 /// Something is listening on `127.0.0.1:<port>`, asked for at most a second.
 pub fn answers(port: u16) -> bool {
     TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1)).is_ok()

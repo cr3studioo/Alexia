@@ -36,7 +36,7 @@ use crate::node::Node;
 use crate::ops::{self, HubOp};
 use crate::{
     DeviceId, Error, Result, KEEPALIVE_MS, LINK_PATH, OP_FACE, OP_KILL, OP_PRESENCE, PHONE_PATH,
-    PLATFORM_IOS, VOICE_PATH,
+    PLATFORM_IOS, VOICE_PATH, WINDOW_PATH,
 };
 
 /// How long the hub waits for the limb's answer to a dial: connect's own dial timeout.
@@ -76,6 +76,11 @@ impl Node {
     /// errors as `dial_hub`: NotPaired, Unreachable within 15 s, Refused on connect's codes.
     pub async fn dial_voice(&self, hub: &DeviceId) -> Result<Link> {
         self.dial_path(hub, VOICE_PATH).await
+    }
+
+    /// Computer → hub: POST {bridge}/{hub endpoint}{WINDOW_PATH}, one window connection (window.rs).
+    pub async fn dial_window(&self, hub: &DeviceId) -> Result<Link> {
+        self.dial_path(hub, WINDOW_PATH).await
     }
 
     /// A duplex line stream to `device`'s operation at `path`.
@@ -166,6 +171,17 @@ impl Node {
     ) -> Result<()> {
         let host = host_service(self)?;
         *lock(&host.on_voice) = Some(Arc::new(on_voice));
+        register(self, &host).await
+    }
+
+    /// Hub: register the `window` operation (POST WINDOW_PATH) and hand each accepted link to
+    /// `on_window`. 403 unless the peer is a paired, non-revoked limb that is not a phone.
+    pub async fn accept_window(
+        self: &Arc<Self>,
+        on_window: impl Fn(DeviceId, Link) + Send + Sync + 'static,
+    ) -> Result<()> {
+        let host = host_service(self)?;
+        *lock(&host.on_window) = Some(Arc::new(on_window));
         register(self, &host).await
     }
 }
@@ -353,6 +369,7 @@ struct Host {
     on_link: Mutex<Option<OnLink>>,
     on_phone: Mutex<Option<OnLink>>,
     on_voice: Mutex<Option<OnLink>>,
+    on_window: Mutex<Option<OnLink>>,
     on_op: Mutex<Option<OnOp>>,
 }
 
@@ -386,6 +403,7 @@ fn host_service(node: &Arc<Node>) -> Result<Arc<Host>> {
         on_link: Mutex::new(None),
         on_phone: Mutex::new(None),
         on_voice: Mutex::new(None),
+        on_window: Mutex::new(None),
         on_op: Mutex::new(None),
     });
     tokio::spawn(accept(listener, Arc::downgrade(node), host.clone()));
@@ -404,6 +422,9 @@ async fn register(node: &Node, host: &Host) -> Result<()> {
     }
     if lock(&host.on_voice).is_some() {
         operations.push(json!({ "name": "speech", "method": "POST", "path": VOICE_PATH }));
+    }
+    if lock(&host.on_window).is_some() {
+        operations.push(json!({ "name": "window", "method": "POST", "path": WINDOW_PATH }));
     }
     if lock(&host.on_op).is_some() {
         for (name, path) in [
@@ -531,6 +552,16 @@ async fn serve(node: &Weak<Node>, host: &Host, request: Request<Incoming>) -> Re
             return answer(StatusCode::FORBIDDEN, r#"{"error":"not a device"}"#);
         }
         return linked(request, device, &*on_voice);
+    }
+    if path == WINDOW_PATH {
+        let Some(on_window) = lock(&host.on_window).clone() else {
+            return answer(StatusCode::NOT_FOUND, r#"{"error":"not found"}"#);
+        };
+        // The hub's window is for its computers: a phone has its own app and line.
+        if peer.role != "limb" || peer.platform == PLATFORM_IOS {
+            return answer(StatusCode::FORBIDDEN, r#"{"error":"not a computer"}"#);
+        }
+        return linked(request, device, &*on_window);
     }
     if [OP_KILL, OP_PRESENCE, OP_FACE].contains(&path.as_str()) {
         let Some(on_op) = lock(&host.on_op).clone() else {

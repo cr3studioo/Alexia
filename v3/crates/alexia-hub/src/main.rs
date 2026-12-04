@@ -876,6 +876,20 @@ async fn serve(
         });
     }
     tracing::info!("the window answers on 127.0.0.1:{port}");
+    // The same window for the owner's other computers, through their limbs (mesh window.rs).
+    if let Some(m) = &mesh {
+        let tunnel = move |_, link| {
+            tokio::spawn(async move {
+                match tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+                    Ok(tcp) => alexia_mesh::window::tunnel(link, tcp).await,
+                    Err(e) => tracing::warn!("a computer's window found no window ({e})"),
+                }
+            });
+        };
+        if let Err(e) = m.node.accept_window(tunnel).await {
+            tracing::warn!("other computers can't open the window: {e}");
+        }
+    }
 
     tracker.spawn(watchdog::heartbeat(store.clone(), root.child_token()));
     let invalidate = fast_chat.clone();

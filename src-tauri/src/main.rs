@@ -402,7 +402,9 @@ fn navigate(app: &AppHandle, port: u16) {
 /// Attach to the hub already running, or start one; on failure the starting page says why.
 fn launch(app: &AppHandle, lapse: u32) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let result = match hub::find(app.path().local_data_dir().ok(), DEV) {
+    let local = app.path().local_data_dir().ok();
+    // A hub here first; else the owner's hub on another computer, through the limb here.
+    let result = match hub::find(local.clone(), DEV).or_else(|| hub::find_limb(local, DEV)) {
         Some(port) => {
             attach(app, port, lapse, generation);
             Ok(())
