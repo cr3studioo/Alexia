@@ -8,11 +8,10 @@
 //! before the plugin hears of it. Message text and pairing codes are never logged.
 
 use std::collections::{HashMap, VecDeque};
-use std::hash::BuildHasher;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use alexia_core::Budget;
 use alexia_store::{now_ms, Content, Ms, Store};
@@ -92,6 +91,11 @@ const POLL_MS: u32 = 25_000;
 /// Wrong codes per chat per [`GUESS_WINDOW_MS`]; past them the chat is ignored for the hour.
 const GUESSES: usize = 5;
 const GUESS_WINDOW_MS: Ms = 60 * 60 * 1000;
+/// kv `{"at": [ms, …]}`: the service's wrong codes from any chat in the last [`GUESS_WINDOW_MS`].
+const MISSES: &str = "bridge_misses";
+/// Wrong codes per service per [`GUESS_WINDOW_MS`], all chats together; past them every guess is
+/// ignored, so more accounts do not buy more tries.
+const SERVICE_GUESSES: usize = 20;
 /// Numbered replies a notice offers ("Reply 1 for …").
 const BUTTONS: usize = 5;
 /// Ids of messages sent here that are remembered, so one coming back in a poll is not heard.
@@ -108,15 +112,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// shortcut: std's per-process-seeded SipHash over the clock, as the chat channel's code; take a
-/// CSPRNG crate if anything here ever needs real randomness.
-fn new_code() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let r = std::collections::hash_map::RandomState::new().hash_one(nanos);
-    (100_000 + r % 900_000).to_string()
+/// A six-digit code, `100000..=999999`, from the OS random source; rejection sampling keeps every
+/// code equally likely. If the OS source fails there is no code and no pairing, never a clock one.
+fn new_code() -> Result<String> {
+    const SPAN: u32 = 900_000;
+    // The largest multiple of SPAN that fits in a u32: draws at or past it would favour low codes.
+    const LIMIT: u32 = u32::MAX - u32::MAX % SPAN;
+    loop {
+        let mut b = [0u8; 4];
+        getrandom::getrandom(&mut b)
+            .map_err(|_| Error::Service("The system could not make a pairing code.".into()))?;
+        let r = u32::from_le_bytes(b);
+        if r < LIMIT {
+            return Ok((100_000 + r % SPAN).to_string());
+        }
+    }
 }
 
 /// yes/y/ano/jo/ok/👍 → true; no/n/ne/👎 → false; case- and space-insensitive.
@@ -231,9 +241,21 @@ impl PluginChannel {
         {
             return Ok(code);
         }
-        let code = new_code();
+        let code = new_code()?;
         self.store.kv_set(NS, &key, &json!(code))?;
         Ok(code)
+    }
+
+    /// The service's wrong codes still inside the window, oldest first: kv
+    /// `_core`/`bridge_misses.<service>`.
+    fn service_misses(&self, now: Ms) -> Result<Vec<Ms>> {
+        let mut at: Vec<Ms> = self
+            .store
+            .kv_get(NS, &format!("{MISSES}.{}", self.name))?
+            .and_then(|v| serde_json::from_value(v.get("at")?.clone()).ok())
+            .unwrap_or_default();
+        at.retain(|t| now - t < GUESS_WINDOW_MS);
+        Ok(at)
     }
 
     /// The paired chats: kv `_core`/`bridge_owners.<service>` (a JSON array of chat ids).
@@ -437,7 +459,7 @@ impl PluginChannel {
         {
             let now = now_ms();
             let mut misses = lock(&self.misses);
-            // shortcut: in memory, so a restart grants five more tries; keep it in kv if it bites.
+            // Per chat, in memory; the service-wide limit below is the one kept in kv.
             misses.retain(|_, at| {
                 at.retain(|t| now - t < GUESS_WINDOW_MS);
                 !at.is_empty()
@@ -446,14 +468,32 @@ impl PluginChannel {
                 return Ok(());
             }
         }
+        let now = now_ms();
+        let mut service = self.service_misses(now)?;
+        if service.len() >= SERVICE_GUESSES {
+            return Ok(());
+        }
         if guess != self.pairing_code()? {
             lock(&self.misses)
                 .entry(m.chat.clone())
                 .or_default()
-                .push(now_ms());
+                .push(now);
+            service.push(now);
+            self.store.kv_set(
+                NS,
+                &format!("{MISSES}.{}", self.name),
+                &json!({ "at": service }),
+            )?;
+            // Every fifth wrong code gets a new code, so the guesses so far tell nothing.
+            if service.len() % GUESSES == 0 {
+                self.store
+                    .kv_set(NS, &format!("{CODE}.{}", self.name), &json!(new_code()?))?;
+            }
             return Ok(());
         }
         lock(&self.misses).remove(&m.chat);
+        self.store
+            .kv_delete(NS, &format!("{MISSES}.{}", self.name))?;
         let mut who = self.owners()?;
         if !who.contains(&m.chat) {
             who.push(m.chat.clone());
@@ -462,7 +502,7 @@ impl PluginChannel {
             .kv_set(NS, &format!("{OWNERS}.{}", self.name), &json!(who))?;
         // A used code is spent: one screenshot must not be a permanent way in.
         self.store
-            .kv_set(NS, &format!("{CODE}.{}", self.name), &json!(new_code()))?;
+            .kv_set(NS, &format!("{CODE}.{}", self.name), &json!(new_code()?))?;
         // The chat that paired is where Alexia speaks when nothing asked her.
         self.store.channel_session(self.name, &m.chat)?;
         self.store.set_primary_chat(self.name, &m.chat)?;

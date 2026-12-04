@@ -17,6 +17,8 @@ import { fromSegments, validate } from './srt.js'
  */
 
 const CEILING_MS = 30 * 60_000
+/** Well inside the host's two-minute quiet limit on a call. */
+const BEAT_MS = 30_000
 // shortcut: speech is timed by cutting it into fixed pieces, so a word can be split at an edge;
 // use real segment times once `voice.transcribe` gives them.
 const PIECE_S = 10
@@ -229,12 +231,17 @@ async function main() {
   const calls = (ctx) => {
     let base = 0
     let last = -1
+    let said = 'Working'
     const climb = (value, message) => {
       if (value <= last) return
       last = value
+      if (message) said = message
       alexia.progress(ctx, value, base + 100, message)
     }
     return {
+      // A transcription or an ffmpeg run of unknown length can sit on one value for minutes;
+      // a hair more keeps the host's call open (P7-42) and the bar still only climbs.
+      beat: () => climb(Math.max(last, 0) + 0.001, said),
       signal: ctx?.mcpReq?.signal,
       program: () =>
         program(ctx?.mcpReq?.signal, (done, total) => {
@@ -278,7 +285,13 @@ async function main() {
   for (const [name, description, properties, required] of TOOLS) {
     tool(name, `${description} Saves a new file beside the original.`, properties, required, false, async (args, ctx) => {
       const { work, how } = run(ctx)
-      const made = await work.make(name, args, how)
+      const beating = setInterval(how.beat, BEAT_MS)
+      let made
+      try {
+        made = await work.make(name, args, how)
+      } finally {
+        clearInterval(beating)
+      }
       return reply(made, `Saved ${made.path} (${made.sizeMb} MB, ${Math.round(made.durationS)} s).`)
     })
   }

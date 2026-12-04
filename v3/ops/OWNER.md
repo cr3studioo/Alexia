@@ -309,3 +309,6 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Reply "A-46 go" (Telegram or chat) when you sit down; the CEO starts the guide. Accounts it will ask for are listed in A-37 (WhatsApp/Signal optional). Quick try now: in the Alexia window add the Automations page (Add page), or message her "/think on" then a hard question.
 **Until then:** P7 follow-up planning (the LATER list) goes ahead; nothing waits except P7-40.
 **Answer:**
+
+## A-47 · 2026-12-04 11:45 · answered (owner, in CEO #39 chat)
+**Owner:** Do not use c2 until the owner says otherwise. Start every CEO and worker on c1, even when usage.ps1 says "Use next: c2". If c1 is full, wait for its reset (Start-Sleep) instead of switching.

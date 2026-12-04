@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { forCmd, withApprovals } from './approve.js'
+import { heartbeat } from './heartbeat.js'
 
 /**
  * Claude Code (M4-7, D53) — built, shipped **off**, and never auto-enabled.
@@ -153,6 +154,9 @@ const coded = alexia.tool(
     if (said === '') return { isError: true, content: [{ type: 'text', text: 'There was no task.' }] }
 
     const started = Date.now()
+    // Claude Code says nothing until it is done; the beat keeps the host's call open (P7-42).
+    let beats = 0
+    const stop = heartbeat(() => alexia.progress(ctx, ++beats, undefined, 'Working'))
     try {
       // Unless the owner chose `never`, Claude Code asks them before it edits or runs anything:
       // through approve-server.js, this plugin's one-job socket and the host's elicitation.
@@ -166,6 +170,8 @@ const coded = alexia.tool(
       return { content: [{ type: 'text', text: out || 'It finished and said nothing.' }] }
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: String(error?.message ?? error) }] }
+    } finally {
+      stop()
     }
   },
 )
