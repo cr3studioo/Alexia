@@ -335,6 +335,8 @@ fn hub_command(app: &AppHandle, port: u16) -> Result<Command, Box<dyn std::error
         .env_clear()
         .envs(std::env::vars_os().filter(|(name, _)| passes(name)))
         .envs(std::env::var_os("ALEXIA_V3_DATA").map(|data| ("ALEXIA_V3_DATA", data)))
+        // P7-52: v2's data folder (the dev copy in Alexia Dev), imported on the hub's first start.
+        .envs(app.path().local_data_dir().ok().map(|base| ("ALEXIA_V2_DATA", base.join(DEV.unwrap_or("Alexia")))))
         .envs(ui.map(|ui: std::path::PathBuf| ("ALEXIA_UI_DIR", ui)))
         // An unbundled dev run has no sidecar; the hub then takes `node` from PATH.
         .envs(Some(node).filter(|node| std::path::Path::new(node).is_file()).map(|node| ("ALEXIA_NODE", node)))
