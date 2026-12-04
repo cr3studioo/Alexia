@@ -95,9 +95,9 @@ export async function writeNew(folder, stem, content) {
 }
 
 /** A maths answer as a tool result: "= value" with the LaTeX alongside; a MathsError is the tool's error. */
-function worked(work) {
+async function worked(work) {
   try {
-    const { text, ...structured } = work()
+    const { text, ...structured } = await work()
     return say(text, structured)
   } catch (error) {
     if (error instanceof MathsError) return fail(error.message)
@@ -110,23 +110,23 @@ const equals = (out, value) => ({ text: `= ${value}`, ...out })
 /** The maths tools. They need nothing handed to them. */
 export const mathsTools = {
   calc: ({ expr } = {}) =>
-    worked(() => {
-      const out = calc(expr)
+    worked(async () => {
+      const out = await calc(expr)
       return equals(out, out.value)
     }),
   simplify: ({ expr } = {}) =>
-    worked(() => {
-      const out = simplify(expr)
+    worked(async () => {
+      const out = await simplify(expr)
       return equals(out, out.expr)
     }),
   derivative: ({ expr, variable } = {}) =>
-    worked(() => {
-      const out = derivative(expr, variable)
+    worked(async () => {
+      const out = await derivative(expr, variable)
       return equals(out, out.expr)
     }),
   solve: ({ equation, variable } = {}) =>
-    worked(() => {
-      const out = solve(equation, variable)
+    worked(async () => {
+      const out = await solve(equation, variable)
       const latex = out.solutions.map((s) => `${variable.trim()} = ${tex(s)}`).join(', ')
       if (out.solutions.length > 0) return equals({ ...out, latex }, out.solutions.join(', '))
       const text = out.method === 'numeric' ? 'No real solution found between -1e6 and 1e6.' : 'There is no solution.'
