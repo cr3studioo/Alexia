@@ -20,3 +20,7 @@ rusqlite.workspace = true
 sqlite-vec = "0.1.6"
 # TR-09: the database key. std has no CSPRNG; this is the OS RNG (already in the lock file).
 getrandom = "0.2"
+
+# iOS build fix: on iOS the keychain store refuses to build without `protected`.
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }

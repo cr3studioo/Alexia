@@ -23,11 +23,15 @@ targets:
         embed: true
       - framework: ../../v3/target/AlexiaCore.xcframework
         embed: false
+      # iOS build fix: the Rust core (netdev, n0_dns_resolver) calls SystemConfiguration.
+      - sdk: SystemConfiguration.framework
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: dev.alexia.phone
       INFOPLIST_FILE: Alexia/Info.plist
       CODE_SIGN_ENTITLEMENTS: Alexia/Alexia.entitlements
-      SWIFT_INCLUDE_PATHS: $(SRCROOT)/../../v3/crates/alexia-phone/include
+      # iOS build fix: Xcode 27 already copies the xcframework's headers (and their
+      # module map) into the build products, so this path defined AlexiaPhoneFFI twice.
+      # SWIFT_INCLUDE_PATHS: $(SRCROOT)/../../v3/crates/alexia-phone/include
   AlexiaWidgets:
     type: app-extension
     platform: iOS

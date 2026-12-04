@@ -41,3 +41,11 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# iOS build fix: libc 0.2.191 lacks in6_ifreq and <net/route.h>
+# constants on iOS. patches/netdev limits that code to macOS; patches/netwatch defines the constants.
+# patches/keyring: keyring 4.2's v1 API had no store on iOS, so the phone core could not start.
+[patch.crates-io]
+netdev = { path = "patches/netdev" }
+netwatch = { path = "patches/netwatch" }
+keyring = { path = "patches/keyring" }

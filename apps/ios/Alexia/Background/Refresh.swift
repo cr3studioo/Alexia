@@ -27,7 +27,7 @@ enum Refresh {
     @MainActor private static var histories = 0
 
     /// Must run before the app finishes launching.
-    static func register() {
+    @MainActor static func register() {
         _ = path // start watching the network now, so it has reported by the time a task asks
         HealthSync.start() // sends when the app becomes active
         _ = BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshID, using: nil) { task in
