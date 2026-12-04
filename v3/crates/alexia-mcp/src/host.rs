@@ -807,11 +807,14 @@ impl McpHost {
         let params = serde_json::to_value(params).expect("serializable");
         // Until this call ends, an `elicitation/create` from the plugin belongs to it.
         let _in_flight = self.inner.in_flight(plugin, ctx.conversation.clone());
+        // Always a progressToken, so a long job can keep its call alive (P7-42). Without a
+        // caller sink the frames go nowhere: the receiver is dropped at once.
+        let progress = ctx.progress.unwrap_or_else(|| tokio::sync::mpsc::channel(1).0);
         let v = conn
             .request(
                 "tools/call",
                 Some(params),
-                ctx.progress,
+                Some(progress),
                 &ctx.cancel,
                 timeout,
             )
