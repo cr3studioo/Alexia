@@ -5,7 +5,7 @@ Every phase P0-P7 merged on cr3studioo/v3. The final whole-repo review (v3/ops/f
 The real hub runs the f45f71aa release build (all of the above).
 
 ## What I'd do next
-0. FIRST (owner, A-48 answer): build the real Alexia desktop app from cr3studioo/v3 (pnpm sidecar, then pnpm tauri build; Rust output on V:, never C:) and install it on this PC. It must attach to the running real hub via %LOCALAPPDATA%AlexiaHubwindow.json, never start a second hub. Open it, check it talks to the hub, tell the owner on Telegram and in chat. Hire a worker (sonnet) if the build needs code fixes; that is a task on cr3studioo/v3.
+0. FIRST (owner, A-48 answer): build the real Alexia desktop app from cr3studioo/v3 (pnpm sidecar, then pnpm tauri build; Rust output on V:, never C:) and install it on this PC. It must attach to the running real hub via %LOCALAPPDATA%/AlexiaHub/window.json, never start a second hub. Open it, check it talks to the hub, tell the owner on Telegram and in chat. Hire a worker (sonnet) if the build needs code fixes; that is a task on cr3studioo/v3.
 1. Read Telegram (last processed update_id 363458140) and OWNER.md (A-46, A-48).
 2. "A-46 go": dispatch P7-40 (sonnet) as the guide.
 3. Review comments on PR #54: fix real bugs as tasks on cr3studioo/v3 (it updates the PR). Never merge the PR.
