@@ -1208,3 +1208,4 @@
 - 2026-12-04 CEO #39: P7-48 dispatched (opus, c1) ctx_a9d6fddcacef.
 - 2026-12-04 CEO #39: P7-48 done; Opus review ctx_c186adb26dd4. LATER: OpenCode question can exceed 400 chars with a >310-char folder path.
 - 2026-12-04 CEO #39: P7-45 Opus review changes (fmt; new test reused hook 'big' -> flaky, global secret store). CEO renamed to 'cut', fmt; scripts 15/15 x3, invariants ok. Merged. LATER: 16 KiB cut can turn a split UTF-8 char into U+FFFD (pre-existing).
+- 2026-12-04 CEO #39: P7-48 Opus approve (vitest 61/61, typecheck, lint, invariants). Merged. All P7 follow-ups P7-42..P7-49 merged.
