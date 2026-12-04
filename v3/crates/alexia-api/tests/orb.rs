@@ -290,8 +290,9 @@ async fn page_loads_skin_css() {
         .find(r#"<style id="skin"></style>"#)
         .expect("the skin style");
     assert!(built_in < skin, "{page}");
-    assert!(page
-        .contains("fetch('/api/skins/active.css', { headers: { 'x-alexia-token': token } })"));
+    assert!(
+        page.contains("fetch('/api/skins/active.css', { headers: { 'x-alexia-token': token } })")
+    );
     assert!(page.contains("getElementById('skin').textContent = css"));
     assert!(!page.contains("innerHTML"));
     assert!(page.contains("setInterval(skin, 60000)"));
