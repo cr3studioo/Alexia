@@ -9,6 +9,7 @@ mod carry;
 mod devices;
 mod face;
 mod fallback;
+mod first_run;
 mod kill;
 mod latency;
 mod listen;
@@ -276,14 +277,7 @@ fn log_plugin_events(bus: &Bus) {
 fn open(layout: &Layout) -> Res<(Hub, Vec<PluginId>)> {
     let store = Arc::new(Store::open(&layout.db())?);
     let dirs = plugin_dirs(layout);
-    let enabled: Vec<PluginId> = match store.kv_get("_core", "enabled")? {
-        Some(v) => serde_json::from_value::<Vec<String>>(v)
-            .map_err(|_| "The list of enabled plugins is not readable.")?
-            .into_iter()
-            .map(PluginId)
-            .collect(),
-        None => McpHost::scan(&dirs).into_keys().collect(),
-    };
+    let enabled = enabled_plugins(&store, layout)?;
     let bus = Bus::new(1024);
     log_plugin_events(&bus);
     let sink: EventSink = {
@@ -309,6 +303,18 @@ fn open(layout: &Layout) -> Res<(Hub, Vec<PluginId>)> {
         },
         enabled,
     ))
+}
+
+/// kv `_core`/`enabled`, else every plugin found.
+fn enabled_plugins(store: &Store, layout: &Layout) -> Res<Vec<PluginId>> {
+    Ok(match store.kv_get("_core", "enabled")? {
+        Some(v) => serde_json::from_value::<Vec<String>>(v)
+            .map_err(|_| "The list of enabled plugins is not readable.")?
+            .into_iter()
+            .map(PluginId)
+            .collect(),
+        None => McpHost::scan(&plugin_dirs(layout)).into_keys().collect(),
+    })
 }
 
 /// `open` → `start`, for the verbs that only look at plugins, with no hub running. A plugin whose
@@ -387,7 +393,7 @@ fn every(
     });
 }
 
-/// Spawns the gap announcement. It waits 500 ms, unless `root` is cancelled first.
+/// Spawns an announcement (the offline gap, the v2 import). It waits 500 ms, unless `root` is cancelled first.
 fn announce_gap(tracker: &TaskTracker, root: &CancellationToken, bus: Bus, text: String) {
     let cancel = root.child_token();
     tracker.spawn(async move {
@@ -423,7 +429,15 @@ async fn run() -> Res<()> {
         Err(e) => return Err(e),
     };
     // §2.6 steps 1 and 2: store → bus → host with `NoUpcalls`, not started yet.
-    let (hub, enabled) = open(&layout)?;
+    let (hub, mut enabled) = open(&layout)?;
+    // P7-52: v2's data on the desktop app's first start, before any plugin starts.
+    let brought = first_run::v2_folder()
+        .and_then(|v2| first_run::import(&hub.store, &layout, &v2, secrets::read_v2_vault));
+    if let Some(Ok(_)) = &brought {
+        // v2's kv `_core`/`enabled` and its plugins came over with it.
+        enabled = enabled_plugins(&hub.store, &layout)?;
+    }
+    let brought = brought.map(|r| r.map_or_else(|e| e, |b| b.said()));
     let root = CancellationToken::new();
     {
         let stop = root.clone();
@@ -444,7 +458,7 @@ async fn run() -> Res<()> {
         });
     }
     let tracker = TaskTracker::new();
-    let result = serve(&hub, &enabled, &layout, &root, &tracker).await;
+    let result = serve(&hub, &enabled, &layout, &root, &tracker, brought).await;
     // Every exit after `open` ends here, so plugin children stop and the next boot sees a clean stop.
     root.cancel();
     // The window's address goes with the server (step 12); an app reading it now starts a new hub.
@@ -536,6 +550,7 @@ async fn serve(
     layout: &Layout,
     root: &CancellationToken,
     tracker: &TaskTracker,
+    brought: Option<String>,
 ) -> Res<()> {
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
     let (store, bus, host) = (hub.store.clone(), hub.bus.clone(), hub.host.clone());
@@ -877,6 +892,10 @@ async fn serve(
     prune();
     every(tracker, root, Duration::from_millis(DAY_MS as u64), prune);
     if let Some(text) = gap {
+        announce_gap(tracker, root, bus.clone(), text);
+    }
+    // P7-52: once, after the window and the channels are up.
+    if let Some(text) = brought {
         announce_gap(tracker, root, bus, text);
     }
 
@@ -1111,13 +1130,6 @@ fn secret_import_v2(overwrite: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let vault = match secrets::V2Vault::parse(&blob) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("{e}");
-            return ExitCode::FAILURE;
-        }
-    };
     let mut expected: Vec<(String, String)> = secret_keys()
         .into_iter()
         .map(|k| ("_core".to_owned(), k))
@@ -1128,7 +1140,13 @@ fn secret_import_v2(overwrite: bool) -> ExitCode {
     {
         expected.extend(m.password_keys().into_iter().map(|k| (m.id.clone(), k)));
     }
-    let r = secrets::import_v2(&vault, channels::v2_secret_names(), &expected, overwrite);
+    let r = match first_run::import_secrets(&blob, &expected, overwrite) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     r.copied.iter().for_each(|n| println!("copied\t{n}"));
     r.kept.iter().for_each(|n| {
         println!("kept\t{n} (v3 already has one; --overwrite replaces it)");
