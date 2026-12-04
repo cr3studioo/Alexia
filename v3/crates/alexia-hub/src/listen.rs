@@ -40,6 +40,9 @@ const BACKOFF_MAX: Duration = Duration::from_secs(5 * 60);
 const EVENTS: usize = 256;
 /// A voice link whose first line is not `hello` within this is closed.
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
+/// A served voice link reads its device's row at most this often, and at least this often
+/// while the device is silent: a revoke closes the link within it (P7-44).
+const PAIRED_EVERY: Duration = Duration::from_secs(1);
 /// Samples in one engine `audio` line: 100 ms at the wire's rate.
 const BATCH: usize = (pcm::RATE / 10) as usize;
 /// Samples in one `play` line down a link: VOICE_PCM_MAX bytes of i16.
@@ -380,12 +383,26 @@ impl Listen {
 
         let mut batch = Batch::default();
         let mut audio: u64 = 0;
+        // Due at once: the row is read before the first line is handled.
+        let mut next_check = Instant::now();
         loop {
             let line = tokio::select! {
                 () = closed.cancelled() => break,
-                l = rx.recv() => l,
+                () = tokio::time::sleep_until(next_check) => None,
+                l = rx.recv() => match l {
+                    Some(l) => Some(l),
+                    None => break,
+                },
             };
-            let Some(line) = line else { break };
+            // A silent device is checked on the timer; a talking one before its line.
+            if Instant::now() >= next_check {
+                if !self.paired(&src) {
+                    tracing::info!("a revoked device's voice link was closed");
+                    break;
+                }
+                next_check = Instant::now() + PAIRED_EVERY;
+            }
+            let Some(line) = line else { continue };
             match voice::parse_up(&line) {
                 Some(VoiceUp::Audio { pcm: b64 }) => {
                     let Some(samples) = pcm::decode(&b64) else {
@@ -423,6 +440,11 @@ impl Listen {
                 let _ = session.try_send(EngineUp::Close { src });
             }
         }
+    }
+
+    /// The device's row is there, readable and not revoked; anything else ends its voice link.
+    fn paired(&self, src: &str) -> bool {
+        matches!(self.store.device(src), Ok(Some(r)) if r.revoked_at.is_none())
     }
 
     pub fn events(&self) -> broadcast::Receiver<ListenEvent> {
@@ -1061,15 +1083,10 @@ mod tests {
         let (device, device_store) = node(Role::Limb, KEYCHAIN_LIMB).await;
         let device_hints = loopback_hints(&device).await;
         let hub_hints = loopback_hints(&hub).await;
-        hub_store
-            .device_put(&row(
-                "d",
-                &device.endpoint().0,
-                "limb",
-                "macos",
-                device_hints,
-            ))
-            .unwrap();
+        let d_row = row("d", &device.endpoint().0, "limb", "macos", device_hints);
+        hub_store.device_put(&d_row).unwrap();
+        // The ears read the row too (P7-44): a link from a device they don't know closes.
+        listen.store.device_put(&d_row).unwrap();
         device_store
             .device_put(&row("h", &hub.endpoint().0, "hub", "test", hub_hints))
             .unwrap();
@@ -1190,6 +1207,110 @@ mod tests {
         )
     }
 
+    /// How soon a link sees its device revoked or gone (P7-44: within a second, plus slack).
+    const REVOKED_WITHIN: Duration = Duration::from_millis(1_500);
+
+    /// (P7-44) A revoked device that keeps talking is cut off: its link closes and nothing it
+    /// sends afterwards can reach the engine.
+    #[tokio::test]
+    async fn revoked_device_link_closes() {
+        let mut engine = Engine::start(false).await;
+        let r = rig(engine.port, true, true);
+        r.store
+            .device_put(&row("d", "e", "limb", "macos", json!({})))
+            .unwrap();
+        let (up, far) = attached(&r.listen, "d").await;
+        engine.up(open_up("d")).await;
+        let audio = |s: &[i16]| {
+            voice::encode(&VoiceUp::Audio {
+                pcm: pcm::encode(s),
+            })
+        };
+        let sent = samples(BATCH);
+        up.send(audio(&sent)).await.unwrap();
+        let heard = engine
+            .until(|s| match s {
+                Seen::Up(EngineUp::Audio { src, pcm: b64 }) if src == "d" => pcm::decode(b64),
+                _ => None,
+            })
+            .await;
+        assert_eq!(heard, sent);
+
+        assert!(r.store.device_revoke("d", now_ms()).unwrap());
+        // The device keeps talking; its lines are what the check runs before.
+        let talking = {
+            let up = up.clone();
+            let line = audio(&samples(BATCH));
+            tokio::spawn(async move {
+                while up.send(line.clone()).await.is_ok() {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            })
+        };
+        tokio::time::timeout(REVOKED_WITHIN, far.closed.cancelled())
+            .await
+            .expect("the revoked device's link closes within a second");
+        engine.up(EngineUp::Close { src: d() }).await;
+        until("the link stops reading", || up.is_closed()).await;
+        assert!(
+            up.send(audio(&sent)).await.is_err(),
+            "nothing more is read from the link"
+        );
+        tokio::time::timeout(WAIT, talking)
+            .await
+            .expect("the talker stops")
+            .unwrap();
+        assert!(!lock(&r.listen.links).contains_key("d"));
+        assert!(!r.listen.status()["sources"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("d")));
+    }
+
+    /// (P7-44) A revoked device that says nothing more is cut off on the timer.
+    #[tokio::test]
+    async fn silent_revoked_device_link_closes() {
+        let listen = idle();
+        listen
+            .store
+            .device_put(&row("d", "e", "limb", "macos", json!({})))
+            .unwrap();
+        let (up, far) = attached(&listen, "d").await;
+        until("the link is served", || {
+            lock(&listen.links).contains_key("d")
+        })
+        .await;
+        // Past at least one check that found the row paired.
+        tokio::time::sleep(PAIRED_EVERY + Duration::from_millis(200)).await;
+        assert!(
+            !far.closed.is_cancelled(),
+            "a paired device's link stays open"
+        );
+
+        assert!(listen.store.device_revoke("d", now_ms()).unwrap());
+        tokio::time::timeout(REVOKED_WITHIN, far.closed.cancelled())
+            .await
+            .expect("the silent revoked device's link closes within a second");
+        until("the link is let go", || {
+            !lock(&listen.links).contains_key("d") && up.is_closed()
+        })
+        .await;
+    }
+
+    /// (P7-44) A link from a device id with no row closes at once.
+    #[tokio::test]
+    async fn unknown_device_link_closes() {
+        let listen = idle();
+        let (up, far) = attached(&listen, "stranger").await;
+        tokio::time::timeout(REVOKED_WITHIN, far.closed.cancelled())
+            .await
+            .expect("a link from an unknown device closes within a second");
+        until("the link is let go", || {
+            !lock(&listen.links).contains_key("stranger") && up.is_closed()
+        })
+        .await;
+    }
+
     /// (P6-21) A device whose id is the hub's own source is refused: its link is closed and
     /// never stands for this PC's mic or speaker. Any other device id is served.
     #[tokio::test]
@@ -1204,6 +1325,10 @@ mod tests {
                 .expect("the link is closed");
             assert!(!lock(&listen.links).contains_key(src), "{src} not served");
         }
+        listen
+            .store
+            .device_put(&row("hub-2", "e", "limb", "macos", json!({})))
+            .unwrap();
         let (_up, far) = attached(&listen, "hub-2").await;
         until("a device link is served", || {
             lock(&listen.links).contains_key("hub-2")

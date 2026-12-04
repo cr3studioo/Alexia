@@ -34,6 +34,32 @@ test('newer_end_updates_steps_day', async () => {
   expect(storage.rows).toMatchObject([{ end: 3000, value: 25, source: 'phone' }])
 })
 
+test('late_steps_replace_same_end', async () => {
+  const storage = memory()
+  const store = createStore(storage)
+  await store.record([steps(2000, 10)])
+  expect(await store.record([steps(2000, 40)])).toEqual({ added: 1, skipped: 0 })
+  expect(await store.record([{ ...steps(2000, 40), detail: 'watch' }])).toEqual({ added: 1, skipped: 0 })
+  expect(storage.rows).toMatchObject([{ end: 2000, value: 40, detail: 'watch' }])
+})
+
+test('older_end_still_skipped', async () => {
+  const storage = memory()
+  const store = createStore(storage)
+  await store.record([steps(3000, 25)])
+  expect(await store.record([steps(2000, 99)])).toEqual({ added: 0, skipped: 1 })
+  expect(storage.rows).toMatchObject([{ end: 3000, value: 25 }])
+})
+
+test('identical_row_skipped', async () => {
+  const storage = memory()
+  const store = createStore(storage)
+  const row = { ...steps(2000, 10), detail: 'watch' }
+  await store.record([row])
+  expect(await store.record([row])).toEqual({ added: 0, skipped: 1 })
+  expect(storage.rows).toHaveLength(1)
+})
+
 test('bad_kind_rejected', async () => {
   const storage = memory()
   const bad = [{ ...steps(2000, 1), kind: 'weight' }, steps(500, 1), null]

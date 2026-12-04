@@ -102,8 +102,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// ponytail: std's per-process-seeded SipHash over the clock, enough for a six-digit code and a
-/// draft id; take a CSPRNG crate if anything here ever needs real randomness.
+/// ponytail: std's per-process-seeded SipHash over the clock, enough for a draft id; the pairing
+/// code comes from the OS random source (`new_code`).
 fn random() -> u64 {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -112,8 +112,21 @@ fn random() -> u64 {
     std::collections::hash_map::RandomState::new().hash_one(nanos)
 }
 
-fn new_code() -> String {
-    (100_000 + random() % 900_000).to_string()
+/// A six-digit code, `100000..=999999`, from the OS random source; rejection sampling keeps every
+/// code equally likely. If the OS source fails there is no code and no pairing, never a clock one.
+fn new_code() -> Result<String> {
+    const SPAN: u32 = 900_000;
+    // The largest multiple of SPAN that fits in a u32: draws at or past it would favour low codes.
+    const LIMIT: u32 = u32::MAX - u32::MAX % SPAN;
+    loop {
+        let mut b = [0u8; 4];
+        getrandom::getrandom(&mut b)
+            .map_err(|_| Error::Service("The system could not make a pairing code.".into()))?;
+        let r = u32::from_le_bytes(b);
+        if r < LIMIT {
+            return Ok((100_000 + r % SPAN).to_string());
+        }
+    }
 }
 
 /// v2 `draftId()`: 1 ..= 2^31 - 1.
@@ -134,7 +147,7 @@ pub(crate) fn pairing_code(store: &Store) -> Result<String> {
     {
         return Ok(code);
     }
-    let code = new_code();
+    let code = new_code()?;
     store.kv_set(NS, CODE, &json!(code))?;
     Ok(code)
 }
@@ -545,7 +558,7 @@ impl Telegram {
                 rotate
             };
             if rotate {
-                let code = new_code();
+                let code = new_code()?;
                 self.store.kv_set(NS, CODE, &json!(code))?;
                 tracing::info!(
                     "telegram: {GUESSES} wrong pairing codes, so the code changed. \
@@ -559,7 +572,7 @@ impl Telegram {
         who.push(user);
         self.store.kv_set(NS, OWNERS, &json!(who))?;
         // A used code is spent: one screenshot must not be a permanent way in.
-        self.store.kv_set(NS, CODE, &json!(new_code()))?;
+        self.store.kv_set(NS, CODE, &json!(new_code()?))?;
         // The chat that paired is where Alexia speaks when nothing asked her. It must be known
         // before it can be the primary.
         let chat = m.chat.id.to_string();

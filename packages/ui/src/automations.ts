@@ -24,6 +24,7 @@ const GROUPS = [
 ] as const
 
 const MINUTE = 60_000
+const EVERY = 30_000
 
 const clock = (d: Date): string => `${String(d.getHours())}:${String(d.getMinutes()).padStart(2, '0')}`
 
@@ -86,6 +87,8 @@ export function mountAutomations(section: HTMLElement, token: string): { refresh
     if (!got) return
     const items = (got.items ?? []) as Automation[]
     const now = Date.now()
+    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined
+    const had = focused && [focused.closest<HTMLElement>('.automation')?.dataset.key, focused.textContent]
     list.replaceChildren()
     if (got.paused === true) list.append(el('p', 'hint', 'Everything is paused: nothing runs on its own until you resume.'))
     if (items.length === 0) list.append(el('p', 'nothing', 'Nothing runs on its own yet.'))
@@ -97,10 +100,16 @@ export function mountAutomations(section: HTMLElement, token: string): { refresh
       group.append(el('h3', undefined, title), ...mine.map((one) => row(one, now)))
       list.append(group)
     }
+    if (!had) return
+    const again = [...list.querySelectorAll('button')].find(
+      (b) => b.closest<HTMLElement>('.automation')?.dataset.key === had[0] && b.textContent === had[1],
+    )
+    again?.focus()
   }
 
   function row(one: Automation, now: number): HTMLElement {
     const made = el('div', 'automation')
+    made.dataset.key = `${one.kind}/${one.id}`
     const times = [one.when]
     if (one.next !== null) times.push(`next ${nextWords(one.next, now)}`)
     times.push(one.last ? lastWords(one.last, now) : 'not run yet')
@@ -185,6 +194,18 @@ export function mountAutomations(section: HTMLElement, token: string): { refresh
     box.append(button('Done', () => box.remove()))
     shown.append(box)
   }
+
+  /** The refresh nobody asked for: it must not take an open delete question away. */
+  const tick = (): void => {
+    if (!section.isConnected) {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+      return
+    }
+    if (document.visibilityState === 'visible' && !list.querySelector('.confirm')) void refresh()
+  }
+  const timer = setInterval(tick, EVERY)
+  document.addEventListener('visibilitychange', tick)
 
   void refresh()
   return { refresh }

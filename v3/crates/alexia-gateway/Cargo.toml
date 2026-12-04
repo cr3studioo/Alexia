@@ -25,6 +25,8 @@ reqwest.workspace = true
 base64.workspace = true
 # The sha256 of a guest's one-time code (P4-33).
 sha2.workspace = true
+# Pairing codes from the OS random source (P7-43).
+getrandom = "0.2"
 
 [dev-dependencies]
 # Paused time for the approval timeout (P1-30).

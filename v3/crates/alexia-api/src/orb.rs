@@ -234,7 +234,8 @@ animation:breathe var(--speed) ease-in-out infinite}
 .quiet *{animation:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 #none{display:none}
-</style></head>
+</style>
+<style id="skin"></style></head>
 <body>
 <div class="sway"><div id="ring"><div id="orb" class="orb" data-mood="calm" data-tauri-drag-region data-token="__TOKEN__" role="img" aria-label="Alexia: calm"></div></div></div>
 <div id="none">Open this from Alexia's window.</div>
@@ -266,8 +267,17 @@ animation:breathe var(--speed) ease-in-out infinite}
     })
     if (kind === 'orb' && data) { try { show(JSON.parse(data)) } catch (e) {} }
   }
+  // The active skin's orb colours; on any error the last ones stay.
+  function skin() {
+    fetch('/api/skins/active.css', { headers: { 'x-alexia-token': token } }).then(function (r) {
+      if (!r.ok) return
+      return r.text().then(function (css) { document.getElementById('skin').textContent = css })
+    }).catch(function () {})
+  }
   function watch() {
     fetch('/api/orb', { headers: { 'x-alexia-token': token } }).then(function (r) {
+      // Again on every reconnect.
+      skin()
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = ''
       function pump() {
         return reader.read().then(function (s) {
@@ -281,6 +291,8 @@ animation:breathe var(--speed) ease-in-out infinite}
       return pump()
     }).catch(function () { setTimeout(watch, 2000) })
   }
+  skin()
+  setInterval(skin, 60000)
   watch()
 })()
 </script>

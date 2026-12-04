@@ -1010,3 +1010,21 @@ test('a field condition without a value means the field is there and not empty',
   expect(applies({ key: 'k', label: 'K', when: 'installed' }, { id: '1', state: 'installed' })).toBe(true)
   expect(applies({ key: 'k', label: 'K', when: 'installed' }, { id: '1', state: 'available' })).toBe(false)
 })
+
+// ---- status ------------------------------------------------------------------------------
+
+const said = (value: string): HTMLElement =>
+  widget(fakeHost(), { type: 'status', key: 'link_qr', label: 'Link code', value }).querySelector<HTMLElement>('.said')!
+
+test('status_drawing_keeps_spaces', () => {
+  const qr = ['                 ', '  █▀▀▀▀▀█  ▄ █   ', '  █ ███ █   ▀▄   ', '                 '].join('\n')
+  const drawn = said(qr)
+  expect(drawn.classList.contains('drawing')).toBe(true)
+  expect(drawn.textContent).toBe(qr)
+})
+
+test('plain_status_unchanged', () => {
+  const plain = said('● Ready')
+  expect(plain.className).toBe('said ready')
+  expect(plain.textContent).toBe('● Ready')
+})
