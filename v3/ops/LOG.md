@@ -1176,3 +1176,6 @@
 2026-12-04 CEO #38: known "same-drive" failures (trust_makes_tools_reviewed, servers_persist, add_server_hosted_unreviewed, remote tools_carry_device) are the test TEMP on another drive than the build target: with TEMP/TMP=C:\alexia-target\tmp they all pass. Helpers updated.
 2026-12-04 CEO #38: Claude Code reaped my background workspace run + wait loop (low memory while 3 cargo builds ran); did all checks as foreground per-crate runs instead. LATER flaky: core long_chat_is_not_idled_out failed once under load, passes alone.
 2026-12-04 CEO #38: dispatched P7-39 (sonnet, compiling build) ctx_b99eb588cfeb on c1.
+2026-12-04 CEO #38: allowed P7-39 packages/ui/src/board.ts (content() branch) + test/board.test.ts (exclude automations like local-stats); page reached via Add page.
+2026-12-04 CEO #38: allowed P7-39 one gate.rs ROUTES prefix entry /api/automations/ (delete Confirm, run_now Safe), count 75->76.
+2026-12-04 CEO #38: allowed P7-39 to drop /api/automations from tests/orb.rs stub_routes_answer_404 (P7-32 stub replaced).
