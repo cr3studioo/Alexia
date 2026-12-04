@@ -139,7 +139,7 @@
 | P2-75 | Agent loop edges: a stop mid-gate is recorded, the asked mod | P2 | opus | P2-73, P2-27 | alexia-core/{src/agent.rs, tests/agent.rs} | deferred | 0 | | after P2 (CEO: finish faster) |
 | P2-76 | One permission gate: undo and plugin commands go through the | P2 | opus | P2-75, P2-77, P2-25, P2-28 | alexia-core/{src/agent.rs, tests/agent.rs, src/undo.rs, tests/undo.rs, src/commands.rs, te | deferred | 0 | | after P2 (CEO: finish faster) |
 | P2-77 | Router: a local job never leaves the computer; compare redac | P2 | opus | P2-68, P2-73 | alexia-core/{src/router.rs, tests/router_steps.rs, src/compare.rs, tests/compare.rs, src/c | deferred | 0 | | after P2 (CEO: finish faster) |
-| P2-78 | Tooling: a plugin's file link is sent only from where the pl | P2 | opus | P2-67 | alexia-core/{src/tools.rs, tests/tools.rs} | deferred | 0 | | after P2 (CEO: finish faster) |
+| P2-78 | Tooling: a plugin's file link is sent only from where the pl | P2 | opus | P2-67 | alexia-core/{src/tools.rs, tests/tools.rs} | dropped | 0 | | superseded by P7-50 (final review) |
 | P2-79 | Subscriptions: a clean environment, no Codex shell on tool o | P2 | opus | none | alexia-core/{src/subscription.rs, tests/subscription.rs} | merged | 2 | cr3studioo/v3-P2-79 | |
 | P2-80 | Resume: a live job's age counts from its last step; every en | P2 | sonnet | none | alexia-core/{src/resume.rs, tests/resume.rs} | merged | 1 | cr3studioo/v3-P2-80 | |
 | P2-81 | Say goes to its run's chat and carries the run's files | P2 | sonnet | P2-48, P2-70, P2-74, P2-80 | alexia-core/{src/bus.rs, src/resume.rs, tests/resume.rs}, alexia-scheduler/{src/lib.rs, te | deferred | 0 | | after P2 (CEO: finish faster) |
@@ -358,3 +358,7 @@
 | P7-47 | Window: scannable link QR, live automations page | P7 | sonnet | P7-10, P7-39 | packages/ui/{widgets.ts, app.css, automations.ts, 2 tests} | merged | 1 | cr3studioo/v3-P7-47 | CEO fixed newline literal, QR colours; merged |
 | P7-48 | Purchase buttons always ask; OpenCode no-sandbox note | P7 | opus | P7-19, P7-42 | plugins/{browser-pilot/submit.js, code-workers/index.js}, tests | merged | 1 | cr3studioo/v3-P7-48 | Opus approve; merged 12-04 |
 | P7-49 | study-desk maths time limit; life-log late steps | P7 | sonnet | P7-16, P7-28 | plugins/{study-desk, life-log} | merged | 1 | cr3studioo/v3-P7-49 | CEO check; merged 12-04 |
+| P7-50 | Plugin file link sent only from its own or owner folders | P7 | opus | none | alexia-core/{src/tools.rs, tests/tools.rs}, alexia-mcp/src/host.rs, INTERFACES.md | running | 1 | cr3studioo/v3-P7-50 | ctx_9a137737c7f6 final-review MUST 1 |
+| P7-51 | hub tools/plugins/silent allow never start plugins beside hub | P7 | opus | P7-41, P7-50 | alexia-hub/{src/main.rs, src/bridges.rs, tests/cli_p7.rs, tests/bridges.rs}, INTERFACES.md | todo | 0 | | final-review MUST 2 |
+| P7-52 | Desktop app imports v2 data into hub on first start | P7 | opus | P7-51 | alexia-hub/{src/first_run.rs, src/main.rs, tests/first_run.rs}, src-tauri/src/main.rs, INTERFACES.md | todo | 0 | | final-review MUST 3 |
+| P7-53 | Alexia Dev own hub folder, window.json, keychain entries | P7 | opus | P7-52 | src-tauri/src/{main.rs, hub.rs, vault.rs}, alexia-store/{src/secrets.rs, tests/keychain_service.rs}, INTERFACES.md | todo | 0 | | final-review MUST 4 |

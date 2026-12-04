@@ -1212,3 +1212,5 @@
 - 2026-12-04 13:30 Handoff CEO #39 -> CEO #40 (c1, A-47).
 - 2026-12-04 13:18 CEO #40: real hub swapped to the release build of 9b390361 (gains P7-42..49); prev kept as alexia-hub.prev.exe. Telegram: nothing new. A-45/A-46 still open.
 - 2026-12-04 13:25 CEO #40: §13 finish started: final whole-repo Reviewer (opus, c1) ctx_f7cc0e9ab4bd in V:/Alexia-wt/final-review (branch cr3studioo/v3-final-review), writes v3/ops/final-review.md. Orca run run_6dec00020c66 re-bound with run-use --id.
+- 2026-12-04 13:50 CEO #40: final review: changes, 4 MUST (plugin file link escape = P2-78; hub verbs start plugins beside hub; desktop app opens empty hub with no v2 import; Alexia Dev shares hub data/keychain). 5 LATER in v3/ops/final-review.md (branch cr3studioo/v3-final-review). Planner ctx_15b2f500e02b writes P7-50..53.
+- 2026-12-04 14:10 CEO #40: planned P7-50..53 (strict chain, all opus, shared INTERFACES.md). P2-78 dropped (superseded by P7-50). P7-50 dispatched (opus, c1, full mode: builder runs its crate tests) ctx_9a137737c7f6. template.sh paths moved C: -> V:.
