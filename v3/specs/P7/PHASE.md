@@ -303,10 +303,22 @@ Crate paths are under `v3/crates/`.
 | P7-38 | Scripts API and incoming webhooks | opus | P7-32 | `alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}`, `alexia-hub/{src/main.rs, tests/cli_p7.rs (new)}` |
 | P7-39 | Automations page and outgoing bridges | sonnet | P7-02, P7-38 | `alexia-api/{src/automations.rs, tests/automations.rs}`, `packages/ui/{src/automations.ts (new), src/pages.ts, test/automations.test.ts (new)}`, `plugins/hook-bridge/**` (not package.json) |
 | P7-40 | Owner: everything else, on the real devices | sonnet | P7-01..P7-39 | `v3/ops/reports/P7-e2e.md` |
+| P7-41 | `alexia-hub pair` without starting plugins | opus | P7-06, P7-39 | `alexia-hub/{src/main.rs, src/bridges.rs, tests/cli_p7.rs}`, `alexia-store/src/db.rs` |
+| P7-42 | Long plugin jobs outlive the 120 s call limit | opus | P7-21, P7-22, P7-26 | `alexia-mcp/{src/conn.rs, src/host.rs, src/bin/mcp-fixture.rs, tests/conn.rs, tests/host.rs}`, `plugins/{claude-code,code-workers}/{index.js, heartbeat.js (new), test/heartbeat.test.js (new)}`, `plugins/av-tools/index.js` (if needed) |
+| P7-43 | Pairing codes: one guess limit per service, codes from the OS | opus | P7-05 | `alexia-gateway/{src/bridge.rs, src/channels/telegram/mod.rs, Cargo.toml, tests/bridge.rs}`, `v3/Cargo.lock` |
+| P7-44 | A revoked device’s voice link closes at once | opus | none | `alexia-hub/src/listen.rs` |
+| P7-45 | Hook payloads go in behind the untrusted-text guard | opus | P7-38 | `alexia-api/{src/scripts.rs, tests/scripts.rs}` |
+| P7-46 | The orb takes the active skin’s colours | sonnet | P7-36 | `alexia-api/{src/orb.rs, tests/orb.rs}` |
+| P7-47 | Window: link QR codes that scan, an automations page that keeps up | sonnet | P7-10, P7-39 | `packages/ui/{src/widgets.ts, app.css, src/automations.ts, test/widgets.test.ts, test/automations.test.ts}` |
+| P7-48 | Purchase buttons always ask; OpenCode says it has no sandbox | opus | P7-19, P7-42 | `plugins/browser-pilot/{submit.js, test/submit.test.js}`, `plugins/code-workers/{index.js, test/start.test.js}` |
+| P7-49 | study-desk maths with a time limit; life-log keeps late step counts | sonnet | P7-16, P7-28 | `plugins/study-desk/{maths.js, maths-worker.js (new), tools.js, test/maths.test.js}`, `plugins/life-log/{store.js, test/record.test.js}` |
 
 40 tasks: 7 opus (the contracts, the router, the agent loop, the bridge and its wiring, the
 Claude Code permission bridge, scanning and MCP import's secrets, the scripts API and webhooks),
 33 sonnet.
+
+Follow-ups after the phase review (P7-41..P7-49): real bugs only, from the review's MUST and LATER
+lists and the LOG's LATER notes. `plugins/code-workers/index.js`: P7-42 → P7-48.
 
 ## Owner needs (real accounts and keys)
 
