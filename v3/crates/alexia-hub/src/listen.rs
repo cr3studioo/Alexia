@@ -1083,13 +1083,7 @@ mod tests {
         let (device, device_store) = node(Role::Limb, KEYCHAIN_LIMB).await;
         let device_hints = loopback_hints(&device).await;
         let hub_hints = loopback_hints(&hub).await;
-        let d_row = row(
-            "d",
-            &device.endpoint().0,
-            "limb",
-            "macos",
-            device_hints,
-        );
+        let d_row = row("d", &device.endpoint().0, "limb", "macos", device_hints);
         hub_store.device_put(&d_row).unwrap();
         // The ears read the row too (P7-44): a link from a device they don't know closes.
         listen.store.device_put(&d_row).unwrap();
@@ -1282,10 +1276,16 @@ mod tests {
             .device_put(&row("d", "e", "limb", "macos", json!({})))
             .unwrap();
         let (up, far) = attached(&listen, "d").await;
-        until("the link is served", || lock(&listen.links).contains_key("d")).await;
+        until("the link is served", || {
+            lock(&listen.links).contains_key("d")
+        })
+        .await;
         // Past at least one check that found the row paired.
         tokio::time::sleep(PAIRED_EVERY + Duration::from_millis(200)).await;
-        assert!(!far.closed.is_cancelled(), "a paired device's link stays open");
+        assert!(
+            !far.closed.is_cancelled(),
+            "a paired device's link stays open"
+        );
 
         assert!(listen.store.device_revoke("d", now_ms()).unwrap());
         tokio::time::timeout(REVOKED_WITHIN, far.closed.cancelled())
