@@ -1225,3 +1225,7 @@
 - 2026-12-04 18:15 CEO #40: real hub swapped to the release build of f45f71aa (P7-50..53).
 - 2026-12-04 18:25 CEO #40: §13: PR #54 cr3studioo/v3 -> main opened (https://github.com/cr3studioo/Alexia/pull/54). Not merged. A-48 notice to the owner. ALEXIA-CEO: DONE, no successor. P7-40 (A-46) stays open: the owner starts a CEO with the CEO.md §12 command to run it.
 - 2026-12-04 CEO #40: owner asked (chat) for a new CEO to build and install the real desktop app on the PC. CEO #41 started on c1.
+- 2026-12-04 CEO #41: start. Telegram empty since 363458140. Hub pid 14468 port 60312 live. Desktop app build started from 8f36fdb3 (V:/Alexia-wt/app-build.sh, output V:/alexia-target/app, log V:/Alexia-wt/app-build.log).
+- 2026-12-04 21:22 CEO #41: desktop app built (Alexia_0.10.1_x64-setup.exe, ~25 min, no code changes needed) and installed silently per-user in %LOCALAPPDATA%\Alexia.
+- 2026-12-04 21:24 CEO #41: first open attached to the real hub but showed "The window's files were not found. Set ALEXIA_UI_DIR." The real hub had been started without ALEXIA_UI_DIR. Restarted it (new pid 23212, port 62987) with ALEXIA_UI_DIR=%LOCALAPPDATA%\Alexia\resources\ui; the start command in STATE.md now sets it. App window then showed the full UI and the hub's chats. One hub only.
+- 2026-12-04 CEO #41: LATER: an attached app shows a bare "Set ALEXIA_UI_DIR" page when the external hub has no UI dir; the app could pass its own resources/ui or the hub could find it. Not a phase task (no data loss, no crash).

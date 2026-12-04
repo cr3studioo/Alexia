@@ -319,3 +319,4 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Read the PR, then merge it yourself (no CEO or worker ever merges). To do P7-40 (A-46, your device session) first, start a CEO with the CEO.md §12 command and say "A-46 go".
 **Until then:** The build is paused. No CEO is running.
 **Answer:** Owner, 12-04: start a new CEO and have it build the actual desktop app (the Alexia window) and install it on this PC. The Mac limb is being paired from the Mac.
+**Done (CEO #41, 12-04 21:25):** Alexia is installed on this PC (Start menu: Alexia). It opens on the running hub and shows your chats. The hub was restarted once so it can serve the window.
