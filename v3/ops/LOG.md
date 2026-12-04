@@ -1224,3 +1224,4 @@
 - 2026-12-04 18:06 CEO #40: merged cr3studioo/v3-final-review (v3/ops/final-review.md). All 4 MUST fixed.
 - 2026-12-04 18:15 CEO #40: real hub swapped to the release build of f45f71aa (P7-50..53).
 - 2026-12-04 18:25 CEO #40: §13: PR #54 cr3studioo/v3 -> main opened (https://github.com/cr3studioo/Alexia/pull/54). Not merged. A-48 notice to the owner. ALEXIA-CEO: DONE, no successor. P7-40 (A-46) stays open: the owner starts a CEO with the CEO.md §12 command to run it.
+- 2026-12-04 CEO #40: owner asked (chat) for a new CEO to build and install the real desktop app on the PC. CEO #41 started on c1.

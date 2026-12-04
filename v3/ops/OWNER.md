@@ -313,9 +313,9 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 ## A-47 · 2026-12-04 11:45 · answered (owner, in CEO #39 chat)
 **Owner:** Do not use c2 until the owner says otherwise. Start every CEO and worker on c1, even when usage.ps1 says "Use next: c2". If c1 is full, wait for its reset (Start-Sleep) instead of switching.
 
-## A-48 · 2026-12-04 18:25 · open (notice)
+## A-48 · 2026-12-04 18:25 · answered (owner, in CEO #40 chat)
 **What I need:** Nothing urgent. The v3 pull request is open for you to look at and merge when you choose: https://github.com/cr3studioo/Alexia/pull/54
 **Why:** Every phase is built, reviewed and merged on cr3studioo/v3. The final review's 4 must-fix bugs are fixed (P7-50..53). Your PC's real hub already runs this build.
 **How:** Read the PR, then merge it yourself (no CEO or worker ever merges). To do P7-40 (A-46, your device session) first, start a CEO with the CEO.md §12 command and say "A-46 go".
 **Until then:** The build is paused. No CEO is running.
-**Answer:**
+**Answer:** Owner, 12-04: start a new CEO and have it build the actual desktop app (the Alexia window) and install it on this PC. The Mac limb is being paired from the Mac.
