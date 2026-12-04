@@ -1179,3 +1179,5 @@
 2026-12-04 CEO #38: allowed P7-39 packages/ui/src/board.ts (content() branch) + test/board.test.ts (exclude automations like local-stats); page reached via Add page.
 2026-12-04 CEO #38: allowed P7-39 one gate.rs ROUTES prefix entry /api/automations/ (delete Confirm, run_now Safe), count 75->76.
 2026-12-04 CEO #38: allowed P7-39 to drop /api/automations from tests/orb.rs stub_routes_answer_404 (P7-32 stub replaced).
+2026-12-04 P7-39 done (sonnet), Opus review approve (workspace test, hook-bridge SSRF checked). Merged (tree identical to the reviewed branch). LATER: hook-bridge reply cut at 2048 bytes can split a UTF-8 char; automations page goes stale until re-added (board.ts:307); a watch can run with no change text.
+2026-12-04 CEO #38: pnpm unit on the merge: 16 failures. 13 = symlink EPERM (Developer Mode off after the reset; A-45). 1 = sidecar.test.ts pinned the pre-orb navigate() (P7-33 regression; CEO fixed the regex). 2 known (compute-connect paused reader, plugin-panels memory).

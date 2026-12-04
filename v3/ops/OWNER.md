@@ -295,3 +295,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 ## A-44 · 2026-12-04 · answered (owner, via the restore session's RESTORE-NOTES.md)
 **Owner:** after the factory reset: repo on `V:\Alexia` (a VHDX on the T7 SSD), worktrees and helpers in `V:\Alexia-wt`, TEMP in `V:\alexia-tmp`. All Alexia files stay on the T7 (`V:`/`D:`); only build output may go on `C:` (`C:\alexia-target\<id>`, deleted after each merge). This replaces A-22/A-23's D: target. Only Claude account `c1` (now cr3.studioo@gmail.com) is logged in; `c2` waits for the owner. Still needs the owner: `c2` login, Orca's Claude login, Tailscale login. The hub is not running yet.
 **Done (CEO #38):** CEO.md §15/§16 notes, helpers in V:\Alexia-wt repointed (old copies in prereset-bak\), python helpers replaced by node (msgs.js), new Orca run run_6dec00020c66.
+
+## A-45 · 2026-12-04 · open
+**What I need:** Turn on Windows Developer Mode on this PC (or say I may turn it on).
+**Why:** Since the reset, Windows refuses to let tests make symbolic links, so 13 safety tests (links that try to escape a folder) can't run; nothing else is affected.
+**How:** Settings > System > For developers > Developer Mode: On. Or reply "A-45 go" and I set it myself (needs an admin prompt you may have to click).
+**Until then:** Everything keeps going; those 13 tests are counted as known failures.
+**Answer:**

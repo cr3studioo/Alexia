@@ -347,5 +347,5 @@
 | P7-36 | Skins | P7 | sonnet | P7-32 | alexia-api/{src/skins.rs, tests/skins.rs}, packages/ui/src/theme.ts, packages/ui/test/t... | merged | 1 | cr3studioo/v3-P7-36 | merged LOCAL; CEO check ok |
 | P7-37 | Scanned submissions and one-click MCP import | P7 | opus | P7-32 | alexia-api/{src/scan.rs (new), src/imports.rs, src/library.rs, src/plugins.rs, tests/sc... | merged | 1 | cr3studioo/v3-P7-37 | CEO fixed invariant literal; merged 12-04 |
 | P7-38 | Scripts API and incoming webhooks | P7 | opus | P7-32 | alexia-api/{src/scripts.rs, src/gate.rs, tests/scripts.rs}, alexia-hub/{src/main.rs, te... | merged | 2 | cr3studioo/v3-P7-38 | Opus approve; merged 12-04 |
-| P7-39 | Automations page and outgoing bridges | P7 | sonnet | P7-02, P7-38 | alexia-api/{src/automations.rs, tests/automations.rs}, packages/ui/{src/automations.ts ... | running | 1 | cr3studioo/v3-P7-39 | sonnet ctx_b99eb588cfeb |
+| P7-39 | Automations page and outgoing bridges | P7 | sonnet | P7-02, P7-38 | alexia-api/{src/automations.rs, tests/automations.rs}, packages/ui/{src/automations.ts ... | merged | 1 | cr3studioo/v3-P7-39 | Opus approve; merged 12-04 |
 | P7-40 | Owner: everything else, on the real devices | P7 | sonnet | P7-01..P7-39 | v3/ops/reports/P7-e2e.md | todo | 0 |  |  |
