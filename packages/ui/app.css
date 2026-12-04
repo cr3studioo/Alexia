@@ -2294,6 +2294,19 @@ details.advanced[open] > summary {
   white-space: pre-line;
 }
 
+/* A drawn status (a QR in block characters): every space and column has to stay put. */
+.reading .said.drawing {
+  white-space: pre;
+  font-family: ui-monospace, monospace;
+  line-height: 1;
+  letter-spacing: 0;
+  overflow-x: auto;
+  max-width: 100%;
+  /* Scanners want dark modules on light, whatever the theme. */
+  color: #000;
+  background: #fff;
+}
+
 .reading:has(> .said) {
   align-items: baseline;
 }
@@ -6927,3 +6940,172 @@ button:not([disabled]):active {
 .research-toolbar .quiet-button { flex-shrink: 0; padding: 6px 10px; font-size: var(--text-xs); white-space: nowrap; }
 @media (max-width: 559px) { .research-heading { flex-wrap: wrap; gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { .research-leaving { display: none; animation: none; } }
+
+/* ---- Devices (one quiet card per device) ----
+   Hairline cards, no shadow, the numbers in mono; colour only in the status pill and a bar
+   that is nearly full. The tones are colour-mixed off the theme so dark mode needs nothing. */
+.devices {
+  --on: #3f7d4f;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-3);
+}
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface-raised) 88%, transparent);
+  transition: border-color var(--t-mid) var(--ease-out);
+}
+.device:hover { border-color: var(--line-strong); }
+.device[data-tone='off'] .device-top,
+.device[data-tone='off'] .device-meters { opacity: 0.55; }
+.devices.arriving .device {
+  animation: device-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--index) * 80ms);
+}
+@keyframes device-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+.device-top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.device-glyph {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.4rem;
+  border-radius: var(--radius-md);
+  background: var(--wash);
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.device-names { min-width: 0; }
+.device-names h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: var(--leading-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.device-kind {
+  margin: 0;
+  color: var(--ink-quiet);
+  font-size: var(--text-sm);
+}
+.device-status {
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--on) 80%, var(--ink));
+  background: color-mix(in oklab, var(--on) 14%, transparent);
+}
+.device[data-tone='far'] .device-status {
+  color: color-mix(in oklab, var(--caution) 85%, var(--ink));
+  background: color-mix(in oklab, var(--caution) 14%, transparent);
+}
+.device[data-tone='off'] .device-status {
+  color: var(--ink-quiet);
+  background: var(--wash);
+}
+.device-meters { display: grid; gap: var(--space-3); }
+.device-meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "label value" "bar bar";
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+.device-meter .device-label { grid-area: label; }
+.device-meter .device-bar { grid-area: bar; }
+.device-meter .device-value { grid-area: value; }
+.device-label { color: var(--ink-quiet); }
+.device-bar {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--wash);
+  overflow: hidden;
+}
+.device-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  opacity: 0.7;
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease-out);
+}
+.device-meter.high .device-bar > span { background: var(--danger); opacity: 1; }
+.device-value {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.device-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--ink-quiet);
+}
+.device-foot > :last-child:not(:first-child) { margin-left: auto; }
+.device-age { color: var(--ink-faint); font-size: var(--text-xs); }
+.device-place {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-strong);
+}
+.device-place:hover { border-bottom-color: var(--ink); }
+.device-place:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
+.device-battery { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); }
+.device-cell {
+  position: relative;
+  width: 1.5rem;
+  height: 0.7rem;
+  padding: 1px;
+  border: 1px solid var(--ink-quiet);
+  border-radius: 3px;
+}
+.device-cell::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 0.18rem;
+  width: 2px;
+  height: 0.25rem;
+  border-radius: 0 1px 1px 0;
+  background: var(--ink-quiet);
+}
+.device-cell > span {
+  display: block;
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--ink);
+  transform-origin: left;
+}
+.device-battery.low .device-cell > span { background: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  .devices.arriving .device { animation: none; }
+  .device-bar > span { transition: none; }
+}

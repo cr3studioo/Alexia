@@ -1,0 +1,26 @@
+[package]
+name = "alexia-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+keyring.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+rusqlite.workspace = true
+# SP-15: vector search in the same file. Compiles the C source into the binary.
+sqlite-vec = "0.1.6"
+# TR-09: the database key. std has no CSPRNG; this is the OS RNG (already in the lock file).
+getrandom = "0.2"
+
+# iOS build fix: on iOS the keychain store refuses to build without `protected`.
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }

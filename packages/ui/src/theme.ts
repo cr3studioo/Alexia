@@ -66,6 +66,8 @@ export function apply(theme: Theme): void {
  */
 export function mountTheme(chosen: Theme, keep: (theme: Theme) => void): void {
   apply(chosen)
+  // A core without the routes, or no network: the sheet as shipped is a working window.
+  void mountSkins().catch(() => undefined)
   for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="theme"]')) {
     radio.checked = radio.value === chosen
     radio.addEventListener('change', () => {
@@ -130,4 +132,98 @@ export function mountGlass(chosen: number, keep: (pct: number) => void): void {
   slider.value = String(clampGlass(chosen))
   slider.addEventListener('input', () => applyGlass(Number(slider.value)))
   slider.addEventListener('change', () => keep(clampGlass(Number(slider.value))))
+}
+
+/**
+ * Skins (EX-05): colours, fonts and radii somebody installed. Core checks every value and
+ * serves the result as CSS; here it is one `<style>` at the end of the head, so it comes
+ * after the sheet and the theme it overrides. Fetched rather than linked, because the route
+ * wants the token in a header and a `<link>` sends none.
+ */
+export function applySkin(cssText: string | null): void {
+  document.getElementById('skin')?.remove()
+  if (!cssText) return
+  const style = document.createElement('style')
+  style.id = 'skin'
+  style.textContent = cssText
+  document.head.append(style)
+}
+
+const gated = (path: string, body?: unknown): Promise<Response> => {
+  const token = document.querySelector<HTMLElement>('[data-token]')?.dataset.token ?? ''
+  if (body === undefined) return fetch(path, { headers: { 'x-alexia-token': token } })
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-alexia-token': token },
+    body: JSON.stringify(body),
+  })
+}
+
+async function loadSkin(): Promise<void> {
+  const answered = await gated('/api/skins/active.css')
+  applySkin(answered.ok ? await answered.text() : null)
+}
+
+/** Switch to an installed skin, or to none, and repaint with what core now serves. */
+export async function useSkin(id: string | null): Promise<void> {
+  await gated('/api/skins/use', { id })
+  await loadSkin()
+}
+
+interface Skins {
+  skins: { id: string; name: string }[]
+  active: string | null
+}
+
+/** The picker and the file chooser, drawn under the theme cards. Nothing where core has no skins. */
+async function mountSkins(): Promise<void> {
+  const first = await gated('/api/skins')
+  if (!first.ok) return
+  await loadSkin()
+  const beside = document.querySelector('input[name="theme"]')?.closest('.field')
+  if (!beside) return
+
+  const group = document.createElement('div')
+  group.className = 'field group'
+  const label = document.createElement('span')
+  label.className = 'label'
+  label.textContent = 'Skin'
+  const picker = document.createElement('select')
+  picker.setAttribute('aria-label', 'Skin')
+  const file = document.createElement('input')
+  file.type = 'file'
+  file.accept = '.json'
+  file.setAttribute('aria-label', 'Install a skin file')
+  const said = document.createElement('span')
+  said.className = 'hint'
+  said.setAttribute('role', 'status')
+  group.append(label, picker, file, said)
+  beside.after(group)
+
+  const fill = ({ skins, active }: Skins): void => {
+    picker.replaceChildren(new Option('None', ''), ...skins.map((one) => new Option(one.name, one.id)))
+    picker.value = active ?? ''
+  }
+  fill((await first.json()) as Skins)
+
+  const install = async (): Promise<void> => {
+    const chosen = file.files?.[0]
+    if (!chosen) return
+    file.value = ''
+    if (chosen.size > 32 * 1024) {
+      said.textContent = 'That skin is larger than 32 KiB.'
+      return
+    }
+    const answered = (await (await gated('/api/skins/install', { text: await chosen.text() })).json()) as {
+      ok: boolean
+      id?: string
+      said?: string
+    }
+    said.textContent = answered.ok ? '' : (answered.said ?? 'That did not work.')
+    if (!answered.ok || !answered.id) return
+    await useSkin(answered.id)
+    fill((await (await gated('/api/skins')).json()) as Skins)
+  }
+  picker.addEventListener('change', () => void useSkin(picker.value || null))
+  file.addEventListener('change', () => void install())
 }

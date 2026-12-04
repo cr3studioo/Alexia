@@ -20,9 +20,33 @@
   "provides": [
     "persona.personality",
     "persona.in_use",
-    "persona.not_her"
+    "persona.not_her",
+    "turn.finished",
+    "brief.section"
   ],
   "settings": [
+    {
+      "type": "choice",
+      "key": "style",
+      "label": "Conversation style",
+      "default": "default",
+      "options": [
+        { "value": "default", "label": "Her own" },
+        { "value": "brief", "label": "Brief" },
+        { "value": "detailed", "label": "Detailed" },
+        { "value": "casual", "label": "Casual" },
+        { "value": "formal", "label": "Formal" },
+        { "value": "teacher", "label": "Teacher" }
+      ],
+      "hint": "How she answers everywhere. /style does the same, also for one place."
+    },
+    {
+      "type": "toggle",
+      "key": "bond",
+      "label": "Grow familiar and celebrate wins",
+      "default": true,
+      "hint": "Counts the days you talk, keeps a nickname you ask for and short notes of wins. Never whole messages."
+    },
     {
       "type": "text",
       "key": "custom_voice",
@@ -145,6 +169,10 @@
     {
       "name": "plainly",
       "summary": "Stop using any personality — Alexia goes back to her own voice"
+    },
+    {
+      "name": "style",
+      "summary": "How she answers: brief, detailed, casual, formal, teacher or default, then a place if only there"
     }
   ],
   "storage": {

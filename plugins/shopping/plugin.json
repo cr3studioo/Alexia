@@ -1,0 +1,49 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "shopping",
+  "name": "Shopping",
+  "summary": "Researches what to buy and compares prices. It never buys anything.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": ["index.js"]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.request", "why": "To read public shop and price comparison pages." },
+    { "cap": "web.search", "why": "To find where a product is sold." },
+    { "cap": "web.research", "why": "To read reviews for buying advice." }
+  ],
+  "skills": ["skills/buying"],
+  "settings": [
+    {
+      "type": "choice",
+      "key": "country",
+      "label": "Country",
+      "options": [
+        { "value": "cz", "label": "Czechia" },
+        { "value": "sk", "label": "Slovakia" },
+        { "value": "de", "label": "Germany" },
+        { "value": "uk", "label": "United Kingdom" },
+        { "value": "us", "label": "United States" }
+      ],
+      "default": "cz"
+    },
+    { "type": "text", "key": "currency", "label": "Currency", "default": "CZK", "placeholder": "CZK" },
+    {
+      "type": "text",
+      "key": "shops_avoid",
+      "label": "Shops to leave out",
+      "placeholder": "shop.example, other.example",
+      "hint": "Web addresses of shops, separated by commas. Their offers are never shown."
+    }
+  ],
+  "storage": {
+    "namespace": "shopping",
+    "tables": ["lookups"]
+  }
+}

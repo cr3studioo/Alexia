@@ -1,0 +1,10 @@
+VERDICT: changes
+REASONS:
+- D213 broken: local.rs:349 Runtime::serve reuses a running server by model id only, ignoring gpu_layers. pick_code returns (model, 0), so a code start gets the GPU-layered Check/Vision server whenever the same model runs. Fix: key servers by (id, layers), or start a separate CPU server when the layers differ.
+- Not a corner case: in local-only mode with no code pin, local.rs:1179 picks the smallest installed chat model. local.rs:1120 picks the smallest fitting model for Check, so they are usually the same model and code lands on the GPU.
+- The router routes code to GPU servers too: router.rs:626 matches a local: pin to any local provider serving that model id (e.g. the GPU Check server). Nothing ties Job::Code to the CPU server.
+- Nothing in production starts the CPU code model: no non-test caller of LocalJobs::provider(Job::Code) (local.rs:1232). Only tests/code_model.rs calls it before router.step, so a local code pin is skipped as 'not available' unless some other job already runs that model (on the GPU). Wire a start (P7-04 or here) or state it is deferred.
+- Paths OK: diff --stat shows only the 8 spec paths, the 6 approved think: false lines and the report. No secrets. No plugin is named outside plugins/.
+- Gates: cargo fmt --all --check OK. clippy -p alexia-core -p alexia-api --all-targets -D warnings OK (first build compiled). node v3/ci/invariants.mjs ok.
+- cargo test -p alexia-core: all binaries passed, including think (8) and code_model (5). cargo test -p alexia-api NOT RUN: Claude Code killed it during compile (system low on memory). Its tests compile under clippy --all-targets.
+- The rest matches the spec: reasons (catalog.rs:389), Shape::Deep ordering, pins first, thinking/set_thinking kv, /think on|off|status, think_prefix plus lane Task (lane.rs:90), FastChat NeedsTask (chat.rs:220).

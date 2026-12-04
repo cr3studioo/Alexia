@@ -1,0 +1,53 @@
+name: ios
+
+# Checks that the phone app still builds. It signs nothing and publishes nothing.
+on:
+  push:
+    paths:
+      - "apps/ios/**"
+      - "v3/crates/alexia-phone/**"
+      - "v3/crates/alexia-mesh/**"
+      - "v3/crates/alexia-store/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - "v3/crates/alexia-phone/**"
+      - "v3/crates/alexia-mesh/**"
+      - "v3/crates/alexia-store/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # The Swift logic that needs no phone and no simulator.
+  kit:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+        working-directory: apps/ios/AlexiaKit
+
+  # The Rust core and the app with its extensions, for the simulator.
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.96.1
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v3
+      - run: brew install xcodegen
+      - run: apps/ios/scripts/build-core.sh --sim-only
+      - run: xcodegen generate
+        working-directory: apps/ios
+      # ARCHS=arm64: a generic simulator destination also asks for x86_64, and the core has
+      # no slice for it.
+      - run: >-
+          xcodebuild -scheme Alexia -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+        working-directory: apps/ios

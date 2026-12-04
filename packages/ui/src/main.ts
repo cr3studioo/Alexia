@@ -1661,6 +1661,33 @@ async function load(): Promise<void> {
   // Last, and never awaited: an update offer must not be able to hold up a window. `load`
   // runs once, at boot, which is the only moment restarting to take an update costs nothing.
   void offerUpdate(state.setup.updates !== false)
+  followOtherWindows(state)
+}
+
+/** What a conversation looks like from outside: how many turns, and how the last one ends. */
+const shapeOf = (state: State): string => {
+  const last = state.messages.at(-1)
+  return `${String(state.messages.length)}|${last?.role ?? ''}|${typeof last?.content === 'string' ? last.content.slice(-200) : ''}`
+}
+
+/**
+ * The same hub serves a window on every computer (and Telegram), so the open chat can grow
+ * somewhere else. Every few seconds, while this window is seen and not mid-answer, it is read
+ * again and repainted only if it changed.
+ */
+function followOtherWindows(first: State): void {
+  let shape = shapeOf(first)
+  window.setInterval(() => {
+    if (document.visibilityState !== 'visible' || log.getAttribute('aria-busy') === 'true') return
+    void read()
+      .then((state) => {
+        const now = shapeOf(state)
+        if (now === shape || log.getAttribute('aria-busy') === 'true') return
+        shape = now
+        paint(state)
+      })
+      .catch(() => undefined)
+  }, 4000)
 }
 
 /**

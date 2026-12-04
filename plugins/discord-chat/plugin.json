@@ -1,0 +1,45 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "discord-chat",
+  "name": "Discord",
+  "summary": "Talk to Alexia in a direct message with your own Discord bot.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": [
+      "index.js"
+    ]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "net.request",
+      "why": "To connect your bot to Discord."
+    }
+  ],
+  "provides": [
+    "chat.poll",
+    "chat.send",
+    "chat.edit",
+    "chat.react",
+    "chat.typing",
+    "channel.chat"
+  ],
+  "settings": [
+    {
+      "type": "password",
+      "key": "bot_token",
+      "label": "Bot token",
+      "hint": "From your application's Bot page at discord.com/developers. It is kept in this computer's keychain."
+    },
+    {
+      "type": "status",
+      "key": "status",
+      "label": "State"
+    }
+  ],
+  "lifetime": "resident"
+}

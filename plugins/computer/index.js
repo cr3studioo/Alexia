@@ -6,8 +6,11 @@ import { check, free, MAX_STEPS, replay, STEPS } from './replay.js'
 import { desktop } from './desktop.js'
 import { askJev, askLaya, commits, groundRequest, jevCost, LAYA_ADDRESS, readSteps } from './decide.js'
 import { recipe } from './recipes.js'
+import { sameMoment } from './moment.js'
 import * as laya from './laya.js'
-import { runTask, sayOf } from './task.js'
+import { following, runTask, sayOf } from './task.js'
+import { actFirst, ghost } from './ghost.js'
+import { MAX_MS, parts, spawnCapture, startRecording } from './record.js'
 
 /**
  * Computer control (M4-2) — the reason the permission model exists.
@@ -37,6 +40,27 @@ const alexia = plugin()
 let own
 
 const settings = () => alexia.settings()
+
+/**
+ * Her own cursor (PC-02): where she acts, shown by whatever provides `cursor.show`, when
+ * something does and `show_cursor` is not off. Bounded at 200 ms, so it is awaited freely.
+ */
+const her = ghost({
+  answers: (cap) => alexia.answers(cap),
+  capability: (cap, args) => alexia.capability(cap, args),
+  settings,
+})
+
+/**
+ * **Accessibility first, the mouse only when nothing else fits** (PC-01). See `actFirst` in
+ * `ghost.js`: an attempted pattern call that threw is an error, never a second press by mouse.
+ */
+const accessibly = actFirst({
+  act: (element, how, signal) => desktop.act(element, how, signal),
+  clickBack: (...args) => desktop.clickBack(...args),
+  show: (x, y) => her.show(x, y),
+  log,
+})
 
 /** Whether the user has turned on the half that touches things. Read per call, never cached. */
 async function mayTouch() {
@@ -224,7 +248,14 @@ const shot = alexia.tool(
     if (!desktop.supported()) return unsupported()
     if (!own) return refuse('Alexia has not given this plugin a folder to work in.')
     const to = join(own, `screen-${new Date().toISOString().replace(/[:.]/g, '-')}.png`)
-    const size = await desktop.screenshot(to, ctx?.mcpReq?.signal)
+    const signal = ctx?.mcpReq?.signal
+    // Which window was in front and whether the session was locked, asked before and after the
+    // picture (P3-34): screen memory keeps a moment only when both answers name the same window.
+    // `screenState` never rejects; a rejection anyway is a moment nobody can vouch for.
+    const state = () => Promise.resolve().then(() => desktop.screenState(signal)).catch(() => ({ locked: true }))
+    const before = await state()
+    const size = await desktop.screenshot(to, signal)
+    const after = await state()
     await noted('screenshot', to)
     await prune()
     return {
@@ -237,6 +268,7 @@ const shot = alexia.tool(
         // above and was already useless to anybody not willing to go and find it.
         alexia.file(to, { mime: 'image/png', description: 'What was on screen' }),
       ],
+      structuredContent: { path: to, width: size.width, height: size.height, ...sameMoment(before, after) },
     }
   },
 )
@@ -260,6 +292,9 @@ alexia.tool(
   },
 )
 
+/** A pid a caller handed in, or `undefined` when it did not hand in a usable one. */
+const pidOf = (pid) => (Number(pid) > 0 ? Math.round(Number(pid)) : undefined)
+
 alexia.tool(
   'click',
   {
@@ -276,6 +311,7 @@ alexia.tool(
         y: { type: 'number', description: 'Pixels from the top of the screen.' },
         button: { type: 'string', enum: ['left', 'right', 'middle'], description: 'Which button. Defaults to left.' },
         double: { type: 'boolean', description: 'Double click rather than single.' },
+        pid: { type: 'number', description: 'The process id of the window this is meant for, from open_app or focus. With it, this is refused unless that window is the one in front.' },
       },
       required: ['x', 'y'],
     }),
@@ -283,7 +319,7 @@ alexia.tool(
     // annotation here other than this one, and the prompt it produces is the point.
     annotations: { destructiveHint: true, openWorldHint: true },
   },
-  async ({ x, y, button, double }, ctx) => {
+  async ({ x, y, button, double, pid }, ctx) => {
     if (!desktop.supported()) return unsupported()
     try {
       await mayTouch()
@@ -292,7 +328,13 @@ alexia.tool(
     }
     const guess = guessed(x, y)
     if (guess) return refuse(guess)
-    await desktop.click(x, y, button ?? 'left', double === true, ctx?.mcpReq?.signal)
+    try {
+      await her.show(x, y)
+      // With a pid, nothing is clicked unless that window is the one in front (P2D-16).
+      await desktop.click(x, y, button ?? 'left', double === true, ctx?.mcpReq?.signal, pidOf(pid))
+    } catch (error) {
+      return refuse(error.message)
+    }
     await noted('click', `${x},${y} ${button ?? 'left'}${double === true ? ' double' : ''}`)
     return { content: [{ type: 'text', text: `Clicked at ${Math.round(x)}, ${Math.round(y)}.${await glance(ctx?.mcpReq?.signal)}` }] }
   },
@@ -335,19 +377,22 @@ alexia.tool(
       'first. Use for filling in a form or writing into a document.',
     inputSchema: fromJsonSchema({
       type: 'object',
-      properties: { text: { type: 'string', description: 'What to type. Typed literally, including punctuation.' } },
+      properties: {
+        text: { type: 'string', description: 'What to type. Typed literally, including punctuation.' },
+        pid: { type: 'number', description: 'The process id of the window this is meant for, from open_app or focus. With it, this is refused unless that window is the one in front.' },
+      },
       required: ['text'],
     }),
     annotations: { destructiveHint: true, openWorldHint: true },
   },
-  async ({ text }, ctx) => {
+  async ({ text, pid }, ctx) => {
     if (!desktop.supported()) return unsupported()
     try {
       await mayTouch()
+      await desktop.type(text, ctx?.mcpReq?.signal, pidOf(pid))
     } catch (error) {
       return refuse(error.message)
     }
-    await desktop.type(text, ctx?.mcpReq?.signal)
     // The text itself is not written to the log. This tool is how a password gets typed,
     // and a plugin that keeps a copy of everything it typed is a keylogger with a manifest.
     await noted('type', `${String(text).length} characters`)
@@ -365,16 +410,17 @@ alexia.tool(
       type: 'object',
       properties: {
         keys: { type: 'string', description: desktop.KEY_NOTATION },
+        pid: { type: 'number', description: 'The process id of the window this is meant for, from open_app or focus. With it, this is refused unless that window is the one in front.' },
       },
       required: ['keys'],
     }),
     annotations: { destructiveHint: true, openWorldHint: true },
   },
-  async ({ keys }, ctx) => {
+  async ({ keys, pid }, ctx) => {
     if (!desktop.supported()) return unsupported()
     try {
       await mayTouch()
-      await desktop.key(keys, ctx?.mcpReq?.signal)
+      await desktop.key(keys, ctx?.mcpReq?.signal, pidOf(pid))
     } catch (error) {
       // Including the grammar refusal, which is a sentence the model can act on: it says
       // what the notation is, so the next attempt is a corrected one rather than a repeat.
@@ -798,16 +844,32 @@ alexia.tool(
       ...(Number(pid) > 0 && { pid: Number(pid) }),
       ...(typeof title === 'string' && title.trim() !== '' && { title }),
     }
+    const signal = ctx?.mcpReq?.signal
+    let done
     try {
       // Gated with the mouse and the keyboard, deliberately. It reaches the application by a
       // different road, and *look but not touch* is about the touching rather than the road.
       await mayTouch()
-      await STEPS.press(step, ctx?.mcpReq?.signal)
+      if (step.match.trim() === '') throw new Error('Say which control to press.')
+      done = await accessibly(where(step), desktop.PRESS, signal, { pid: pidOf(pid), named: step.match })
     } catch (error) {
       return refuse(error.message)
     }
-    await noted('press', step.match, step)
-    return { content: [{ type: 'text', text: `Pressed “${step.match}”, without moving the pointer.${await glance(ctx?.mcpReq?.signal)}` }] }
+    if (done.way === 'accessibility') {
+      await noted('press', step.match, step)
+      return { content: [{ type: 'text', text: `“${step.match}”: pressed through accessibility, without moving the pointer.${await glance(signal)}` }] }
+    }
+    // Written down as the click it was, so a replay does what happened rather than a press that
+    // has already been seen to find no pattern.
+    await noted('click', `${String(done.x)},${String(done.y)} left`, { do: 'click', x: done.x, y: done.y, ...(step.pid && { pid: step.pid }) })
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `“${step.match}”: clicked with the mouse, because it offers no way to be pressed through accessibility. The pointer is back where it was.${await glance(signal)}`,
+        },
+      ],
+    }
   },
 )
 
@@ -912,7 +974,11 @@ async function doTask({ goal, steps, pid, confirmed }, ctx) {
       const useLaya = s.speed !== 'model' && s.use_laya !== false && (await layaUp(s))
       const jevKey = typeof s.typesafe_key === 'string' ? s.typesafe_key.trim() : ''
       const limit = Number.isFinite(Number(s.jev_daily_limit)) ? Number(s.jev_daily_limit) : JEV_LIMIT
-      const look = () => desktop.elements({ ...target, limit: 200 }, signal)
+      // From here on the target follows what the plan opens (P2D-17): `win.target` is current.
+      const win = following(desktop, signal, target)
+      // Through `win`, so after a page opened in a window nobody could name, nothing reads or
+      // acts on whatever is in front instead (P2D-18).
+      const look = () => win.look({ limit: 200 })
       holding = undefined
       done = await runTask(
         wanted,
@@ -921,12 +987,9 @@ async function doTask({ goal, steps, pid, confirmed }, ctx) {
           settle: ({ url } = {}) => settle(look, signal, { url }),
           // The page opens in the chosen browser, which may not be the window the task was
           // reading — so from here on it reads and presses in whichever browser now has it.
-          openUrl: async (url) => {
-            await desktop.openUrl(url, signal, chosenBrowser(s))
-            const now = await desktop.front(signal).catch(() => null)
-            if (now?.pid) target = { pid: now.pid }
-          },
-          openApp: (name) => desktop.openApp(name, signal),
+          // An app the plan opens is where it works next, the same way.
+          openUrl: (url) => win.openUrl(url, chosenBrowser(s)),
+          openApp: (name) => win.openApp(name),
           onPlan: (now) => {
             lastStages = now
             // The buttons on the running step (B2): take over while it runs, continue while held.
@@ -952,21 +1015,20 @@ async function doTask({ goal, steps, pid, confirmed }, ctx) {
               return result
             },
           }),
-          press: (row) => desktop.invoke({ ...target, match: row.name }, signal),
-          click: (row) => desktop.click(row.x, row.y, 'left', false, signal),
-          type: (text) => desktop.type(text, signal),
-          key: (keys) => desktop.key(keys, signal),
-          scroll: async (row, down) => {
-            const at = row ?? (await desktop.cursor(signal))
-            return desktop.scroll(at.x, at.y, down, 0, signal)
-          },
+          press: win.press,
+          // The task's own window, when it has one: a keystroke or click is sent only while that
+          // window is in front, and refused rather than sent anywhere else (P2D-16).
+          click: win.click,
+          type: win.type,
+          key: win.key,
+          scroll: win.scroll,
           // Every control found, with what it was chosen from: labelled data for Laya's own
           // fine-tuning notebook (`laya_export`). Written, never read back by a task.
           grounded: (one) => void alexia.storage.insert('grounding', { goal: wanted, app, at: Date.now(), ...one }).catch(() => {}),
           paused: () => holding?.promise,
           note: (step) => {
             void alexia.storage.insert('steps', { app, goal: wanted, step: JSON.stringify(step), at: Date.now() }).catch(() => {})
-            return noted(step.how ?? step.do, step.target ?? step.keys ?? step.url ?? step.name ?? '', planStep(step, target))
+            return noted(step.how ?? step.do, step.target ?? step.keys ?? step.url ?? step.name ?? '', planStep(step, win.target))
           },
           onStep: (n, what) => {
             void alexia.status('state', `▲ Driving — step ${String(n)}: ${what}`).catch(() => {})
@@ -979,7 +1041,7 @@ async function doTask({ goal, steps, pid, confirmed }, ctx) {
         const all = (await alexia.storage.get('auto_plans')) ?? {}
         await alexia.storage.set('auto_plans', { ...all, [key]: { plan, goal: wanted, app, at: Date.now() } })
       }
-      if (plan) lastRun = { goal: wanted, plan, pid: target.pid }
+      if (plan) lastRun = { goal: wanted, plan, pid: win.target.pid }
     } catch (error) {
       const failed = lastStages.map((one) => (one.state === 'running' ? { ...one, state: 'failed', detail: 'did not finish' } : one))
       shown(`Stopped: ${wanted}`, failed)
@@ -1177,35 +1239,51 @@ const controller = alexia.tool(
         y: { type: 'number' },
         text: { type: 'string' },
         keys: { type: 'string' },
+        match: {
+          type: 'string',
+          description:
+            'A control by part of its name, instead of x and y: click presses it and type sets its ' +
+            'value, both through accessibility when the control allows it.',
+        },
       },
       required: ['action'],
     }),
     annotations: { destructiveHint: true, openWorldHint: true },
   },
-  async ({ action, x, y, text, keys }, ctx) => {
+  async ({ action, x, y, text, keys, match }, ctx) => {
     if (!desktop.supported()) return unsupported()
     const signal = ctx?.mcpReq?.signal
+    const named = typeof match === 'string' && match.trim() !== '' ? match.trim() : undefined
+    let done
     try {
       await mayTouch()
       // The same guard as `click`: turned away there, a model reaches for this one next.
-      const guess = action === 'click' ? guessed(x ?? 0, y ?? 0) : undefined
+      const guess = action === 'click' && !named ? guessed(x ?? 0, y ?? 0) : undefined
       if (guess) return refuse(guess)
-      if (action === 'click') await desktop.click(x ?? 0, y ?? 0, 'left', false, signal)
-      else if (action === 'move') await desktop.move(x ?? 0, y ?? 0, signal)
+      // A click tries the control under the point, or the named one, through accessibility
+      // first. Typing does only when a control is named: typing at the focus has no control.
+      if (action === 'click') {
+        done = await accessibly(named ? { match: named } : { x: x ?? 0, y: y ?? 0 }, desktop.PRESS, signal, { named: named ?? 'that' })
+      } else if (action === 'type' && named) {
+        done = await accessibly({ match: named }, { set_value: text ?? '' }, signal, { named, then: () => desktop.type(text ?? '', signal) })
+      } else if (action === 'move') await desktop.move(x ?? 0, y ?? 0, signal)
       else if (action === 'type') await desktop.type(text ?? '', signal)
       else if (action === 'key') await desktop.key(keys ?? '', signal)
       else return refuse(`"${String(action)}" is not something this can do.`)
     } catch (error) {
       return refuse(error.message)
     }
-    await noted(String(action), `${x ?? ''} ${y ?? ''} ${keys ?? ''}`.trim(), {
+    await noted(String(action), `${named ? 'a named control' : `${x ?? ''} ${y ?? ''}`} ${keys ?? ''}`.trim(), {
       do: String(action),
-      ...(x !== undefined && { x }),
-      ...(y !== undefined && { y }),
+      ...(done?.way === 'mouse' ? { x: done.x, y: done.y } : { ...(x !== undefined && { x }), ...(y !== undefined && { y }) }),
       ...(text !== undefined && { text }),
       ...(keys !== undefined && { keys }),
     })
-    return { content: [{ type: 'text', text: `Did it: ${String(action)}.` }] }
+    const how =
+      done?.way === 'accessibility' ? ' — pressed through accessibility, without moving the pointer'
+      : done?.way === 'mouse' ? ' — clicked with the mouse, and the pointer is back where it was'
+      : ''
+    return { content: [{ type: 'text', text: `Did it: ${String(action)}${how}.` }] }
   },
 )
 
@@ -1324,35 +1402,60 @@ alexia.tool(
        * this is the only way one enters, and a plan with no `ask` steps never reaches this
        * line. A script is free by construction rather than by intention.
        */
-      const done = await replay(plan, {
-        signal: ctx?.mcpReq?.signal,
-        /**
-         * **What tells a person that Alexia is driving, right now.**
-         *
-         * This plugin's stated safety model is a sentence in its own settings — *turn this on
-         * only while you are watching* — and until this line it gave a watcher nothing to
-         * watch. The Plans panel records what happened afterwards; nothing marked what was
-         * happening. A replay in particular is the case that needs it most, because the
-         * permission gate asks **once** for a sequence that then presses sixty things.
-         *
-         * It is the progress channel MCP already has, which core already streams to the live
-         * panel a frame at a time, so what is on screen is never more than a moment behind
-         * what the mouse is doing. Nothing new, nothing to miss, and no window of its own.
-         */
-        onStep: (n, what) => {
-          alexia.progress(ctx, n, plan.length, `${String(name)}: ${what}`)
-          at = n
-          void alexia.status('plan_now', shown(`▲ ${String(name)}`)).catch(() => {})
-          void alexia.status('state', `▲ Driving — step ${String(n)} of ${String(plan.length)} of “${String(name)}”`).catch(() => {})
-        },
-        ask: async (question) => {
-          const answer = await alexia.server.server.createMessage({
-            messages: [{ role: 'user', content: { type: 'text', text: question } }],
-            maxTokens: 200,
+      const signal = ctx?.mcpReq?.signal
+      // A recorded password is never in a plan (P4-29): the replay stops at it and the owner
+      // types it, so the plan runs as parts with a hand-over between each.
+      let base = 0
+      const done = { steps: 0, stopped: false }
+      for (const part of parts(plan)) {
+        if (part.steps.length > 0) {
+          const ran = await replay(part.steps, {
+            signal,
+            /**
+             * **What tells a person that Alexia is driving, right now.**
+             *
+             * This plugin's stated safety model is a sentence in its own settings — *turn this on
+             * only while you are watching* — and until this line it gave a watcher nothing to
+             * watch. The Plans panel records what happened afterwards; nothing marked what was
+             * happening. A replay in particular is the case that needs it most, because the
+             * permission gate asks **once** for a sequence that then presses sixty things.
+             *
+             * It is the progress channel MCP already has, which core already streams to the live
+             * panel a frame at a time, so what is on screen is never more than a moment behind
+             * what the mouse is doing. Nothing new, nothing to miss, and no window of its own.
+             */
+            onStep: (n, what) => {
+              alexia.progress(ctx, base + n, plan.length, `${String(name)}: ${what}`)
+              at = base + n
+              void alexia.status('plan_now', shown(`▲ ${String(name)}`)).catch(() => {})
+              void alexia.status('state', `▲ Driving — step ${String(base + n)} of ${String(plan.length)} of “${String(name)}”`).catch(() => {})
+            },
+            ask: async (question) => {
+              const answer = await alexia.server.server.createMessage({
+                messages: [{ role: 'user', content: { type: 'text', text: question } }],
+                maxTokens: 200,
+              })
+              return answer.content?.type === 'text' ? answer.content.text.trim() : ''
+            },
           })
-          return answer.content?.type === 'text' ? answer.content.text.trim() : ''
-        },
-      })
+          done.steps += ran.steps
+          if (ran.stopped) {
+            done.stopped = true
+            break
+          }
+          base += part.steps.length
+        }
+        if (part.then === undefined) continue
+        at = base + 1
+        void alexia.status('plan_now', shown(`▲ ${String(name)}: your turn`)).catch(() => {})
+        await handOver(part.then, signal)
+        if (signal?.aborted) {
+          done.stopped = true
+          break
+        }
+        base += 1
+        done.steps += 1
+      }
       await noted('replay', `${String(name)} — ${String(done.steps)} steps`)
       // Stopped means stopped before the next step: every step counted ran.
       at = done.steps + 1
@@ -1400,6 +1503,114 @@ alexia.tool(
       Object.fromEntries(Object.entries(held).filter(([one]) => one !== called)),
     )
     return { content: [{ type: 'text', text: `“${called}” is gone.` }] }
+  },
+)
+
+/**
+ * A replay's password step (P4-29): the owner types it, then presses *Continue*. It is the same
+ * hold as *Take over*, so `resume_task` lets it go; an aborted replay lets it go too.
+ */
+async function handOver(into, signal) {
+  if (signal?.aborted) return
+  if (!holding) {
+    let release
+    const promise = new Promise((resolve) => (release = resolve))
+    holding = { promise, release }
+  }
+  void alexia.status('state', `▲ Your turn — type your password into “${into}” yourself, then press Continue.`).catch(() => {})
+  const held = holding.promise
+  await new Promise((resolve) => {
+    void held.then(resolve)
+    signal?.addEventListener('abort', resolve, { once: true })
+  })
+}
+
+/**
+ * **"Watch me do this once"** (P4-29, `record.js`): start, do the task, stop, and it is a plan.
+ * Nothing is kept until `record_stop` names it, and nothing is watched without the sign up.
+ */
+let recordingNow
+
+alexia.tool(
+  'record_start',
+  {
+    description:
+      'Start watching the person do a task once with the mouse and keyboard, so it can be saved ' +
+      'as a plan and done again later. A red "Recording" sign shows the whole time, and ' +
+      `passwords are never recorded. Takes the goal. It stops by itself after 10 minutes or ${String(MAX_STEPS)} ` +
+      'steps; end it with record_stop to save it, or record_cancel to keep nothing.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: { goal: { type: 'string', description: 'What the task is, like “export the report as PDF”.' } },
+      required: ['goal'],
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  async ({ goal }) => {
+    if (!desktop.supported()) return unsupported()
+    const said = String(goal ?? '').trim()
+    if (said === '') return refuse('A recording needs a goal: what the task is.')
+    if (recordingNow && recordingNow.ended === undefined) return refuse('Already recording. Stop it or cancel it first.')
+    // One that stopped by itself is still unsaved: starting over would lose it without a word.
+    if (recordingNow) return refuse(`The last recording stopped by itself (${recordingNow.ended}) and is not saved yet. Save it with record_stop or drop it with record_cancel first.`)
+    const session = await startRecording({
+      goal: said,
+      answers: (cap) => alexia.answers(cap),
+      capability: (cap, args) => alexia.capability(cap, args),
+      // The watcher outlives the timer by a little, so the timer is what ends it.
+      capture: (onEvent, onEnd) => spawnCapture(desktop.recording(process.pid, MAX_MS + 10_000), onEvent, onEnd),
+    })
+    if (session.refused) return refuse(session.refused)
+    recordingNow = session
+    void alexia.status('state', `▲ Recording “${said}”`).catch(() => {})
+    return { content: [{ type: 'text', text: `Recording “${said}”. Do the task, then say stop.` }] }
+  },
+)
+
+alexia.tool(
+  'record_stop',
+  {
+    description:
+      'Stop the recording and save it as a plan, under the name given or else its goal. Returns ' +
+      'the steps. A password step is saved as "<ask>": the replay stops there for the person to type it.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: { name: { type: 'string', description: 'What to call the plan. Defaults to the goal.' } },
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async ({ name } = {}) => {
+    const session = recordingNow
+    if (!session) return refuse('Nothing is being recorded.')
+    recordingNow = undefined
+    const steps = session.end()
+    await report()
+    const called = String(name ?? '').trim() || session.goal
+    // `save_plan`'s rules: a plan replay cannot run is not kept.
+    const wrong = check(steps)
+    if (wrong) return refuse(`Nothing was saved: ${wrong}.`)
+    await alexia.storage.set('plans', { ...(await plans()), [called]: steps })
+    const why = session.ended && session.ended !== 'stopped' ? ` It had stopped by itself, because ${session.ended}.` : ''
+    return {
+      content: [{ type: 'text', text: `Saved “${called}” — ${String(steps.length)} step${steps.length === 1 ? '' : 's'}.${why}` }],
+      structuredContent: { steps, name: called },
+    }
+  },
+)
+
+alexia.tool(
+  'record_cancel',
+  {
+    description: 'Stop the recording and keep nothing of it. Takes no arguments.',
+    inputSchema: fromJsonSchema({ type: 'object', properties: {} }),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  async () => {
+    const session = recordingNow
+    recordingNow = undefined
+    session?.end()
+    await report()
+    return { content: [{ type: 'text', text: session ? 'Stopped. Nothing was kept.' : 'Nothing was being recorded.' }] }
   },
 )
 

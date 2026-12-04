@@ -1,0 +1,31 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "source-reader",
+  "name": "Source reader",
+  "summary": "Reads YouTube videos and research papers so you can ask about them.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": ["index.js"]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "requires": [
+    { "cap": "net.download", "why": "To fetch yt-dlp once from GitHub." },
+    { "cap": "net.request", "why": "To read captions from YouTube and papers from arxiv.org and openalex.org." },
+    { "cap": "proc.spawn", "why": "To run yt-dlp, which it downloads." },
+    { "cap": "fs.own_dir", "why": "To keep transcripts and papers you asked about." },
+    { "cap": "document.extract", "why": "To read a paper's PDF." },
+    { "cap": "voice.transcribe", "why": "To hear a video that has no captions." }
+  ],
+  "provides": [],
+  "skills": ["skills/papers"],
+  "storage": {
+    "namespace": "source-reader",
+    "tables": ["sources"],
+    "dir": true
+  }
+}

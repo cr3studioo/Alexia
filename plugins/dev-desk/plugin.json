@@ -1,0 +1,34 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "dev-desk",
+  "name": "Dev desk",
+  "summary": "Knows your repositories, explains logs and errors, and writes release notes, and watches GitHub.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": ["index.js"]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "lifetime": "lazy",
+  "skills": ["skills/dev"],
+  "requires": [
+    { "cap": "proc.spawn", "why": "To run git and gh, already installed on this machine. gh talks to GitHub with your own login." },
+    { "cap": "fs.read_scoped", "why": "To read the repositories and logs in the folders you opened." },
+    { "cap": "fs.own_dir", "why": "To remember your repositories." }
+  ],
+  "provides": ["notice.items", "notice.done", "brief.section"],
+  "settings": [
+    { "type": "number", "key": "scan_depth", "label": "How many folders deep to look", "min": 1, "max": 6, "step": 1, "default": 3 },
+    { "type": "number", "key": "stale_days", "label": "Remind me about uncommitted work after (days)", "min": 1, "max": 365, "step": 1, "default": 7 },
+    { "type": "toggle", "key": "ci_watch", "label": "Tell me when a workflow run fails", "default": true },
+    { "type": "text", "key": "github_repos", "label": "GitHub repositories to watch (empty: those in your folders)", "placeholder": "owner/name, owner/name" },
+    { "type": "status", "key": "status", "label": "Repositories" }
+  ],
+  "storage": {
+    "namespace": "dev-desk",
+    "tables": ["repos"]
+  }
+}

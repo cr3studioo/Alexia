@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { fromJsonSchema, log, plugin } from '@alexia/sdk'
+import { bondLine, celebrated, finished, reset, told, weeklyWins, winLine } from './bond.js'
 import { budgetLine, costLine } from './cost.js'
 import { changed, sizeOf } from './diff.js'
 import { asked, inert, inertNote, wants } from './promises.js'
 import { check, noteOf, removedOf } from './safety.js'
+import { appended, choose, inForce, STYLES, styleLine } from './styles.js'
 import {
   asHeard,
   asRow,
@@ -334,6 +336,29 @@ async function write(ctx, prompt, [reading, writing] = STEPS.adapt) {
   return { doc, wrote, removed, facts, ...shorter }
 }
 
+/** The style in force on one channel, as a line, or null. */
+const styled = async (channel) =>
+  styleLine(inForce((await settings()).style, await alexia.storage.get('styles')), channel)
+
+/** What the bond adds to a personality now, or null. A win named here is used up. */
+async function bonded(now = Date.now()) {
+  if ((await settings()).bond === false) return null
+  const state = await alexia.storage.get('bond')
+  const win = winLine(state, now)
+  if (win) await alexia.storage.set('bond', celebrated(state, now))
+  return [bondLine(state), win].filter(Boolean).join('\n\n') || null
+}
+
+/** Whether there is any line to add anywhere, which is reason enough to be asked. */
+async function adding() {
+  const { style, bond } = await settings()
+  const kept = inForce(style, await alexia.storage.get('styles'))
+  if (Object.hasOwn(STYLES, kept.style) || Object.keys(kept.channels).length > 0) return true
+  if (bond === false) return false
+  const state = await alexia.storage.get('bond')
+  return bondLine(state) !== null || winLine(state, Date.now()) !== null
+}
+
 /**
  * The capability, and the reason it is a tool rather than a setting core could read.
  *
@@ -372,13 +397,120 @@ const standing = alexia.tool(
   async (args) => {
     const using = await forChannel(String(args?.channel ?? ''))
     const high = String(using?.doc ?? '')
-    if (high === '') return text('')
     const small = String(using?.doc_small ?? '').trim()
     const medium = String(using?.doc_medium ?? '').trim()
-    return {
-      ...text(high),
-      structuredContent: { high, ...(small !== '' && { small }), ...(medium !== '' && { medium }) },
+    const own =
+      high === '' ?
+        text('')
+      : {
+          ...text(high),
+          structuredContent: { high, ...(small !== '' && { small }), ...(medium !== '' && { medium }) },
+        }
+    return appended(own, await styled(args?.channel), await bonded())
+  },
+)
+
+alexia.tool(
+  'finished',
+  {
+    description:
+      'Note one answered turn: the day, a nickname asked for, a win mentioned. Alexia calls this herself after a turn.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: {
+        said: { type: 'string' },
+        answered: { type: 'string' },
+        channel: { type: 'string' },
+        at: { type: 'number' },
+      },
+      required: ['said'],
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { 'alexia/provides': ['turn.finished'] },
+  },
+  async (turn) => {
+    if ((await settings()).bond === false) return text('')
+    await finished(alexia.storage, turn, async (fact) => {
+      if ((await alexia.answers('memory.remember')).answers) await alexia.capability('memory.remember', { text: fact })
+    })
+    await bind()
+    return text('')
+  },
+)
+
+alexia.tool(
+  'style',
+  {
+    description:
+      'Set how Alexia answers: brief, detailed, casual, formal, teacher, or default to clear. ' +
+      'Give a channel to set it for that place only.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Which style.' },
+        channel: { type: 'string', description: 'Only there, when given.' },
+        rest: { type: 'string', description: 'What followed /style: the style, then the place.' },
+      },
+    }),
+    annotations: { destructiveHint: false, openWorldHint: false },
+  },
+  async ({ name, channel, rest } = {}) => {
+    const [first = '', second = ''] = String(rest ?? '').trim().split(/\s+/)
+    const wanted = String(name ?? first).trim().toLowerCase()
+    const where = String(channel ?? second).trim().toLowerCase()
+    if (wanted !== 'default' && !Object.hasOwn(STYLES, wanted)) {
+      return nope(`Say one of: ${Object.keys(STYLES).join(', ')}, default. Add a place to set it only there.`)
     }
+    const { style: chosen } = await settings()
+    await alexia.storage.set('styles', choose(await alexia.storage.get('styles'), chosen, wanted, where))
+    await bind()
+    const there = where === '' ? 'everywhere' : `on ${where}`
+    return text(wanted === 'default' ? `Style cleared ${there}.` : `Style ${there}: ${wanted}.`)
+  },
+)
+
+alexia.tool(
+  'bond',
+  {
+    description: 'What Alexia knows of how long you have talked, your nickname and your wins. Takes no arguments.',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  async () => text(told(await alexia.storage.get('bond'))),
+)
+
+alexia.tool(
+  'bond_reset',
+  {
+    description: 'Forget the days counted, the nickname and the wins. Takes no arguments.',
+    annotations: { destructiveHint: true, openWorldHint: false },
+  },
+  async () => {
+    await reset(alexia.storage)
+    await bind()
+    return text('Forgotten.')
+  },
+)
+
+alexia.tool(
+  'brief_section',
+  {
+    description: 'The wins section of a weekly brief. Empty for other kinds.',
+    inputSchema: fromJsonSchema({
+      type: 'object',
+      properties: {
+        kind: { type: 'string', description: '"morning", "evening" or "weekly".' },
+        now: { type: 'number', description: 'Now, in epoch milliseconds.' },
+        tz_offset_min: { type: 'number', description: 'Minutes east of UTC.' },
+      },
+      required: ['kind'],
+    }),
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    _meta: { 'alexia/provides': ['brief.section'] },
+  },
+  async ({ kind, now } = {}) => {
+    const at = Number.isFinite(now) ? now : Date.now()
+    const section = kind === 'weekly' ? weeklyWins(await alexia.storage.get('bond'), at) : ''
+    return { ...text(section), structuredContent: { title: 'Wins', text: section } }
   },
 )
 
@@ -1189,10 +1321,12 @@ async function bind() {
    * so `channel` is simply absent until something is bound — and a throw here would leave
    * every binding below unset, which is the whole plugin silently not providing a personality.
    */
-  const bound = await alexia.storage
+  const rows = await alexia.storage
     .count('personalities', { channel: { ne: '' } })
     .then((many) => many > 0)
     .catch(() => false)
+  // A style, a bond or a win is something to say too, with no personality chosen at all.
+  const bound = rows || (await adding())
   /**
    * **Three bindings, and each says something different about what is here.**
    *
@@ -1218,5 +1352,5 @@ await alexia.start()
 await bind()
 // Adapt, Use, Forget and Speak plainly all call `bind()` themselves. This is for the
 // settings screen, where the description can be edited without anything else happening.
-alexia.onSettingsChanged(() => void report())
+alexia.onSettingsChanged(() => void bind())
 log.info(`${alexia.manifest.name} is ready`)

@@ -332,14 +332,16 @@ export const cursor = (signal) =>
     signal,
   )
 
-/** Post mouse events. `kind` is `move`, or a button with a click count. */
-const MOUSE = `
+/** Post mouse events. `kind` is `move`, or a button with a click count; `back` returns the pointer. */
+export const MOUSE = `
 function run(argv) {
   if (!trusted()) return refuse(${JSON.stringify(NOT_TRUSTED)});
   const [x, y, button, count] = [Number(argv[0]), Number(argv[1]), argv[2], Number(argv[3])];
   const at = $.CGPointMake(x, y);
-  const post = (type, which, clicks) => {
-    const event = $.CGEventCreateMouseEvent(null, type, at, which);
+  // With argv[4] "back", where the owner's pointer is now, so it goes back there afterwards.
+  const back = argv[4] === 'back' ? (() => { const was = $.NSEvent.mouseLocation; return $.CGPointMake(was.x, mainHeight() - was.y); })() : null;
+  const post = (type, which, clicks, where) => {
+    const event = $.CGEventCreateMouseEvent(null, type, where || at, which);
     if (clicks) $.CGEventSetIntegerValueField(event, $.kCGMouseEventClickState, clicks);
     $.CGEventPost($.kCGHIDEventTap, event);
   };
@@ -354,15 +356,24 @@ function run(argv) {
   const [down, up, which] = kinds[button] || kinds.left;
   // A double click is two presses whose second one *says* it is the second: macOS reads the
   // click state off the event rather than timing the gap, so two plain clicks are two clicks.
-  for (let n = 1; n <= count; n++) {
-    post(down, which, n); delay(0.03); post(up, which, n);
-    if (n < count) delay(0.06);
+  try {
+    for (let n = 1; n <= count; n++) {
+      post(down, which, n); delay(0.03); post(up, which, n);
+      if (n < count) delay(0.06);
+    }
+  } finally {
+    // The pointer back where it was: a move event, CGEventCreateMouseEvent at the kept point.
+    if (back !== null) { delay(0.06); post($.kCGEventMouseMoved, $.kCGMouseButtonLeft, 0, back); }
   }
   return JSON.stringify({ ok: true });
 }`
 
 export const click = (x, y, button = 'left', double = false, signal) =>
   run(MOUSE, [Math.round(x), Math.round(y), button, double ? 2 : 1], signal)
+
+/** `click`, then the pointer back where the owner left it. The fallback when no AX action fits. */
+export const clickBack = (x, y, button = 'left', double = false, signal) =>
+  run(MOUSE, [Math.round(x), Math.round(y), button, double ? 2 : 1, 'back'], signal)
 
 export const move = (x, y, signal) => run(MOUSE, [Math.round(x), Math.round(y), 'move', 0], signal)
 
@@ -615,6 +626,113 @@ export const front = (signal) =>
     signal,
   )
 
+/**
+ * The session dictionary's lock flag: `true`, `false`, or `null` when nobody can say.
+ *
+ * Runs inside the JXA probe (its source is pasted in) and is exported so its rule is tested.
+ * The flag is absent while unlocked, but an absent flag is only an answer when the dictionary
+ * is the real session dictionary: one that names the session's user or console. If
+ * `castRefToObject` fails and the fallback unwrap gives some other object (or an empty one),
+ * a missing flag would read as unlocked; that is `null`, which `macState` treats as locked.
+ * Kept free of anything outside its own body, so `toString()` is the whole of it.
+ */
+export function lockedFrom(dict) {
+  if (!dict || typeof dict !== 'object' || Array.isArray(dict)) return null
+  const flag = dict.CGSSessionScreenIsLocked
+  if (flag === 1 || flag === true) return true
+  const real = dict.kCGSSessionUserIDKey !== undefined || dict.kCGSSessionOnConsoleKey !== undefined
+  if (!real) return null
+  if (flag === undefined || flag === null || flag === 0 || flag === false) return false
+  return null
+}
+
+/**
+ * **What the screen showed, for screen memory** (P3-34, ME-06): the session's lock flag, the app
+ * in front, and — only with accessibility — its focused window's title and full-screen state.
+ *
+ * Every unknown is `null`, never a guess: no session dictionary is `locked: null` (and
+ * `macState` reads that as locked), no accessibility is `title: null, full: null`. The session
+ * dictionary leaves `CGSSessionScreenIsLocked` out while unlocked; `lockedFrom` says when that
+ * absence can be trusted.
+ */
+export const screenStateScript = () => `${lockedFrom.toString()}
+function run() {
+  ObjC.import('CoreGraphics');
+  let locked = null;
+  try {
+    const raw = $.CGSessionCopyCurrentDictionary();
+    let dict = null;
+    try { dict = ObjC.deepUnwrap(ObjC.castRefToObject(raw)); } catch (e) { dict = ObjC.deepUnwrap(raw); }
+    locked = lockedFrom(dict);
+  } catch (e) { locked = null; }
+  let name = null, pid = 0;
+  try {
+    const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (!app.isNil()) { pid = Number(app.processIdentifier); name = app.localizedName.isNil() ? null : app.localizedName.js; }
+  } catch (e) { name = null; }
+  const allowed = trusted();
+  let title = null, full = null;
+  if (allowed && pid > 0) {
+    try {
+      const element = $.AXUIElementCreateApplication(pid);
+      const window = get(element, 'AXFocusedWindow') || get(element, 'AXMainWindow');
+      if (window !== null) {
+        const said = unwrap(get(window, 'AXTitle'));
+        title = typeof said === 'string' ? said : null;
+        const covered = unwrap(get(window, 'AXFullScreen'));
+        full = typeof covered === 'boolean' ? covered : (covered === 0 || covered === 1 ? covered === 1 : null);
+      }
+    } catch (e) { title = null; full = null; }
+  }
+  return JSON.stringify({ locked: locked, name: name, trusted: Boolean(allowed), title: title, full: full });
+}`
+
+/** The JXA probe's raw JSON as `{ locked, front? }`, what screen memory reads. Pure. */
+export function macState(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { locked: true }
+  if (raw.locked !== false) return { locked: true }
+  if (typeof raw.name !== 'string' || raw.name === '') return { locked: false }
+  const front = { app: raw.name }
+  // An empty title is a window macOS would not name: unknown, so left out.
+  if (typeof raw.title === 'string' && raw.title !== '') front.title = raw.title
+  if (typeof raw.full === 'boolean') {
+    front.fullscreen = raw.full
+    // A native full-screen window hides its title bar; a windowed one shows it.
+    front.titleBar = !raw.full
+  }
+  return { locked: false, front }
+}
+
+/**
+ * How long one probe may take before the screenshot stops waiting for it and calls the moment
+ * locked. The same few seconds as on Windows.
+ */
+export const PROBE_TIMEOUT = 10_000
+
+/**
+ * Run the probe once. Never rejects: any failure, garbled output, abort or a probe that outlives
+ * `timeout` is `{ locked: true }`.
+ */
+export const screenState = async (signal, timeout = PROBE_TIMEOUT) => {
+  if (signal?.aborted) return { locked: true }
+  const stop = new AbortController()
+  const abort = () => stop.abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(abort, timeout)
+  // At the deadline, or when the caller gives up, the answer is given whether or not the
+  // stopped script ever reports back.
+  const late = new Promise((resolve) => stop.signal.addEventListener('abort', () => resolve({ locked: true }), { once: true }))
+  try {
+    const probe = run(screenStateScript(), [], stop.signal).then(macState)
+    return await Promise.race([probe, late])
+  } catch {
+    return { locked: true }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
+}
+
 export const windows = (signal) =>
   run(
     `function run() {
@@ -832,6 +950,121 @@ function run(argv) {
   )
 }
 
+// ---- acting through accessibility first ---------------------------------------------------
+
+/** What `act` can do to a control: the same five as `windows.js`, each an AX action or value. */
+export const HOWS = ['invoke', 'set_value', 'toggle', 'select', 'expand']
+
+/** The order a plain *press* tries them in, as on Windows. */
+export const PRESS = ['invoke', 'toggle', 'select', 'expand']
+
+/** `how` as a list of `{ kind, text }`; see `windows.js` `hows`, which this matches exactly. */
+export function hows(how) {
+  const list = Array.isArray(how) ? how : [how]
+  const out = list.map((one) => {
+    if (typeof one === 'string' && one !== 'set_value' && HOWS.includes(one)) return { kind: one }
+    if (one && typeof one === 'object' && 'set_value' in one) return { kind: 'set_value', text: String(one.set_value ?? '') }
+    throw new Error(`"${typeof one === 'string' ? one : JSON.stringify(one)}" is not a way to act on a control.`)
+  })
+  if (out.length === 0) throw new Error('act needs a way to act on the control.')
+  return out
+}
+
+/**
+ * The script `act` runs. argv: pid, title, match (the WALK's three), then x, y for the control
+ * under a point, then the hows as JSON — data, never code.
+ *
+ * Each how, the AX spelling: `invoke` is AXPress, else AXConfirm (a field's *default action*);
+ * `toggle` is AXPress on the box itself; `select` is AXPick, else AXSelected set; `expand` is
+ * AXShowMenu, else AXExpanded set; `set_value` is the AXValue attribute set, when settable.
+ */
+export const ACT = `${WALK}
+const settable = (element, name) => { const ok = Ref(); return $.AXUIElementIsAttributeSettable(element, $(name), ok) === 0 && ok[0] === true; };
+// Not offered (the action is not listed, the attribute is not settable): false, a plain miss.
+// Offered and attempted, then refused with an AX error: a throw, because it may have happened.
+const perform = (element, actions, name) => {
+  if (!actions.includes(name)) return false;
+  const code = $.AXUIElementPerformAction(element, $(name));
+  if (code !== 0) throw new Error(name + ' answered AX error ' + code);
+  return true;
+};
+const assign = (element, name, value) => {
+  if (!settable(element, name)) return false;
+  const code = $.AXUIElementSetAttributeValue(element, $(name), value);
+  if (code !== 0) throw new Error('setting ' + name + ' answered AX error ' + code);
+  return true;
+};
+function run(argv) {
+  if (!trusted()) return refuse(${JSON.stringify(NOT_TRUSTED)});
+  let element = null;
+  if (argv[3] !== '' && argv[4] !== '' && !argv[2]) {
+    const found = Ref();
+    if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(), Number(argv[3]), Number(argv[4]), found) === 0) element = ObjC.castRefToObject(found[0]);
+  } else {
+    element = find(argv, true);
+  }
+  if (element === null) return JSON.stringify({ found: false });
+  const where = row(element);
+  if (unwrap(get(element, 'AXEnabled')) === false) return JSON.stringify({ found: true, disabled: true, x: where.x, y: where.y });
+  const listed = Ref();
+  const actions = $.AXUIElementCopyActionNames(element, listed) === 0 ? (ObjC.deepUnwrap(ObjC.castRefToObject(listed[0])) || []) : [];
+  const ways = {
+    invoke: () => perform(element, actions, 'AXPress') || perform(element, actions, 'AXConfirm'),
+    toggle: () => perform(element, actions, 'AXPress'),
+    select: () => perform(element, actions, 'AXPick') || assign(element, 'AXSelected', $(true)),
+    expand: () => perform(element, actions, 'AXShowMenu') || assign(element, 'AXExpanded', $(true)),
+    set_value: (text) => assign(element, 'AXValue', $(text)),
+  };
+  // A throw is an attempted call that failed: reported, and nothing after it is tried, because
+  // a press that may already have happened must not be followed by another (or by the mouse).
+  for (const one of JSON.parse(argv[5])) {
+    let done = false;
+    try { done = ways[one.kind](one.text) === true; } catch (e) { return JSON.stringify({ found: true, failed: one.kind, error: String((e && e.message) || e), x: where.x, y: where.y }); }
+    if (done) return JSON.stringify({ found: true, how: one.kind, x: where.x, y: where.y });
+  }
+  return JSON.stringify({ found: true, how: null, x: where.x, y: where.y });
+}`
+
+/** What `ACT` answered, as `act`'s answer: `{ done: true, via: 'ax', how }` or `{ done: false }`. */
+export function actResult(said, via = 'ax') {
+  const at = Number.isFinite(said?.x) && Number.isFinite(said?.y) ? { x: said.x, y: said.y } : {}
+  if (said?.found === true && typeof said.how === 'string' && HOWS.includes(said.how)) return { done: true, via, how: said.how, ...at }
+  // Attempted and failed: not a miss, and never a reason for the caller to reach for the mouse.
+  if (said?.found === true && typeof said.failed === 'string' && HOWS.includes(said.failed)) {
+    return { done: false, found: true, failed: said.failed, error: String(said.error ?? '').trim() || 'it threw', ...at }
+  }
+  return { done: false, found: said?.found === true, ...(said?.disabled === true && { disabled: true }), ...at }
+}
+
+/** The arguments `ACT` is run with. Exported for its test. */
+export function actArgs(element = {}, how) {
+  const point = Number.isFinite(element.x) && Number.isFinite(element.y) && !element.match
+  return [
+    Number(element.pid) > 0 ? Math.round(Number(element.pid)) : 0,
+    typeof element.title === 'string' ? element.title.trim() : '',
+    point ? '' : String(element.match ?? '').trim(),
+    point ? Math.round(element.x) : '',
+    point ? Math.round(element.y) : '',
+    JSON.stringify(hows(how)),
+  ]
+}
+
+/**
+ * **Act on a control through the accessibility API, with no pointer and no keystroke** — the
+ * Mac half of `windows.js` `act`, with the same `element` and `how`. A browser's page is asked
+ * first for a press by name, as {@link invoke} does, because Chromium hides its page from AX;
+ * that answer says `via: 'page'`.
+ */
+export async function act(element = {}, how, signal) {
+  const args = actArgs(element, how)
+  const pressing = hows(how).every((one) => one.kind !== 'set_value')
+  if (pressing && element.match && !element.title) {
+    const web = await page(element.pid, { match: element.match, press: true }, signal)
+    if (web?.found && web.how !== 'none' && web.how !== 'disabled') return { done: true, via: 'page', how: 'invoke', ...(Number.isFinite(web.x) && Number.isFinite(web.y) && { x: web.x, y: web.y }) }
+  }
+  return actResult(await run(ACT, args, signal))
+}
+
 // ---- inside a web page ---------------------------------------------------------------------
 
 /**
@@ -1011,3 +1244,97 @@ export async function invoke({ pid, title, match } = {}, signal) {
   }
   return treeInvoke({ pid, title, match }, signal)
 }
+
+// ---- watching the owner, for a recording (P4-29) ------------------------------------------
+
+/**
+ * **What the owner does, as JSON lines**, for `record.js` — the Mac half of `recordScript` in
+ * `windows.js`, with the same rules.
+ *
+ * `NSEvent`'s global monitor (which needs Accessibility, like everything here) sees mouse ups and
+ * key downs; the control is `AXUIElementCopyElementAtPosition` at the pointer. A key down is
+ * looked at only when it is a named key (Enter, Tab, Escape, F1–F12) or Cmd or Ctrl is held, and
+ * dropped otherwise: no plain key is ever read. Option alone is typing (Option+E is é), so it is
+ * not a shortcut. Typed text is the field's `AXValue` when focus leaves it, never an
+ * `AXSecureTextField`'s — macOS keeps those keystrokes from every monitor anyway. It stops by
+ * itself at `argv[1]` milliseconds, or when the process that started it is gone.
+ */
+export const recordScript = `function run(argv) {
+  const out = $.NSFileHandle.fileHandleWithStandardOutput, NL = String.fromCharCode(10);
+  const send = (row) => out.writeData($(JSON.stringify(row) + NL).dataUsingEncoding($.NSUTF8StringEncoding));
+  if (!trusted()) { send({ end: ${JSON.stringify(NOT_TRUSTED)} }); return ''; }
+  ObjC.bindFunction('getppid', ['int', []]);
+  const parent = Number(argv[0]), until = Date.now() + Number(argv[1]);
+  const FIELDS = ['AXTextField', 'AXTextArea', 'AXComboBox', 'AXSearchField'];
+  const NAMED = { 36: 'enter', 48: 'tab', 53: 'escape', 122: 'f1', 120: 'f2', 99: 'f3', 118: 'f4', 96: 'f5', 97: 'f6', 98: 'f7', 100: 'f8', 101: 'f9', 109: 'f10', 103: 'f11', 111: 'f12' };
+  const CMD = 0x100000, OPT = 0x80000, CTRL = 0x40000, SHIFT = 0x20000;
+  const sys = $.AXUIElementCreateSystemWide();
+  const about = (element) => {
+    if (!element) return null;
+    const sub = text(element, 'AXSubrole'), password = sub === 'AXSecureTextField';
+    const window = get(element, 'AXWindow');
+    return {
+      name: text(element, 'AXTitle') || text(element, 'AXDescription') || text(element, 'AXPlaceholderValue') || text(element, 'AXHelp'),
+      role: password ? sub : text(element, 'AXRole'),
+      window: window ? text(window, 'AXTitle') : '',
+      password,
+    };
+  };
+  const value = (element, said) => { if (said.password) return null; const v = unwrap(get(element, 'AXValue')); return typeof v === 'string' ? v : null; };
+  const state = { field: null, about: null, before: null, asked: false };
+  const close = () => {
+    if (!state.field) return;
+    const a = state.about;
+    if (a.password) {
+      if (!state.asked) send({ kind: 'text', name: a.name, role: a.role, window: a.window, password: true });
+      state.asked = true;
+      return;
+    }
+    const v = value(state.field, a);
+    if (v !== null && v !== state.before) { send({ kind: 'text', name: a.name, role: a.role, window: a.window, text: v, password: false }); state.before = v; }
+  };
+  const frontTitle = () => { const f = get(sys, 'AXFocusedApplication'); const w = f ? get(f, 'AXFocusedWindow') : null; return w ? text(w, 'AXTitle') : ''; };
+  const queue = [];
+  $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler((1 << 2) | (1 << 10), (event) => {
+    if (Number(event.type) === 2) {
+      const at = $.NSEvent.mouseLocation;
+      queue.push({ x: Math.round(Number(at.x)), y: Math.round(mainHeight() - Number(at.y)) });
+      return;
+    }
+    const flags = Number(event.modifierFlags), named = NAMED[Number(event.keyCode)];
+    const mods = (flags & CTRL ? 'ctrl+' : '') + (flags & OPT ? 'option+' : '') + (flags & SHIFT ? 'shift+' : '') + (flags & CMD ? 'cmd+' : '');
+    if (named) { queue.push({ keys: mods + named }); return; }
+    if (!(flags & (CMD | CTRL))) return;
+    const ch = ObjC.unwrap(event.charactersIgnoringModifiers);
+    if (typeof ch === 'string' && ch.length === 1 && ch !== ' ' && ch !== '+') queue.push({ keys: mods + ch.toLowerCase() });
+  });
+  while (Date.now() < until) {
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
+    if (parent > 0 && $.getppid() !== parent) return '';
+    const now = get(sys, 'AXFocusedUIElement');
+    if (now && !(state.field && now.isEqual(state.field))) {
+      close();
+      state.field = null;
+      const a = about(now);
+      if (a && (a.password || FIELDS.includes(a.role))) Object.assign(state, { field: now, about: a, before: value(now, a), asked: false });
+    }
+    while (queue.length > 0) {
+      const one = queue.shift();
+      if (one.keys) { close(); send({ kind: 'key', keys: one.keys, window: frontTitle() }); continue; }
+      close();
+      const found = Ref();
+      if ($.AXUIElementCopyElementAtPosition(sys, one.x, one.y, found) !== 0) continue;
+      const a = about(ObjC.castRefToObject(found[0]));
+      if (a) send({ kind: 'click', name: a.name, role: a.role, window: a.window, password: a.password, x: one.x, y: one.y });
+    }
+  }
+  close();
+  send({ end: 'it reached its time limit' });
+  return '';
+}`
+
+/** The watcher, as a process for `record.js` to start: `{ command, args }`. */
+export const recording = (parent, ms) => ({
+  command: '/usr/bin/osascript',
+  args: ['-l', 'JavaScript', '-e', `${PRELUDE}\n${recordScript}`, String(Math.round(Number(parent) || 0)), String(Math.round(Number(ms) || 0))],
+})

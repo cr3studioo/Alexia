@@ -8,6 +8,7 @@ import { there } from './fetching.js'
 import * as fish from './fish.js'
 import * as piper from './piper.js'
 import * as qwen from './qwen.js'
+import { renderAudio } from './render.js'
 import { aloud, replyMode, speaksReply } from './spoken.js'
 import * as whisper from './whisper.js'
 import { IMITATE, RECOGNIZE, SYNTHESIZE, installing, operations, requirements, wanting } from './worker.js'
@@ -561,6 +562,9 @@ async function annotate(words, ctx) {
  * converting one to the other is ffmpeg — a dependency this plugin has gone to some trouble
  * not to have — so with a Piper voice speaking this capability is simply not offered, and
  * the caller sends words.
+ *
+ * WAV is offered too, for live speech (`live-voice` under `speaker: chosen`); Ogg stays the
+ * default.
  */
 const rendered = alexia.tool(
   'render',
@@ -570,26 +574,20 @@ const rendered = alexia.tool(
       'has to go somewhere other than these speakers — a voice note in a message, say.',
     inputSchema: fromJsonSchema({
       type: 'object',
-      properties: { text: { type: 'string', description: 'What to say.' } },
+      properties: {
+        text: { type: 'string', description: 'What to say.' },
+        format: { type: 'string', enum: ['ogg', 'wav'], description: 'ogg (Opus, the default) for a message, wav for live speech.' },
+        mood: { type: 'string', description: 'An emotion marker for an expressive voice, such as happy or calm. Ignored when unknown.' },
+      },
       required: ['text'],
     }),
     annotations: { destructiveHint: false, openWorldHint: true },
   },
-  async ({ text }, ctx) => {
-    const words = String(text ?? '').trim()
-    if (!words) return { isError: true, content: [{ type: 'text', text: 'There was nothing to say.' }] }
-    const picked = await chosen()
-    const id = fish.idOf(picked.voice)
-    if (id === undefined || !picked.key) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: 'Only a cloned voice returns audio a message can carry. Piper makes WAV, and converting it would mean ffmpeg.' }],
-      }
-    }
-    const marked = picked.expressive ? await annotate(words, ctx) : words
-    const audio = await fish.say(picked.key, { text: marked, id, format: 'opus', signal: ctx?.mcpReq?.signal })
-    return { content: [{ type: 'audio', data: audio.toString('base64'), mimeType: 'audio/ogg' }] }
-  },
+  async ({ text, format, mood }, ctx) =>
+    renderAudio(
+      { picked: await chosen(), text, format, mood, signal: ctx?.mcpReq?.signal },
+      { say: fish.say, annotate: (w) => annotate(w, ctx) },
+    ),
 )
 
 /**

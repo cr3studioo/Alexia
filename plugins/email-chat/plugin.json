@@ -1,0 +1,63 @@
+{
+  "$schema": "../../docs/spec/plugin.schema.json",
+  "manifest_version": 1,
+  "id": "email-chat",
+  "name": "Email",
+  "summary": "Write to Alexia by email from your own address and get the answer back. She answers only you.",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "entry": {
+    "run": "node",
+    "args": ["index.js"]
+  },
+  "alexia_protocol": 15,
+  "mcp_protocol": "2025-11-25",
+  "requires": [
+    {
+      "cap": "net.request",
+      "why": "To read and answer the mailbox you made for Alexia."
+    }
+  ],
+  "provides": ["chat.poll", "chat.send", "channel.chat"],
+  "settings": [
+    {
+      "type": "text",
+      "key": "address",
+      "label": "Her mailbox",
+      "hint": "A mailbox made only for Alexia."
+    },
+    {
+      "type": "password",
+      "key": "password",
+      "label": "App password",
+      "hint": "The app password of that mailbox. It is kept in this computer's keychain."
+    },
+    {
+      "type": "text",
+      "key": "imap_host",
+      "label": "IMAP server",
+      "default": "imap.gmail.com"
+    },
+    {
+      "type": "text",
+      "key": "smtp_host",
+      "label": "SMTP server",
+      "default": "smtp.gmail.com"
+    },
+    {
+      "type": "text",
+      "key": "owner_addresses",
+      "label": "Your own addresses",
+      "hint": "Required. Comma-separated. She reads and answers only these."
+    },
+    {
+      "type": "status",
+      "key": "status",
+      "label": "State"
+    }
+  ],
+  "storage": {
+    "namespace": "email-chat"
+  },
+  "lifetime": "resident"
+}

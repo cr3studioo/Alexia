@@ -1,0 +1,61 @@
+[package]
+name = "alexia-hub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+alexia-store = { path = "../alexia-store" }
+alexia-mcp = { path = "../alexia-mcp" }
+alexia-core = { path = "../alexia-core" }
+alexia-gateway = { path = "../alexia-gateway" }
+alexia-scheduler = { path = "../alexia-scheduler" }
+alexia-api = { path = "../alexia-api" }
+# The owner's devices: the mesh node, their links, presence and pairing (P4-37).
+alexia-mesh = { path = "../alexia-mesh" }
+# (P6-11) the speech engine's session, the PC's mic and speaker.
+alexia-voice = { path = "../alexia-voice" }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+rpassword = "7"
+async-trait = { workspace = true }
+# proactive.rs: the local UTC offset plugins are told (P3-31).
+chrono = { workspace = true }
+# local::Runtime needs a client (P2-38).
+reqwest = { workspace = true }
+# The binary needs somewhere to print `tracing` events; `fmt` only, the same crate connect/ uses.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+# GetLastInputInfo: is the owner at this PC (P3-31). std and tokio have no such call.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
+[dev-dependencies]
+# tests/cli.rs builds a v2 database file.
+rusqlite = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] } # paused time in tests/week.rs (P3-32)
+# tests/phone_day.rs pairs the real phone core to an in-process hub (P5-21).
+alexia-phone = { path = "../alexia-phone" }
+
+[features]
+# Runs tests/v2_plugins.rs. Needs Node and a built v2 checkout; never on in `cargo test --workspace`.
+v2-conformance = []
+# Runs tests/pc_actions.rs: drives this PC's desktop (Notepad, the mouse, Explorer) through the
+# window API. Run it by hand from the owner's desktop session; never on in `cargo test --workspace`.
+pc-actions = []
+
+[[test]]
+name = "v2_plugins"
+required-features = ["v2-conformance"]
+
+[[test]]
+name = "pc_actions"
+required-features = ["pc-actions"]
