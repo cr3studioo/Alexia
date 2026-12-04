@@ -4615,14 +4615,19 @@ them once (the hub lists which `password` settings are empty).
 After `open` and before any plugin starts, `first_run::import` acts only when that folder has
 `alexia.db` and the hub store has no `imports` row and no session (else `None`). It never writes
 to the v2 folder: it copies `alexia.db` (and `-wal`, `-shm` if present) into
-`<hub>/cache/v2-import/`, runs `import_v2` on the copy, runs `import_v2_files` on the real folder
-(read only), imports v2's vault with `secret import-v2`'s code (`first_run::import_secrets`, no
-overwrite), and deletes the copy. A secrets or file failure does not undo the data; it is named
-in the sentence. Said once, as `Event::Say`: "I brought over your conversations, memory and
-plugins from the earlier Alexia (<n> conversations, <k> keys). Its folder is left as it was." On
-failure: "I couldn't bring over your earlier Alexia's data: <reason>. It is still in <folder>,
-untouched."; the store is left empty, so the next start tries again. Each attempt writes kv
-`_core`/`v2_import` = `{"at", "ok", "sessions", "keys", "said"}`, never a secret.
+`<hub>/cache/v2-import/`, with empty `plugins/<id>` and `extensions/<id>` folders named as v2's
+(the importer reads plugin ids from them), runs `import_v2` on the copy, runs `import_v2_files` on
+the real folder (read only), imports v2's vault with `secret import-v2`'s code
+(`first_run::import_secrets`, no overwrite), and deletes the copy. A secrets or file failure does
+not undo the data; it is named in the sentence. Said once, as `Event::Say`: "I brought over your
+conversations, memory and plugins from the earlier Alexia (<n> conversations, <k> keys). Its
+folder is left as it was." On failure: "I couldn't bring over your earlier Alexia's data:
+<reason>. It is still in <folder>, untouched."; the store is left empty, so the next start tries
+again. Each attempt writes kv `_core`/`v2_import` = `{"at", "ok", "sessions", "keys", "said"}`,
+never a secret; a file-copy error writes none. An `imports` row without that kv (a stop after the
+database half, or a file-copy error) makes the next start redo only the files and keys, and say
+the sentence. A retry after a failed attempt imports v2's kv and settings over any the owner set
+in between (before their first chat): `import_v2` replaces those keyed rows (`REPLACED`).
 
 **Done when (V3-0):** a test builds a v2 file by running v2's eleven migrations' SQL (copied
 into a test fixture from `packages/core/src/store.ts`) plus a `p_memory_notes` table, imports it,
