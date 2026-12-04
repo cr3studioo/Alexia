@@ -280,6 +280,25 @@ async fn page_served_outside_gate_with_host_check() {
 }
 
 #[tokio::test]
+async fn page_loads_skin_css() {
+    let w = world().await;
+    let page = get(&w, "/orb", Some(w.api.token())).await;
+    assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+    // After the built-in style, so the skin's rules win at equal specificity.
+    let built_in = page.find("</style>").expect("the built-in style");
+    let skin = page
+        .find(r#"<style id="skin"></style>"#)
+        .expect("the skin style");
+    assert!(built_in < skin, "{page}");
+    assert!(
+        page.contains("fetch('/api/skins/active.css', { headers: { 'x-alexia-token': token } })")
+    );
+    assert!(page.contains("getElementById('skin').textContent = css"));
+    assert!(!page.contains("innerHTML"));
+    assert!(page.contains("setInterval(skin, 60000)"));
+}
+
+#[tokio::test]
 async fn stub_routes_answer_404() {
     let w = world().await;
     for path in ["/api/imports", "/api/scripts"] {
