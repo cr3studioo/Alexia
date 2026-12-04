@@ -331,7 +331,7 @@ test('the hub the shell starts cannot be steered from outside, and is handed no 
   expect(command).toContain('.args(["run"])')
   expect(command.match(/\.args?\(/g)?.length).toBe(1)
   const names = [...command.matchAll(/"(ALEXIA_[A-Z0-9_]+)"/g)].map((found) => found[1])
-  expect(names.sort()).toEqual(['ALEXIA_HUB_STOP_ON_EOF', 'ALEXIA_NODE', 'ALEXIA_UI_DIR', 'ALEXIA_UI_DIR', 'ALEXIA_V3_DATA', 'ALEXIA_V3_DATA', 'ALEXIA_WINDOW_PORT'])
+  expect(names.sort()).toEqual(['ALEXIA_HUB_STOP_ON_EOF', 'ALEXIA_NODE', 'ALEXIA_UI_DIR', 'ALEXIA_UI_DIR', 'ALEXIA_V2_DATA', 'ALEXIA_V3_DATA', 'ALEXIA_V3_DATA', 'ALEXIA_WINDOW_PORT'])
   for (const secret of ['TOKEN', 'SECRET', 'KEY', 'PASSWORD', 'VAULT']) expect(command).not.toContain(secret)
   expect(source).not.toContain('vault::open')
   expect(source).not.toMatch(/handover[.:,)]/)
