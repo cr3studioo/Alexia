@@ -17,6 +17,15 @@ import * as orca from './orca.js'
 const ASK_MS = 5 * 60_000
 const NAMES = { codex: 'Codex', opencode: 'OpenCode', orca: 'Orca' }
 const NO = 'You did not say yes, so nothing was started.'
+const NO_SANDBOX = 'OpenCode has no sandbox: it can change any file and run any command your account can.'
+const MOST = 399
+
+/** The owner's start question. OpenCode's always ends with its warning; the task is cut to fit. */
+export function startQuestion(name, where, task) {
+  if (name !== 'opencode') return `Start ${NAMES[name]} in ${where}: ${task.slice(0, 200)}?`
+  const room = MOST - `Start OpenCode in ${where}: ? ${NO_SANDBOX}`.length
+  return `Start OpenCode in ${where}: ${task.slice(0, Math.max(0, Math.min(200, room)))}? ${NO_SANDBOX}`
+}
 
 /** The tools' work, with the host passed in so a test can fake it. */
 export function service({ settings, roots, elicit, spawnIt = exec, find = program }) {
@@ -67,7 +76,7 @@ export function service({ settings, roots, elicit, spawnIt = exec, find = progra
     if (said === '') throw new Error('There was no task.')
     const command = await need(name)
     const where = await folder(dir)
-    if (!(await allowed(`Start ${NAMES[name]} in ${where}: ${said.slice(0, 200)}?`))) throw new Error(NO)
+    if (!(await allowed(startQuestion(name, where, said)))) throw new Error(NO)
     const { timeout_minutes: minutes, opencode_model: model } = await settings()
     const events = name === 'codex' ? codex : opencode
     const lines = []
