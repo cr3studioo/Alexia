@@ -277,3 +277,105 @@ fn secrets_failure_does_not_undo_data() {
     assert_eq!(record["ok"], true);
     assert_eq!(record["keys"], 0);
 }
+
+#[test]
+fn half_done_import_is_finished_on_the_next_start() {
+    let e = env("half");
+    let _v2 = v2_data(&e.v2, "fr-half");
+    // The database half committed from a copy, then the hub stopped: no files, keys or record.
+    let half = e.v2.parent().unwrap().join("half");
+    std::fs::create_dir_all(&half).unwrap();
+    for name in ["alexia.db", "alexia.db-wal", "alexia.db-shm"] {
+        if e.v2.join(name).is_file() {
+            std::fs::copy(e.v2.join(name), half.join(name)).unwrap();
+        }
+    }
+    alexia_store::import::import_v2(&e.store, &half, &e.hub).unwrap();
+    assert_eq!(imports(&e.store), 1);
+    assert!(!e.hub.own_dir("fr-half").exists());
+
+    let vault = blob(&[("fr-half.token", "h-value")]);
+    let got = first_run::import(&e.store, &e.hub, &e.v2, || Ok(Some(vault)));
+    let brought = got.expect("the rest is done").expect("it succeeds");
+    assert_eq!(
+        brought,
+        Brought {
+            sessions: 1,
+            keys: 1,
+            missed: vec![]
+        }
+    );
+    assert_eq!(imports(&e.store), 1, "the database half is not done twice");
+    assert_eq!(e.store.sessions().unwrap().len(), 1);
+    assert_eq!(
+        secrets::get("fr-half", "token").unwrap().as_deref(),
+        Some("h-value")
+    );
+    assert!(e.hub.own_dir("fr-half").join("notes.txt").is_file());
+    let record = e.store.kv_get("_core", first_run::KV_KEY).unwrap().unwrap();
+    assert_eq!(record["ok"], true);
+    assert_eq!(record["said"], brought.said());
+
+    let again = first_run::import(&e.store, &e.hub, &e.v2, || {
+        panic!("the vault is not read again")
+    });
+    assert!(again.is_none());
+}
+
+#[test]
+fn file_copy_error_is_tried_again() {
+    let e = env("files");
+    let _v2 = v2_data(&e.v2, "fr-files");
+    // A file where the plugin's folder must go: the copy fails.
+    let own = e.hub.own_dir("fr-files");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "in the way").unwrap();
+
+    let got = first_run::import(&e.store, &e.hub, &e.v2, || Ok(None));
+    let brought = got.expect("an import").expect("the data is in");
+    assert_eq!(brought.missed.len(), 1, "{:?}", brought.missed);
+    assert!(
+        brought.missed[0].starts_with("Some of its plugins' files were not copied: "),
+        "{:?}",
+        brought.missed
+    );
+    assert!(e
+        .store
+        .kv_get("_core", first_run::KV_KEY)
+        .unwrap()
+        .is_none());
+
+    std::fs::remove_file(&own).unwrap();
+    let got = first_run::import(&e.store, &e.hub, &e.v2, || Ok(None));
+    let brought = got.expect("tried again").expect("it succeeds");
+    assert!(brought.missed.is_empty(), "{:?}", brought.missed);
+    assert_eq!(imports(&e.store), 1);
+    assert_eq!(
+        std::fs::read_to_string(own.join("notes.txt")).unwrap(),
+        "v2 notes"
+    );
+    assert_eq!(
+        e.store.kv_get("_core", first_run::KV_KEY).unwrap().unwrap()["ok"],
+        true
+    );
+    assert!(first_run::import(&e.store, &e.hub, &e.v2, || Ok(None)).is_none());
+}
+
+#[test]
+fn plugin_table_without_kv_rows_is_attributed() {
+    let e = env("tables");
+    let v2 = v2_data(&e.v2, "fr-tables");
+    // No kv or settings row names the plugin; only its folders do.
+    v2.execute_batch(
+        "CREATE TABLE p_fr_tables_notes (id INTEGER PRIMARY KEY, body TEXT);
+         INSERT INTO p_fr_tables_notes (id, body) VALUES (1, 'n');",
+    )
+    .unwrap();
+
+    let got = first_run::import(&e.store, &e.hub, &e.v2, || Ok(None));
+    assert!(matches!(got, Some(Ok(_))), "{got:?}");
+    assert_eq!(
+        e.store.kv_get("_core", "tables:fr-tables").unwrap(),
+        Some(serde_json::json!(["notes"]))
+    );
+}

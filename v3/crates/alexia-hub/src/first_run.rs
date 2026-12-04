@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use alexia_gateway::channels;
-use alexia_store::import::{import_v2, import_v2_files};
+use alexia_store::import::{import_v2, import_v2_files, ImportReport};
 use alexia_store::{now_ms, secrets, Layout, Store};
 
 /// The env var the desktop shell sets to v2's absolute data folder.
@@ -73,9 +73,12 @@ fn clause(e: impl std::fmt::Display) -> String {
     e.to_string().trim_end().trim_end_matches('.').to_owned()
 }
 
-/// `None` when there is nothing to do: no `alexia.db` in `v2`, or the hub already has an
-/// import or a conversation. Otherwise imports, records kv `_core`/`v2_import`, and returns
-/// what to tell the owner. `Err` is that sentence; the store is then left as it was.
+/// `None` when there is nothing to do: no `alexia.db` in `v2`, a conversation and no import,
+/// or an import kv `_core`/`v2_import` already records. An `imports` row with no record is an
+/// attempt that stopped after the database half: its files and keys are done again.
+/// Otherwise imports, records kv `_core`/`v2_import`, and returns what to tell the owner.
+/// `Err` is that sentence; the store is then left as it was. A file-copy error is not
+/// recorded, so the next start copies the files again.
 pub fn import(
     store: &Store,
     layout: &Layout,
@@ -85,31 +88,50 @@ pub fn import(
     if !v2.join("alexia.db").is_file() {
         return None;
     }
-    let taken = store.transaction(|tx| {
+    let state = store.transaction(|tx| {
         Ok(tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM imports) OR EXISTS (SELECT 1 FROM sessions)",
+            "SELECT (SELECT report FROM imports ORDER BY id DESC LIMIT 1), \
+             EXISTS (SELECT 1 FROM sessions)",
             [],
-            |r| r.get::<_, bool>(0),
+            |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, bool>(1)?)),
         )?)
     });
-    match taken {
-        Ok(false) => {}
-        Ok(true) => return None,
+    let half_done = match state {
+        Ok((None, false)) => None,
+        Ok((None, true)) => return None,
+        Ok((Some(report), _)) => match store.kv_get("_core", KV_KEY) {
+            Ok(None) => Some(report),
+            Ok(Some(_)) => return None,
+            Err(e) => {
+                tracing::warn!("could not read the v2 import's record: {e}");
+                return None;
+            }
+        },
         Err(e) => {
             tracing::warn!("could not tell whether the hub already has data: {e}");
             return None;
         }
-    }
+    };
 
-    let copy = layout.cache().join("v2-import");
-    let out = import_db(store, layout, v2, &copy);
-    // The copy is ours alone; a failure to remove it only leaves a cache folder behind.
-    if let Err(e) = std::fs::remove_dir_all(&copy) {
-        tracing::warn!("the copy of v2's database was not removed: {e}");
-    }
+    let out = match half_done {
+        Some(report) => serde_json::from_str::<ImportReport>(&report)
+            .map(|r| sessions(&r))
+            .map_err(alexia_store::Error::from),
+        None => {
+            let copy = layout.cache().join("v2-import");
+            let out = import_db(store, layout, v2, &copy);
+            // The copy is ours alone; a failure to remove it only leaves a cache folder behind.
+            if let Err(e) = std::fs::remove_dir_all(&copy) {
+                tracing::warn!("the copy of v2's database was not removed: {e}");
+            }
+            out
+        }
+    };
+    let mut files_ok = true;
     let out = out.map(|sessions| {
         let mut missed = Vec::new();
         if let Err(e) = import_v2_files(v2, layout) {
+            files_ok = false;
             missed.push(format!(
                 "Some of its plugins' files were not copied: {}.",
                 clause(e)
@@ -149,7 +171,9 @@ pub fn import(
     let record = serde_json::json!({
         "at": now_ms(), "ok": ok, "sessions": sessions, "keys": keys, "said": said,
     });
-    if let Err(e) = store.kv_set("_core", KV_KEY, &record) {
+    if !files_ok {
+        tracing::warn!("v2's plugin files were not all copied; the next start tries again");
+    } else if let Err(e) = store.kv_set("_core", KV_KEY, &record) {
         tracing::warn!("the v2 import was not recorded: {e}");
     }
     if ok {
@@ -171,10 +195,25 @@ fn import_db(store: &Store, layout: &Layout, v2: &Path, copy: &Path) -> alexia_s
             std::fs::copy(&from, copy.join(name))?;
         }
     }
-    let report = import_v2(store, copy, layout)?;
-    Ok(report
+    // Empty plugin folders with v2's names: the importer reads plugin ids from them.
+    for dir in ["plugins", "extensions"] {
+        let Ok(entries) = std::fs::read_dir(v2.join(dir)) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                std::fs::create_dir_all(copy.join(dir).join(e.file_name()))?;
+            }
+        }
+    }
+    Ok(sessions(&import_v2(store, copy, layout)?))
+}
+
+/// The sessions count in an import's report.
+fn sessions(report: &ImportReport) -> u64 {
+    report
         .rows
         .iter()
         .find(|(t, _)| t == "sessions")
-        .map_or(0, |(_, n)| *n))
+        .map_or(0, |(_, n)| *n)
 }
