@@ -158,9 +158,11 @@ fn tools(mode: &str) -> Value {
         ]),
         "provide" => json!([{"name": "provide", "inputSchema": schema(json!({})),
              "_meta": {"alexia/provides": [provide().cap]}}]),
-        "vanish" => {
-            json!([{"name": "slow", "inputSchema": schema(json!({"ms": {"type": "integer"}}))}])
-        }
+        "vanish" => json!([
+            {"name": "slow", "inputSchema": schema(json!({"ms": {"type": "integer"}}))},
+            {"name": "drip", "inputSchema": schema(json!({
+                "ms": {"type": "integer"}, "every": {"type": "integer"}}))},
+        ]),
         "storage" => json!([
             {"name": "store", "inputSchema": schema(json!({"key": {"type": "string"}, "value": {}}))},
             {"name": "recall", "inputSchema": schema(json!({"key": {"type": "string"}}))},
@@ -321,6 +323,30 @@ fn call_tool(ctx: &Arc<Ctx>, id: &Id, params: &Value) -> Option<Value> {
             }
             text_result("done".into(), false)
         }
+        "drip" => {
+            // A progress frame every `every` ms while it works; answers after `ms`.
+            let token = params["_meta"]["progressToken"].clone();
+            let every = Duration::from_millis(args["every"].as_u64().unwrap_or(100).max(1));
+            let start = Instant::now();
+            let deadline = start + Duration::from_millis(args["ms"].as_u64().unwrap_or(0));
+            let mut next = start + every;
+            let mut n = 0;
+            while Instant::now() < deadline {
+                if cancelled() {
+                    return None;
+                }
+                if !token.is_null() && Instant::now() >= next {
+                    n += 1;
+                    notify(
+                        "notifications/progress",
+                        json!({"progressToken": token, "progress": n}),
+                    );
+                    next += every;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            text_result("dripped".into(), false)
+        }
         "store" => via_host(
             ctx,
             "alexia/storage/kv/set",
@@ -448,6 +474,7 @@ fn main() {
                 }
             }
             Ok(Message::Notification(n)) if n.method == "notifications/cancelled" => {
+                eprintln!("note {line}");
                 let id = n
                     .params
                     .and_then(|p| serde_json::from_value(p["requestId"].clone()).ok());

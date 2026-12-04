@@ -330,6 +330,56 @@ async fn timeout_is_timeout() {
 }
 
 #[tokio::test]
+async fn progress_keeps_call_alive() {
+    let fx = fixture("drip", "vanish").await;
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let r = fx
+        .conn
+        .request(
+            "tools/call",
+            Some(tool("drip", json!({"ms": 1200, "every": 100}))),
+            Some(tx),
+            &CancellationToken::new(),
+            Duration::from_millis(300),
+        )
+        .await;
+    // Four times the timeout, kept alive by a frame every 100 ms.
+    assert_eq!(text(&r.unwrap()), "dripped");
+    fx.done().await;
+}
+
+#[tokio::test]
+async fn quiet_call_still_times_out() {
+    let fx = fixture("quiet", "vanish").await;
+    // A sink, so the call carries a progressToken; `slow` never uses it.
+    let (tx, _rx) = tokio::sync::mpsc::channel(64);
+    let started = Instant::now();
+    let r = fx
+        .conn
+        .request(
+            "tools/call",
+            Some(tool("slow", json!({"ms": 1200}))),
+            Some(tx),
+            &CancellationToken::new(),
+            Duration::from_millis(300),
+        )
+        .await;
+    let took = started.elapsed();
+    assert!(matches!(r, Err(CallError::Timeout)), "{r:?}");
+    assert!(took >= Duration::from_millis(300), "took {took:?}");
+    assert!(took < Duration::from_millis(1200), "took {took:?}");
+    // The fixture logs each notification it receives to stderr as `note <line>`.
+    let log = fx.proc.stderr.clone();
+    let saw_cancel = || {
+        log.lines()
+            .iter()
+            .any(|l| l.starts_with("note ") && l.contains("notifications/cancelled"))
+    };
+    assert!(eventually(saw_cancel).await, "{:#?}", log.lines());
+    fx.done().await;
+}
+
+#[tokio::test]
 async fn exit_mid_call_is_gone() {
     let fx = fixture("exit", "exit").await;
     let closed = fx.conn.closed();
