@@ -312,6 +312,7 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 
 ## A-47 · 2026-12-04 11:45 · answered (owner, in CEO #39 chat)
 **Owner:** Do not use c2 until the owner says otherwise. Start every CEO and worker on c1, even when usage.ps1 says "Use next: c2". If c1 is full, wait for its reset (Start-Sleep) instead of switching.
+**Lifted (owner, 12-04, relayed by the Mac session and confirmed in chat):** "the c2 ban is lifted off". c2 is usable again under A-18 and CEO.md §16 (leave an account at 95% of 5h or 98% of the week).
 
 ## A-48 · 2026-12-04 18:25 · answered (owner, in CEO #40 chat)
 **What I need:** Nothing urgent. The v3 pull request is open for you to look at and merge when you choose: https://github.com/cr3studioo/Alexia/pull/54
