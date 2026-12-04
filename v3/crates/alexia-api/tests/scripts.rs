@@ -451,12 +451,19 @@ async fn hook_payload_wrapped_as_untrusted() {
     let a = fire(&w, "mail-in", &secret, payload.as_bytes()).await;
     assert_eq!(a.status, 202, "{}", a.body);
     let job = job(&w, a.json()["job"].as_i64().unwrap());
-    assert!(job.prompt.contains("⟦untrusted: hook mail-in⟧"), "{}", job.prompt);
+    assert!(
+        job.prompt.contains("⟦untrusted: hook mail-in⟧"),
+        "{}",
+        job.prompt
+    );
     assert!(job.prompt.contains(payload));
     assert!(job.prompt.contains("⟦/untrusted⟧"));
     assert!(job.prompt.contains(GUARD));
     let wrapped = untrusted("hook mail-in", payload);
-    assert_eq!(job.prompt, format!("Summarise the message for me.{HEAD}{wrapped}"));
+    assert_eq!(
+        job.prompt,
+        format!("Summarise the message for me.{HEAD}{wrapped}")
+    );
     // Any body is taken, not only JSON.
     let a = fire(&w, "mail-in", &secret, &[0xff, b'x', 0x00]).await;
     assert_eq!(a.status, 202, "{}", a.body);
@@ -467,7 +474,9 @@ fn payload_of(w: &World, id: i64, name: &str) -> String {
     let prompt = job(w, id).prompt;
     let open = format!("{HEAD}⟦untrusted: hook {name}⟧\n");
     let close = format!("\n⟦/untrusted⟧\n{GUARD}");
-    let at = prompt.find(&open).unwrap_or_else(|| panic!("opened: {prompt}"));
+    let at = prompt
+        .find(&open)
+        .unwrap_or_else(|| panic!("opened: {prompt}"));
     assert!(prompt.ends_with(&close), "closed: {prompt}");
     prompt[at + open.len()..prompt.len() - close.len()].to_owned()
 }
@@ -506,10 +515,10 @@ async fn wrap_splits_unicode_line_ends() {
 #[tokio::test]
 async fn wrap_cuts_at_16_kib() {
     let w = world().await;
-    let secret = add_hook(&w, "big", "Read it.", None).await;
-    let a = fire(&w, "big", &secret, &vec![b'x'; 40_000]).await;
+    let secret = add_hook(&w, "cut", "Read it.", None).await;
+    let a = fire(&w, "cut", &secret, &vec![b'x'; 40_000]).await;
     assert_eq!(a.status, 202, "{}", a.body);
-    let kept = payload_of(&w, a.json()["job"].as_i64().unwrap(), "big");
+    let kept = payload_of(&w, a.json()["job"].as_i64().unwrap(), "cut");
     assert_eq!(kept.matches('x').count(), 16 * 1024);
     assert!(kept.ends_with("\n(the rest was cut: the payload is over 16 KiB)"));
 }
