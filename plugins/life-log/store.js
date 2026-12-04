@@ -22,20 +22,27 @@ function rowOf(item, source) {
 
 export function createStore(storage) {
   return {
-    /** Same id and same (or older) end is skipped; a newer end replaces. Invalid items are skipped. */
+    /**
+     * Same id: a newer end replaces, and so does the same end with another value or detail; an
+     * older end or an identical row is skipped. Invalid items are skipped.
+     */
     async record(items, source = 'phone') {
       const rows = items.map((item) => rowOf(item, source))
       const ids = rows.filter(Boolean).map((r) => r.id)
       const kept = new Map()
       if (ids.length > 0) {
-        for (const r of await storage.select('health', { where: { id: { in: ids } } })) kept.set(r.id, r.end)
+        for (const r of await storage.select('health', { where: { id: { in: ids } } })) kept.set(r.id, r)
       }
       let added = 0
       for (const row of rows) {
-        if (!row || (kept.has(row.id) && row.end <= kept.get(row.id))) continue
-        if (kept.has(row.id)) await storage.update('health', row, { id: row.id })
+        if (!row) continue
+        const old = kept.get(row.id)
+        // Only fields the new row has: update leaves the others, so they would differ for ever.
+        const changed = (key) => row[key] !== undefined && row[key] !== old[key]
+        if (old && (row.end < old.end || (row.end === old.end && !changed('value') && !changed('detail')))) continue
+        if (old) await storage.update('health', row, { id: row.id })
         else await storage.insert('health', row)
-        kept.set(row.id, row.end)
+        kept.set(row.id, row)
         added++
       }
       return { added, skipped: items.length - added }
