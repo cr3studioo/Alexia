@@ -550,7 +550,7 @@ whichever comes first.
    check names (§16). Bash tool, single quotes outside, double quotes around the prompt:
    ```bash
    powershell -NoProfile -File 'C:\Users\vacla\.claude-usage\usage.ps1'   # last line: "Use next: cX"
-   orca terminal create --worktree 'path:C:/dev/Alexia' --title 'CEO #<n+1>' --focus --json \
+   orca terminal create --worktree 'path:V:/Alexia' --title 'CEO #<n+1>' --focus --json \
      --command 'cX; claude --dangerously-skip-permissions --model opus "You are CEO #<n+1> of the Alexia v3 build. Read v3/ops/CEO.md in full and act as the CEO it describes. You are a successor: skip section 6 (First run) and begin at section 7 (Every run)."'
    ```
    Replace `cX` with `c1` or `c2`. If both accounts are full, put `Start-Sleep -Seconds <secs until
@@ -597,8 +597,11 @@ and says the build is paused. To resume, the owner launches a CEO with the §12 
 ## 15. Orca: how workers are started (owner's decision, A-07)
 
 The owner watches the build in the Orca app, so every worker runs as a supervised Orca worker.
-The repo `C:\dev\Alexia` is registered in Orca, with external worktrees shown, so the
-`C:\dev\Alexia-wt\<id>` worktrees you create with git (§7.2) appear in Orca's sidebar.
+The repo `V:\Alexia` is registered in Orca, with external worktrees shown, so the
+`V:\Alexia-wt\<id>` worktrees you create with git (§7.2) appear in Orca's sidebar.
+(Since the 2026-12-04 reset: `V:` is a virtual disk on the owner's T7 SSD. All Alexia files live
+on `V:`/`D:`; only Rust build output goes on `C:`, in `C:\alexia-target\<id>`. `C:\dev` is stale,
+don't use it. Workers' TEMP/TMP: `V:\alexia-tmp`. There is no Python; helpers use node.)
 
 **Run orca commands from the Bash tool**, with single-quoted arguments. PowerShell 5.1 mangles
 double quotes inside native arguments. There is no spec-file option, so the `--spec` text holds
@@ -611,11 +614,11 @@ orca orchestration run-create --objective 'Alexia v3: CEO #<n>' --json
 # One worker. The worktree must already exist (git worktree add, §7.2).
 # Workers run on the account the usage check names (§16), so start Claude yourself in an Orca
 # terminal and hand that terminal to worker-start. Replace cX with c1 or c2.
-orca terminal create --worktree 'path:C:/dev/Alexia-wt/<id>' --title '<id> build' --json \
+orca terminal create --worktree 'path:V:/Alexia-wt/<id>' --title '<id> build' --json \
   --command 'cX; claude --dangerously-skip-permissions --model sonnet'   # or opus; note handle
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 90000 --json
 orca orchestration worker-start --run <run_id> --task-title '<id> build' \
-  --spec '<builder prompt, §7.3>' --worktree 'path:C:/dev/Alexia-wt/<id>' \
+  --spec '<builder prompt, §7.3>' --worktree 'path:V:/Alexia-wt/<id>' \
   --terminal <handle> --json             # no --agent/--model with --terminal; record dispatchId
 # Wait. Repeat until every Dispatch of the batch has settled. A timeout is not a failure.
 orca orchestration check --run <run_id> --wait --types 'worker_done,escalation,question' --timeout-ms 900000 --json
@@ -626,7 +629,7 @@ orca orchestration check --run <run_id> --ack <delivery_id> --json   # ack after
 orca orchestration worker-list --run <run_id> --json                 # after 3 empty waits
 ```
 
-- The main checkout is `path:C:/dev/Alexia`. Planners and Architects run there. Don't change the
+- The main checkout is `path:V:/Alexia`. Planners and Architects run there. Don't change the
   main checkout while one of them is committing in it.
 - Only `worker_done` with outcome succeeded and the agreed body counts as done. Silence,
   `unverifiable` or a missing worker is not a failure: wait or inspect with `worker-show`.
@@ -648,6 +651,10 @@ every worker runs on one of them. You pick which, at every batch and every hando
 | ---- | ------- | -------------------- | ------------------ |
 | c1 | vaclavnejedly6@icloud.com | `C:\Users\vacla\.claude` | `c1; claude --dangerously-skip-permissions` |
 | c2 | cr3.studioo@gmail.com | `C:\Users\vacla\.claude-backup` | `c2; claude --dangerously-skip-permissions` |
+
+(Since the 2026-12-04 reset, `c1` is logged in as cr3.studioo@gmail.com and `c2` is not logged in
+until the owner does it. Until `usage.ps1` shows c2 with a fresh `updated` time, start everything
+with `c1`. Trust the email column, as below.)
 
 `c1` and `c2` are PowerShell functions in the owner's profile. They only set or clear
 `CLAUDE_CONFIG_DIR`, so they work in any PowerShell terminal, including the ones

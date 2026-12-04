@@ -1164,3 +1164,7 @@
 2026-12-03 09:41 CEO #37: owner says STOP after running workers; no new dispatch, no successor. P7-33 done (unreviewed, branch pushed)
 2026-12-03 09:41 CEO #37: P7-37 done (fast, gate route 73->74), P7-38 fix round 1 done (clippy/cli_p7/fmt pass; trust_makes_tools_reviewed known D: failure). Branches pushed. Build paused per A-42.
 2026-12-03 16:19 CEO #37: SSD backup made (A-43), hourly sync task; owner resumes build; handoff to CEO #38
+2026-12-04 CEO #38 starts after the PC factory reset (A-44, RESTORE-NOTES.md). origin cr3studioo/v3 at ecb8e891: P7-06, P7-03, P7-32, P7-04, P7-36 and P7-33 all merged and pushed (P7-33 merged 12-03 17:19 after the CEO #37 handoff, unchecked).
+2026-12-04 CEO #38: helpers repointed to V:/C:\alexia-target; new Orca run run_6dec00020c66; full workspace fmt/clippy/test of ecb8e891 running (target C:/alexia-target/main, 32 GB RAM now).
+2026-12-04 CEO #38: dispatched P7-38 Opus re-review (ctx_cc6de0df8aa1), P7-37 Opus build+review (ctx_a5242e713119), both on c1.
+2026-12-04 CEO #38: A-43 hourly sync retired (repo now on T7, all branches on origin; sync.ps1 blank after restore, task not restored).
