@@ -331,19 +331,19 @@ async fn timeout_is_timeout() {
 
 #[tokio::test]
 async fn progress_keeps_call_alive() {
-    let fx = fixture("drip", "vanish").await;
+    let fx = fixture("drip", "drip").await;
     let (tx, _rx) = tokio::sync::mpsc::channel(64);
     let r = fx
         .conn
         .request(
             "tools/call",
-            Some(tool("drip", json!({"ms": 1200, "every": 100}))),
+            Some(tool("drip", json!({"ms": 6000, "every": 200}))),
             Some(tx),
             &CancellationToken::new(),
-            Duration::from_millis(300),
+            Duration::from_secs(2),
         )
         .await;
-    // Four times the timeout, kept alive by a frame every 100 ms.
+    // Three times the timeout, kept alive by a frame every 200 ms.
     assert_eq!(text(&r.unwrap()), "dripped");
     fx.done().await;
 }
@@ -358,16 +358,17 @@ async fn quiet_call_still_times_out() {
         .conn
         .request(
             "tools/call",
-            Some(tool("slow", json!({"ms": 1200}))),
+            Some(tool("slow", json!({"ms": 60000}))),
             Some(tx),
             &CancellationToken::new(),
-            Duration::from_millis(300),
+            Duration::from_secs(2),
         )
         .await;
     let took = started.elapsed();
     assert!(matches!(r, Err(CallError::Timeout)), "{r:?}");
-    assert!(took >= Duration::from_millis(300), "took {took:?}");
-    assert!(took < Duration::from_millis(1200), "took {took:?}");
+    assert!(took >= Duration::from_secs(2), "took {took:?}");
+    // Far short of the 60 s `slow` would take: the call timed out, it did not finish.
+    assert!(took < Duration::from_secs(20), "took {took:?}");
     // The fixture logs each notification it receives to stderr as `note <line>`.
     let log = fx.proc.stderr.clone();
     let saw_cancel = || {

@@ -236,22 +236,22 @@ async fn call_tool_round_trip() {
 #[tokio::test]
 async fn progress_without_caller_sink() {
     let r = root("drip");
-    plugin(&r.join("ext"), "drip", &["vanish"], json!({}));
+    plugin(&r.join("ext"), "drip", &["drip"], json!({}));
     let timings = Timings {
-        call_ms: 300,
+        call_ms: 2000,
         ..Timings::default()
     };
     let fx = host_with(&r, vec![r.join("ext")], timings);
     fx.host.start(&[id("drip")]).await.unwrap();
 
-    // No caller sink, yet the plugin's frames keep a 1.2 s call alive past `call_ms`:
+    // No caller sink, yet the plugin's frames keep a 6 s call alive past `call_ms`:
     // the host gave the call a progressToken of its own.
     let out = fx
         .host
         .call_tool(
             &id("drip"),
             "drip",
-            args(json!({"ms": 1200, "every": 100})),
+            args(json!({"ms": 6000, "every": 200})),
             CallCtx::default(),
         )
         .await

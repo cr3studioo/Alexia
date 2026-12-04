@@ -158,11 +158,11 @@ fn tools(mode: &str) -> Value {
         ]),
         "provide" => json!([{"name": "provide", "inputSchema": schema(json!({})),
              "_meta": {"alexia/provides": [provide().cap]}}]),
-        "vanish" => json!([
-            {"name": "slow", "inputSchema": schema(json!({"ms": {"type": "integer"}}))},
-            {"name": "drip", "inputSchema": schema(json!({
-                "ms": {"type": "integer"}, "every": {"type": "integer"}}))},
-        ]),
+        "vanish" => {
+            json!([{"name": "slow", "inputSchema": schema(json!({"ms": {"type": "integer"}}))}])
+        }
+        "drip" => json!([{"name": "drip", "inputSchema": schema(json!({
+            "ms": {"type": "integer"}, "every": {"type": "integer"}}))}]),
         "storage" => json!([
             {"name": "store", "inputSchema": schema(json!({"key": {"type": "string"}, "value": {}}))},
             {"name": "recall", "inputSchema": schema(json!({"key": {"type": "string"}}))},
