@@ -350,11 +350,11 @@
 | P7-39 | Automations page and outgoing bridges | P7 | sonnet | P7-02, P7-38 | alexia-api/{src/automations.rs, tests/automations.rs}, packages/ui/{src/automations.ts ... | merged | 1 | cr3studioo/v3-P7-39 | Opus approve; merged 12-04 |
 | P7-40 | Owner: everything else, on the real devices | P7 | sonnet | P7-01..P7-39 | v3/ops/reports/P7-e2e.md | blocked-owner | 0 |  | A-46: owner device session |
 | P7-41 | pair without starting plugins (phase-review M1) | P7 | opus | P7-06, P7-39 | alexia-hub/{src/main.rs, src/bridges.rs, tests/cli_p7.rs}, alexia-store/src/db.rs | merged | 2 | cr3studioo/v3-P7-41 | review changes, fix 1, merged 12-04 |
-| P7-42 | Long plugin jobs outlive the 120 s call limit | P7 | opus | P7-21, P7-22, P7-26 | alexia-mcp/{conn.rs, host.rs, mcp-fixture, tests}, plugins/{claude-code,code-workers,av-tools} | running | 1 | cr3studioo/v3-P7-42 | ctx_3e9de6239c77 |
-| P7-43 | Pairing codes: guess limit per service, OS codes | P7 | opus | P7-05 | alexia-gateway/{bridge.rs, telegram/mod.rs, Cargo.toml, tests/bridge.rs}, v3/Cargo.lock | running | 1 | cr3studioo/v3-P7-43 | ctx_3fe4ab647941 |
-| P7-44 | A revoked device's voice link closes at once | P7 | opus | none | alexia-hub/src/listen.rs | ready | 0 |  |  |
+| P7-42 | Long plugin jobs outlive the 120 s call limit | P7 | opus | P7-21, P7-22, P7-26 | alexia-mcp/{conn.rs, host.rs, mcp-fixture, tests}, plugins/{claude-code,code-workers,av-tools} | review | 1 | cr3studioo/v3-P7-42 | review ctx_7da035eb24e3 |
+| P7-43 | Pairing codes: guess limit per service, OS codes | P7 | opus | P7-05 | alexia-gateway/{bridge.rs, telegram/mod.rs, Cargo.toml, tests/bridge.rs}, v3/Cargo.lock | review | 1 | cr3studioo/v3-P7-43 | review ctx_1ad705efd33a |
+| P7-44 | A revoked device's voice link closes at once | P7 | opus | none | alexia-hub/src/listen.rs | running | 1 | cr3studioo/v3-P7-44 | ctx_98a7a4b80c61 |
 | P7-45 | Hook payloads behind the untrusted-text guard | P7 | opus | P7-38 | alexia-api/{scripts.rs, tests/scripts.rs} | ready | 0 |  |  |
-| P7-46 | The orb takes the active skin's colours | P7 | sonnet | P7-36 | alexia-api/{orb.rs, tests/orb.rs} | running | 1 | cr3studioo/v3-P7-46 | ctx_456b24dda748 |
-| P7-47 | Window: scannable link QR, live automations page | P7 | sonnet | P7-10, P7-39 | packages/ui/{widgets.ts, app.css, automations.ts, 2 tests} | ready | 0 |  |  |
+| P7-46 | The orb takes the active skin's colours | P7 | sonnet | P7-36 | alexia-api/{orb.rs, tests/orb.rs} | merged | 1 | cr3studioo/v3-P7-46 | CEO check; merged 12-04 |
+| P7-47 | Window: scannable link QR, live automations page | P7 | sonnet | P7-10, P7-39 | packages/ui/{widgets.ts, app.css, automations.ts, 2 tests} | running | 1 | cr3studioo/v3-P7-47 | ctx_9546534a3cf6 |
 | P7-48 | Purchase buttons always ask; OpenCode no-sandbox note | P7 | opus | P7-19, P7-42 | plugins/{browser-pilot/submit.js, code-workers/index.js}, tests | todo | 0 |  |  |
-| P7-49 | study-desk maths time limit; life-log late steps | P7 | sonnet | P7-16, P7-28 | plugins/{study-desk, life-log} | running | 1 | cr3studioo/v3-P7-49 | ctx_c345a574222a |
+| P7-49 | study-desk maths time limit; life-log late steps | P7 | sonnet | P7-16, P7-28 | plugins/{study-desk, life-log} | merged | 1 | cr3studioo/v3-P7-49 | CEO check; merged 12-04 |
