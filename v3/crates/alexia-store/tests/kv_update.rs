@@ -76,3 +76,19 @@ fn absent_is_none() {
     assert_eq!(wrote, Some(json!("made")));
     assert_eq!(store.kv_get("ns", "missing").unwrap(), Some(json!("made")));
 }
+
+#[test]
+fn kv_keys_prefix_literal_sorted() {
+    let store = Store::open_in_memory().unwrap();
+    for key in [
+        "code.b", "code.a", "codeXa", "CODE.c", "cod_.x", "cod%.y", "codex",
+    ] {
+        store.kv_set("ns", key, &json!(1)).unwrap();
+    }
+    store.kv_set("other", "code.z", &json!(1)).unwrap();
+    assert_eq!(store.kv_keys("ns", "code.").unwrap(), ["code.a", "code.b"]);
+    // `_` and `%` are not wildcards.
+    assert_eq!(store.kv_keys("ns", "cod_").unwrap(), ["cod_.x"]);
+    assert_eq!(store.kv_keys("ns", "cod%").unwrap(), ["cod%.y"]);
+    assert!(store.kv_keys("ns", "nothing").unwrap().is_empty());
+}

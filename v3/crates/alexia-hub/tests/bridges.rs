@@ -161,6 +161,24 @@ fn names(channels: &ChannelSet) -> Vec<&'static str> {
     channels.all().iter().map(|c| c.name()).collect()
 }
 
+/// kv `_core`/`bridge_code.<service>`, where `alexia-hub pair` reads a channel's code.
+fn code(store: &Store, service: &str) -> Option<String> {
+    store
+        .kv_get("_core", &format!("bridge_code.{service}"))
+        .unwrap()
+        .and_then(|v| v.as_str().map(str::to_owned))
+}
+
+/// Every service with a code in kv, sorted.
+fn coded(store: &Store) -> Vec<String> {
+    store
+        .kv_keys("_core", "bridge_code.")
+        .unwrap()
+        .into_iter()
+        .map(|k| k["bridge_code.".len()..].to_owned())
+        .collect()
+}
+
 /// Until `f` holds, checking every 50 ms, at most `WAIT`.
 async fn until(what: &str, f: impl Fn() -> bool) {
     let deadline = tokio::time::Instant::now() + WAIT;
@@ -464,20 +482,14 @@ async fn sync_adds_and_removes_channels() {
     tools.push(tool("p3", "greet", &["demo.greet"], None, None));
     fake.set_tools(tools.clone());
     let rig = rig(&fake, "sync");
-    let (b, channels) = (&rig.b, &rig.channels);
+    let (b, channels, store) = (&rig.b, &rig.channels, &rig.store);
 
     b.sync().await;
     let mut got = names(channels);
     got.sort_unstable();
     assert_eq!(got, vec!["magpie", "parrot"]);
-    let codes = b.pairing_codes();
-    assert_eq!(codes.len(), 2);
-    for (_, code) in &codes {
-        assert!(
-            code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit()),
-            "{code}"
-        );
-    }
+    assert_eq!(coded(store), vec!["magpie", "parrot"]);
+    let parrot = code(store, "parrot").unwrap();
     // Unchanged tools: the same channels, not made again.
     let before = channels.all();
     b.sync().await;
@@ -517,7 +529,6 @@ async fn sync_adds_and_removes_channels() {
         names(channels) == ["magpie"]
     })
     .await;
-    assert_eq!(b.pairing_codes().len(), 1);
 
     // Back, with an edit tool now: the channel is made again.
     let mut back = chat_plugin("p1", "parrot", None);
@@ -528,6 +539,8 @@ async fn sync_adds_and_removes_channels() {
         plugin: PluginId("p1".into()),
     }));
     until("the channel is back", || names(channels).len() == 2).await;
+    // Made again, it keeps the code the owner may already have.
+    assert_eq!(code(store, "parrot"), Some(parrot));
 
     // The folder is deleted: everything goes.
     fake.set_tools(vec![]);
@@ -535,7 +548,6 @@ async fn sync_adds_and_removes_channels() {
         plugin: PluginId("p1".into()),
     }));
     until("every bridge leaves", || channels.all().is_empty()).await;
-    assert!(b.pairing_codes().is_empty());
 
     cancel.cancel();
     tokio::time::timeout(WAIT, task)
@@ -589,8 +601,26 @@ async fn reserved_service_never_added() {
     let rig = rig(&fake, "reserved");
     rig.b.sync().await;
     assert_eq!(names(&rig.channels), vec!["wren"]);
-    let codes: Vec<String> = rig.b.pairing_codes().into_iter().map(|(s, _)| s).collect();
-    assert_eq!(codes, vec!["wren".to_owned()]);
+    assert_eq!(coded(&rig.store), vec!["wren".to_owned()]);
+}
+
+/// The running hub mints the code when the channel goes live, so `alexia-hub pair` has one to
+/// read without starting a plugin (P7-41).
+#[tokio::test]
+async fn synced_channel_has_kv_code() {
+    let fake = Arc::new(Fake::default());
+    fake.set_tools(chat_plugin("p1", "parrot", None));
+    let rig = rig(&fake, "kvcode");
+    assert_eq!(code(&rig.store, "parrot"), None);
+    rig.b.sync().await;
+    let got = code(&rig.store, "parrot").expect("sync leaves bridge_code.parrot");
+    assert!(
+        got.len() == 6 && got.bytes().all(|c| c.is_ascii_digit()),
+        "{got}"
+    );
+    // A second sync of the same channel keeps it.
+    rig.b.sync().await;
+    assert_eq!(code(&rig.store, "parrot"), Some(got));
 }
 
 /// A Mac's chat plugin as the hub sees it: under the Mac's one server id, tools `<plugin>.<tool>`.
@@ -801,27 +831,21 @@ fn pair_lists_bridge_codes() {
     node_plugin(&root, "bridge-one", &both, chat_tools("parrot"));
     // A built-in face's name is never a plugin channel.
     node_plugin(&root, "bridge-two", &both, chat_tools(RESERVED[0]));
+    // P7-41: `pair` starts no plugin; it prints the code the running hub stored.
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    let db = Store::open(&Layout::new(root.join("data")).db()).unwrap();
+    db.kv_set("_core", "bridge_code.parrot", &json!("482915"))
+        .unwrap();
+    drop(db);
 
     let o = pair(&root);
     let stdout = String::from_utf8_lossy(&o.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(o.status.success(), "{stdout}{stderr}");
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 1, "{stdout}{stderr}");
-    let (service, code) = lines[0].split_once('\t').expect("service<TAB>code");
-    assert_eq!(service, "parrot");
-    assert!(
-        code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit()),
-        "{code}"
-    );
+    assert_eq!(lines, ["parrot\t482915"], "{stdout}{stderr}");
 
-    // The code is the channel's, kept: the next `pair` shows the same one.
-    let db = Store::open(&Layout::new(root.join("data")).db()).unwrap();
-    assert_eq!(
-        db.kv_get("_core", "bridge_code.parrot").unwrap(),
-        Some(json!(code))
-    );
-    drop(db);
+    // The code is kept: the next `pair` shows the same one.
     let again = pair(&root);
     assert!(again.status.success());
     assert_eq!(String::from_utf8_lossy(&again.stdout).trim(), lines[0]);

@@ -337,7 +337,6 @@ type Wanted = (PluginId, BTreeMap<String, String>);
 struct Live {
     plugin: PluginId,
     tools: BTreeMap<String, String>,
-    channel: Arc<PluginChannel>,
 }
 
 pub struct Bridges {
@@ -490,16 +489,13 @@ impl Bridges {
             );
             match PluginChannel::new(Arc::new(chat), self.store.clone(), self.cache.clone()) {
                 Ok(channel) => {
-                    self.channels.add(channel.clone());
+                    // Made now so `alexia-hub pair` reads it from kv and starts no plugin.
+                    if let Err(e) = channel.pairing_code() {
+                        tracing::warn!(channel = %service, "bridge: no pairing code: {e}");
+                    }
+                    self.channels.add(channel);
                     tracing::info!(channel = %service, "bridge: the channel is here");
-                    live.insert(
-                        service,
-                        Live {
-                            plugin,
-                            tools,
-                            channel,
-                        },
-                    );
+                    live.insert(service, Live { plugin, tools });
                 }
                 Err(e) => self.warn_once(e.to_string()),
             }
@@ -579,19 +575,5 @@ impl Bridges {
                 }
             }
         }
-    }
-
-    /// (service, code) for each live plugin channel, for `alexia-hub pair`.
-    pub fn pairing_codes(&self) -> Vec<(String, String)> {
-        let live = lock(&self.live);
-        live.iter()
-            .filter_map(|(service, l)| match l.channel.pairing_code() {
-                Ok(code) => Some((service.clone(), code)),
-                Err(e) => {
-                    tracing::warn!(channel = %service, "bridge: no pairing code: {e}");
-                    None
-                }
-            })
-            .collect()
     }
 }

@@ -384,6 +384,17 @@ impl Store {
         })
     }
 
+    /// The keys of `ns` that start with `prefix`, sorted. The prefix is compared as is, case
+    /// and all (no LIKE, so `_` and `%` are plain characters).
+    pub fn kv_keys(&self, ns: &str, prefix: &str) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT key FROM kv WHERE ns = ?1 AND substr(key, 1, length(?2)) = ?2 ORDER BY key",
+        )?;
+        let rows = stmt.query_map([ns, prefix], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn kv_delete(&self, ns: &str, key: &str) -> Result<()> {
         self.conn()
             .execute("DELETE FROM kv WHERE ns = ? AND key = ?", [ns, key])?;
