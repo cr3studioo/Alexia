@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { fromJsonSchema, log, plugin } from '@alexia/sdk'
 import * as codex from './codex.js'
 import { exec, program, scopedDir } from './find.js'
+import { heartbeat } from './heartbeat.js'
 import * as opencode from './opencode.js'
 import * as orca from './orca.js'
 
@@ -181,14 +182,25 @@ async function main() {
         annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly, openWorldHint: !readOnly },
       },
       async (args, ctx) => {
+        // One count for the job's own steps and the heartbeat, so progress only goes up; the
+        // beat repeats the latest step, which keeps the host's call open (P7-42).
+        let beats = 0
+        let said = 'Working'
+        const report = (message) => {
+          if (message) said = message
+          alexia.progress(ctx, ++beats, undefined, said)
+        }
+        const stop = heartbeat(() => report())
         try {
           const text = await run(args ?? {}, {
             signal: ctx?.mcpReq?.signal,
-            progress: (n, message) => alexia.progress(ctx, n, undefined, message),
+            progress: (_n, message) => report(message),
           })
           return { content: [{ type: 'text', text }] }
         } catch (error) {
           return { isError: true, content: [{ type: 'text', text: String(error?.message ?? error) }] }
+        } finally {
+          stop()
         }
       },
     )
