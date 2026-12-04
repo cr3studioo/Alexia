@@ -97,6 +97,7 @@ export const CORE_PAGES: readonly PageInfo[] = [
     removable: true,
     shape: { tiers: { S: [8, 4], M: [14, 10], L: [18, 14] }, scale: { min: [8, 4] } },
   },
+  { id: 'automations', title: 'Automations', removable: true, shape: { tiers: { M: [14, 10], L: [18, 14] }, scale: { min: [10, 8] } } },
 ]
 
 /**
