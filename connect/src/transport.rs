@@ -116,7 +116,11 @@ impl EndpointHooks for Gate {
 /// storage and no coordination. It is a preference, not a promise: [`bind`] takes another port
 /// if something else already holds this one.
 pub fn stable_port(key: &SecretKey) -> u16 {
-    let id = key.public();
+    stable_port_of(&key.public())
+}
+
+/// [`stable_port`] from the endpoint id alone.
+pub(crate) fn stable_port_of(id: &EndpointId) -> u16 {
     let bytes = id.as_bytes();
     49152 + u16::from_be_bytes([bytes[0], bytes[1]]) % 16384
 }

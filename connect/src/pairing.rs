@@ -789,6 +789,7 @@ fn hello(node: &Node, name: &str, payload: Value) -> Result<String, ApiError> {
             SocketAddr::V6(bound) => SocketAddr::from((Ipv6Addr::LOCALHOST, bound.port())),
         }));
     }
+    let mut addresses = on_usual_port(addresses, crate::transport::stable_port_of(&endpoint.id()));
     addresses.truncate(HINT_ADDRESSES_MAX);
     let hello = Hello {
         endpoint_id: endpoint.id().to_string(),
@@ -804,6 +805,23 @@ fn hello(node: &Node, name: &str, payload: Value) -> Result<String, ApiError> {
         true => Ok(hello),
         false => Err(bad("the pairing message is too large")),
     }
+}
+
+/// The hints the other side keeps: each address on this endpoint's usual port first, then as
+/// bound. A pairing run beside the app that holds the usual port is bound elsewhere, and that
+/// port dies with the pairing; the usual one is where the app answers afterwards.
+fn on_usual_port(bound: Vec<SocketAddr>, usual: u16) -> Vec<SocketAddr> {
+    let mut addresses: Vec<SocketAddr> = Vec::with_capacity(bound.len() * 2);
+    for address in bound
+        .iter()
+        .map(|a| SocketAddr::new(a.ip(), usual))
+        .chain(bound.iter().copied())
+    {
+        if !addresses.contains(&address) {
+            addresses.push(address);
+        }
+    }
+    addresses
 }
 
 /// Where this computer can be dialled: what the endpoint reports, and the addresses core added
@@ -1407,6 +1425,26 @@ fn after(lifetime: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hints_put_the_usual_port_first_and_keep_the_bound_one() {
+        let at = |s: &str| s.parse::<SocketAddr>().unwrap();
+        let hints = on_usual_port(vec![at("192.168.1.20:61000"), at("[fd00::2]:61000")], 55854);
+        assert_eq!(
+            hints,
+            vec![
+                at("192.168.1.20:55854"),
+                at("[fd00::2]:55854"),
+                at("192.168.1.20:61000"),
+                at("[fd00::2]:61000"),
+            ]
+        );
+        // Bound on the usual port already: nothing doubles.
+        assert_eq!(
+            on_usual_port(vec![at("10.0.0.5:55854")], 55854),
+            vec![at("10.0.0.5:55854")]
+        );
+    }
 
     fn id() -> EndpointId {
         iroh::SecretKey::generate().public()
