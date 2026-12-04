@@ -94,6 +94,8 @@ const USAGE: &str = "usage:
   alexia-hub kill | resume                         stop everything on every device, or start again
   alexia-hub localonly on|off                      nothing leaves this PC (Telegram pauses), or back
   alexia-hub guest add <name> | list | remove <id> who else may talk to Alexia on Telegram
+  alexia-hub api token [--new]                     the script token for /v1/ask and /v1/notify; --new replaces it
+  alexia-hub api hooks [add <name> \"<prompt>\" | remove <name>]  incoming webhooks; add prints the secret once
   alexia-hub speech on|off                         the PC's microphone listens, or not (within 5 s)
   alexia-hub speech status                         the speech engine, what it hears, the GPU
   alexia-hub speech devices                        this PC's microphones and speakers
@@ -188,6 +190,13 @@ async fn main() -> ExitCode {
         ([Some(w), Some("captions"), Some(v @ ("on" | "off"))], _) if *w == VOICE_WORD => {
             captions_set(*v == "on")
         }
+        ([Some("api"), Some("token")], _) => api_token(false),
+        ([Some("api"), Some("token"), Some("--new")], _) => api_token(true),
+        ([Some("api"), Some("hooks")], _) => api_hooks_list(),
+        ([Some("api"), Some("hooks"), Some("add"), Some(name), Some(prompt)], _) => {
+            api_hook_add(name, prompt)
+        }
+        ([Some("api"), Some("hooks"), Some("remove"), Some(name)], _) => api_hook_remove(name),
         ([Some("kill")], _) => kill_cli(),
         ([Some("resume")], _) => resume_cli(),
         ([Some("localonly"), Some(w @ ("on" | "off"))], _) => local_only_cli(*w == "on"),
@@ -983,6 +992,57 @@ fn secret_clear(key: &str) -> Res<()> {
     refuse_in_memory()?;
     secrets::delete(&owner, &key)?;
     println!("Cleared.");
+    Ok(())
+}
+
+// ---- the script API and hooks (P7-38): the store and the keychain only; the hub may be stopped ----
+
+/// `api token [--new]`: the script token, made on first use; `--new` replaces it.
+fn api_token(rotate: bool) -> Res<()> {
+    let env = secrets::env_name("_core", "script_token");
+    let pinned = std::env::var(&env).is_ok_and(|v| !v.is_empty());
+    if rotate && pinned {
+        let said = format!("{env} is set, so a new token would not be used. Unset it first.");
+        return Err(said.into());
+    }
+    if secrets::in_memory() && !pinned {
+        eprintln!("Secrets are in memory (ALEXIA_SECRETS_IN_MEMORY is set): the token is lost when this exits.");
+    }
+    println!("{}", Api::script_token(rotate)?);
+    Ok(())
+}
+
+/// `api hooks`: every hook with its instruction and calls; never a secret.
+fn api_hooks_list() -> Res<()> {
+    let hooks = Api::hooks(&store()?)?;
+    if hooks.is_empty() {
+        println!("No hooks.");
+    }
+    for h in hooks {
+        let name = h["name"].as_str().unwrap_or("");
+        let prompt = h["prompt"].as_str().unwrap_or("");
+        let count = h["count"].as_u64().unwrap_or(0);
+        let last = h["lastAt"].as_i64().map_or_else(|| "never".into(), utc);
+        println!("{name}  {count} calls, last {last}  {prompt}");
+    }
+    Ok(())
+}
+
+/// `api hooks add <name> "<prompt>"`: the secret is printed this once and never again.
+fn api_hook_add(name: &str, prompt: &str) -> Res<()> {
+    if secrets::in_memory() {
+        eprintln!("Secrets are in memory (ALEXIA_SECRETS_IN_MEMORY is set): the secret is lost when this exits.");
+    }
+    let secret = Api::add_hook(&store()?, name, prompt)?;
+    println!("{secret}");
+    println!("That is the secret of hook {name}, shown only now. Send it as X-Alexia-Secret with POST /hook/{name} on the window's 127.0.0.1 port.");
+    Ok(())
+}
+
+/// `api hooks remove <name>`.
+fn api_hook_remove(name: &str) -> Res<()> {
+    Api::remove_hook(&store()?, name)?;
+    println!("Removed hook {name}; its secret opens nothing now.");
     Ok(())
 }
 
