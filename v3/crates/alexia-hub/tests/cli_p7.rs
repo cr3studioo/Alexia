@@ -2,7 +2,7 @@
 //! P7-38: `alexia-hub api token [--new]` and `alexia-hub api hooks [add | remove]`, run as the
 //! owner runs them, with the hub stopped. Secrets use the in-memory backend, which lasts one
 //! process: a token kept between runs is given through its environment override instead.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const TOKEN_ENV: &str = "ALEXIA_SECRET__CORE_SCRIPT_TOKEN";
@@ -193,4 +193,212 @@ fn pair_starts_no_plugin() {
 
     assert!(!marker.exists(), "pair started the plugin");
     fresh("pair");
+}
+
+/// A plugin `id` under the test's plugin folder that leaves `<its folder>/started` when it starts.
+/// Resident, so `start` spawns it when it is enabled. Returns the marker's path.
+fn marker_plugin(root: &Path, id: &str, provides: &[&str]) -> PathBuf {
+    let plugin = root.join("plugins").join(id);
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = serde_json::json!({
+        "manifest_version": 1,
+        "id": id,
+        "name": id,
+        "summary": "A plugin that leaves a marker when it starts.",
+        "version": "0.1.0",
+        "license": "AGPL-3.0-only",
+        "entry": { "run": "node", "args": ["server.cjs"] },
+        "alexia_protocol": 2,
+        "mcp_protocol": "2025-11-25",
+        "provides": provides,
+        "lifetime": "resident",
+    });
+    std::fs::write(plugin.join("plugin.json"), manifest.to_string()).unwrap();
+    std::fs::write(
+        plugin.join("server.cjs"),
+        "require('fs').writeFileSync(require('path').join(__dirname, 'started'), '')\n",
+    )
+    .unwrap();
+    plugin.join("started")
+}
+
+fn root_of(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("alexia-hub-p7-{}-{name}", std::process::id()))
+}
+
+/// A chat plugin (`chat.poll`) and a plain one, both enabled. Returns their markers.
+fn two_plugins(name: &str) -> (PathBuf, PathBuf) {
+    fresh(name);
+    let root = root_of(name);
+    let _ = hub(name); // makes the folders
+    let chat = marker_plugin(&root, "chatty", &["chat.poll", "chat.send"]);
+    let plain = marker_plugin(&root, "plain", &[]);
+    kv(name, "enabled", serde_json::json!(["chatty", "plain"]));
+    (chat, plain)
+}
+
+fn kv(name: &str, key: &str, value: serde_json::Value) {
+    let layout = alexia_store::Layout::new(root_of(name).join("data"));
+    let db = alexia_store::Store::open(&layout.db()).unwrap();
+    db.kv_set("_core", key, &value).unwrap();
+}
+
+/// `<data>/hub.lock`, held as a running hub holds it (`hub_lock`: no sharing on Windows).
+fn hold_hub_lock(name: &str) -> std::fs::File {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    options
+        .open(root_of(name).join("data").join("hub.lock"))
+        .unwrap()
+}
+
+const NOT_LISTED: &str =
+    "The hub is running and has not listed its tools yet. Try again in a minute.";
+
+/// P7-51: beside a running hub, `tools`, `plugins` and `silent allow` read the hub's own listing
+/// (kv `_core`/`tools.live`) and start no plugin, so no second chat session opens.
+#[test]
+fn tools_beside_running_hub_starts_no_plugin() {
+    let (chat, plain) = two_plugins("live");
+    kv(
+        "live",
+        "tools.live",
+        serde_json::json!({
+            "at": 1,
+            "tools": [
+                { "plugin": "plain", "tool": "fetch", "description": "Reads a page.\nMore.",
+                  "hidden": false, "openWorld": false },
+                { "plugin": "plain", "tool": "post", "description": "Posts a page.",
+                  "hidden": false, "openWorld": true },
+                { "plugin": "chatty", "tool": "poll", "description": "",
+                  "hidden": true, "openWorld": null },
+            ],
+            "plugins": [
+                { "id": "chatty", "state": "running", "version": "0.1.0", "enabled": true,
+                  "sentence": null },
+                { "id": "plain", "state": "unhealthy", "version": "0.2.0", "enabled": true,
+                  "sentence": "It stopped answering." },
+            ],
+        }),
+    );
+    let lock = hold_hub_lock("live");
+
+    let o = run(hub("live"), &["tools"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(
+        out(&o).lines().collect::<Vec<_>>(),
+        [
+            "plain\tfetch\tReads a page.",
+            "plain\tpost\tPosts a page.",
+            "chatty\tpoll\t\t(hidden)"
+        ],
+        "{}",
+        out(&o)
+    );
+    assert!(
+        err(&o).contains("! plain\tIt stopped answering."),
+        "{}",
+        err(&o)
+    );
+
+    let o = run(hub("live"), &["plugins"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(
+        out(&o).lines().collect::<Vec<_>>(),
+        [
+            "chatty\trunning\t0.1.0\tenabled",
+            "plain\tunhealthy\t0.2.0\tenabled\tIt stopped answering."
+        ],
+        "{}",
+        out(&o)
+    );
+
+    // `openWorld` false: saved. True: refused, as the tool's annotation says. Hidden: unknown.
+    let o = run(hub("live"), &["silent", "allow", "plain__fetch"]);
+    assert!(o.status.success(), "{}", err(&o));
+    let o = run(hub("live"), &["silent", "allow", "plain__post"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    let o = run(hub("live"), &["silent", "allow", "chatty__poll"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(
+        err(&o).contains("No plugin has a tool called"),
+        "{}",
+        err(&o)
+    );
+    let o = run(hub("live"), &["silent", "list"]);
+    assert!(out(&o).contains("plain__fetch"), "{}", out(&o));
+    assert!(!out(&o).contains("plain__post"), "{}", out(&o));
+
+    assert!(
+        !chat.exists(),
+        "a verb started the chat plugin beside the hub"
+    );
+    assert!(!plain.exists(), "a verb started a plugin beside the hub");
+    drop(lock);
+    fresh("live");
+}
+
+/// A hub that has not listed yet (its `{}` from start): the owner is told to wait; nothing starts.
+#[test]
+fn running_hub_without_cache_says_so() {
+    let (chat, plain) = two_plugins("nocache");
+    let lock = hold_hub_lock("nocache");
+    for args in [
+        &["tools"][..],
+        &["plugins"],
+        &["silent", "allow", "plain__fetch"],
+    ] {
+        let o = run(hub("nocache"), args);
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        assert!(err(&o).contains(NOT_LISTED), "{args:?}: {}", err(&o));
+    }
+    kv("nocache", "tools.live", serde_json::json!({}));
+    let o = run(hub("nocache"), &["tools"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains(NOT_LISTED), "{}", err(&o));
+    assert!(!chat.exists() && !plain.exists(), "a plugin started");
+    drop(lock);
+    fresh("nocache");
+}
+
+/// No hub: the plain plugin starts to list its tools; the chat channel does not, and is named.
+/// Windows only: off Windows `hub.lock` tells nothing, so a hub is always assumed to run.
+#[cfg(windows)]
+#[test]
+fn tools_without_hub_skips_chat_plugins() {
+    let (chat, plain) = two_plugins("nohub");
+    let o = run(hub("nohub"), &["tools"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(
+        err(&o).contains("chat channel") && err(&o).contains("chatty"),
+        "{}",
+        err(&o)
+    );
+    // Generous: node on a loaded machine; the marker is written as node starts.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !plain.exists() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(plain.exists(), "the plain plugin did not start");
+    assert!(!chat.exists(), "the chat plugin started outside the hub");
+
+    let o = run(hub("nohub"), &["plugins"]);
+    assert!(o.status.success(), "{}", err(&o));
+    let line = out(&o)
+        .lines()
+        .find(|l| l.starts_with("chatty\t"))
+        .map(str::to_owned);
+    assert_eq!(
+        line.as_deref(),
+        Some("chatty\tnot started (a chat channel; it runs only inside the hub)\t0.1.0\tenabled"),
+        "{}",
+        out(&o)
+    );
+    assert!(!chat.exists(), "the chat plugin started outside the hub");
+    fresh("nohub");
 }
