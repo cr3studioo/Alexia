@@ -11,16 +11,25 @@ const items: Automation[] = [
 const SECRET = ['s3cr', 'et-value'].join('')
 
 let sent: { path: string; body: unknown }[] = []
+let reads = 0
 beforeEach(() => {
   sent = []
+  reads = 0
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   document.body.replaceChildren()
   vi.stubGlobal('fetch', async (path: string, init?: { body?: string }) => {
-    if (init?.body === undefined) return new Response(JSON.stringify({ items, paused: true }))
+    if (init?.body === undefined) {
+      reads++
+      return new Response(JSON.stringify({ items, paused: true }))
+    }
     sent.push({ path, body: JSON.parse(init.body) as unknown })
     return new Response(JSON.stringify({ ok: true, secret: SECRET, url: 'http://127.0.0.1:1/hook/new' }))
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 async function mount() {
   const section = document.createElement('section')
@@ -71,4 +80,31 @@ test('secret_shown_once', async () => {
   press(section, 'Done')
   await view.refresh()
   expect(section.textContent).not.toContain(SECRET)
+})
+
+test('refreshes_every_30_s', async () => {
+  await mount()
+  expect(reads).toBe(1)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(reads).toBe(2)
+})
+
+test('stops_when_removed', async () => {
+  const { section } = await mount()
+  section.remove()
+  await vi.advanceTimersByTimeAsync(90_000)
+  expect(reads).toBe(1)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('secret_survives_refresh', async () => {
+  const { section } = await mount()
+  section.querySelector('input')!.value = 'new'
+  section.querySelector('textarea')!.value = 'Say so'
+  press(section, 'Add a hook')
+  await vi.waitFor(() => expect(section.textContent).toContain(SECRET))
+  const before = reads
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(reads).toBeGreaterThan(before)
+  expect(section.textContent).toContain(SECRET)
 })
