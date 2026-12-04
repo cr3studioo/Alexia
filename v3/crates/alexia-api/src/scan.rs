@@ -165,7 +165,7 @@ fn seen(line: &str, pat: &str, at: At) -> Option<usize> {
             At::Any => true,
             At::Word => prev.is_none_or(|c| !ident(c)),
             At::Bare => prev.is_none_or(|c| !ident(c) && c != '.'),
-            At::NotPath => !before.ends_with("::"),
+            At::NotPath => !before.ends_with(':') || !before[..before.len() - 1].ends_with(':'),
         }
     })
 }
