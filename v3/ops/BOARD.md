@@ -352,7 +352,7 @@
 | P7-41 | pair without starting plugins (phase-review M1) | P7 | opus | P7-06, P7-39 | alexia-hub/{src/main.rs, src/bridges.rs, tests/cli_p7.rs}, alexia-store/src/db.rs | merged | 2 | cr3studioo/v3-P7-41 | review changes, fix 1, merged 12-04 |
 | P7-42 | Long plugin jobs outlive the 120 s call limit | P7 | opus | P7-21, P7-22, P7-26 | alexia-mcp/{conn.rs, host.rs, mcp-fixture, tests}, plugins/{claude-code,code-workers,av-tools} | review | 1 | cr3studioo/v3-P7-42 | review ctx_6cb4da3a06dd |
 | P7-43 | Pairing codes: guess limit per service, OS codes | P7 | opus | P7-05 | alexia-gateway/{bridge.rs, telegram/mod.rs, Cargo.toml, tests/bridge.rs}, v3/Cargo.lock | merged | 1 | cr3studioo/v3-P7-43 | Opus approve; merged 12-04 |
-| P7-44 | A revoked device's voice link closes at once | P7 | opus | none | alexia-hub/src/listen.rs | review | 1 | cr3studioo/v3-P7-44 | review ctx_5e046113aa69 |
+| P7-44 | A revoked device's voice link closes at once | P7 | opus | none | alexia-hub/src/listen.rs | merged | 1 | cr3studioo/v3-P7-44 | Opus changes=fmt only, CEO fmt; merged |
 | P7-45 | Hook payloads behind the untrusted-text guard | P7 | opus | P7-38 | alexia-api/{scripts.rs, tests/scripts.rs} | review | 1 | cr3studioo/v3-P7-45 | review (see LOG) |
 | P7-46 | The orb takes the active skin's colours | P7 | sonnet | P7-36 | alexia-api/{orb.rs, tests/orb.rs} | merged | 1 | cr3studioo/v3-P7-46 | CEO check; merged 12-04 |
 | P7-47 | Window: scannable link QR, live automations page | P7 | sonnet | P7-10, P7-39 | packages/ui/{widgets.ts, app.css, automations.ts, 2 tests} | merged | 1 | cr3studioo/v3-P7-47 | CEO fixed newline literal, QR colours; merged |
