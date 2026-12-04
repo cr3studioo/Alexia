@@ -14,7 +14,9 @@ use alexia_core::{Bus, Event};
 use alexia_gateway::bridge::{valid_service, BridgeIn, BridgeOut, ChatPlugin, PluginChannel};
 use alexia_gateway::{ChannelSet, Error, Result};
 use alexia_mcp::types::CallToolResult;
-use alexia_mcp::{CallCtx, CallError, HostedTool, McpHost, PluginEvent, PluginId, StopReason};
+use alexia_mcp::{
+    CallCtx, CallError, HostedTool, McpHost, PluginEvent, PluginId, PluginStatus, StopReason,
+};
 use alexia_store::Store;
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -40,6 +42,9 @@ const VOICE_ARG: &str = stringify!(voice);
 /// Store kv `_core`/this: the devices the running hub sees now, by id (`devices::LIVE`; this
 /// file is also compiled into tests/bridges.rs, which has no `devices` module).
 const LIVE: &str = "devices.live";
+/// Store kv `_core`/this: the running hub's last tool and plugin listing, so `alexia-hub tools`,
+/// `plugins` and `silent allow` read it beside a running hub instead of starting plugins.
+pub const TOOLS_LIVE: &str = "tools.live";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -50,6 +55,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[async_trait::async_trait]
 pub trait ChatHost: Send + Sync {
     async fn tools(&self) -> Vec<HostedTool>;
+    /// The plugins and their state, for kv `_core`/`tools.live`; none unless the host knows them.
+    fn plugins(&self) -> Vec<PluginStatus> {
+        Vec::new()
+    }
     async fn call_tool(
         &self,
         plugin: &PluginId,
@@ -63,6 +72,10 @@ pub trait ChatHost: Send + Sync {
 impl ChatHost for McpHost {
     async fn tools(&self) -> Vec<HostedTool> {
         McpHost::tools(self).await
+    }
+
+    fn plugins(&self) -> Vec<PluginStatus> {
+        McpHost::plugins(self)
     }
 
     async fn call_tool(
@@ -331,6 +344,35 @@ impl ChatPlugin for McpChat {
     }
 }
 
+/// kv `_core`/`tools.live`'s value (INTERFACES.md §2.6). No secret and no path is in it.
+pub fn tools_live(tools: &[HostedTool], plugins: &[PluginStatus]) -> Value {
+    let tools: Vec<Value> = tools
+        .iter()
+        .map(|t| {
+            json!({
+                "plugin": t.plugin.0,
+                "tool": t.tool.name,
+                "description": t.tool.description.as_deref().unwrap_or(""),
+                "hidden": t.hidden,
+                "openWorld": t.tool.annotations.as_ref().and_then(|a| a.open_world_hint),
+            })
+        })
+        .collect();
+    let plugins: Vec<Value> = plugins
+        .iter()
+        .map(|p| {
+            json!({
+                "id": p.id.0,
+                "state": p.state,
+                "version": p.version,
+                "enabled": p.enabled,
+                "sentence": p.sentence,
+            })
+        })
+        .collect();
+    json!({ "at": alexia_store::now_ms(), "tools": tools, "plugins": plugins })
+}
+
 /// A service as `sync` found it: its plugin and the plugin's chat tools.
 type Wanted = (PluginId, BTreeMap<String, String>);
 
@@ -459,6 +501,10 @@ impl Bridges {
     pub async fn sync(&self) {
         let _one = self.syncing.lock().await;
         let tools = self.host.tools().await;
+        let snapshot = tools_live(&tools, &self.host.plugins());
+        if let Err(e) = self.store.kv_set("_core", TOOLS_LIVE, &snapshot) {
+            tracing::warn!("bridge: the tool list was not saved: {e}");
+        }
         let mut want = self.wanted(&tools);
         let mut live = lock(&self.live);
         live.retain(|service, l| {

@@ -14,7 +14,9 @@ use alexia_core::{Bus, Event};
 use alexia_gateway::bridge::{BridgeIn, BridgeOut, ChatPlugin, PluginChannel, RESERVED};
 use alexia_gateway::{Channel, ChannelSet, ChatRef, Error, Outbound};
 use alexia_mcp::types::{CallToolResult, Tool};
-use alexia_mcp::{CallCtx, CallError, HostedTool, PluginEvent, PluginId, StopReason};
+use alexia_mcp::{
+    CallCtx, CallError, HostedTool, PluginEvent, PluginId, PluginState, PluginStatus, StopReason,
+};
 use alexia_store::{now_ms, Content, DeviceRow, Layout, Store};
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -42,6 +44,7 @@ type Call = (String, String, Value);
 #[derive(Default)]
 struct Fake {
     tools: Mutex<Vec<HostedTool>>,
+    plugins: Mutex<Vec<PluginStatus>>,
     answers: Mutex<HashMap<String, CallToolResult>>,
     calls: Mutex<Vec<Call>>,
 }
@@ -64,6 +67,10 @@ impl Fake {
 impl ChatHost for Fake {
     async fn tools(&self) -> Vec<HostedTool> {
         self.tools.lock().unwrap().clone()
+    }
+
+    fn plugins(&self) -> Vec<PluginStatus> {
+        self.plugins.lock().unwrap().clone()
     }
 
     async fn call_tool(
@@ -850,4 +857,63 @@ fn pair_lists_bridge_codes() {
     assert!(again.status.success());
     assert_eq!(String::from_utf8_lossy(&again.stdout).trim(), lines[0]);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// P7-51: every listing is kept in kv `_core`/`tools.live`, so `alexia-hub tools` reads it
+/// beside a running hub instead of starting plugins.
+#[tokio::test]
+async fn sync_writes_tools_live() {
+    let fake = Arc::new(Fake::default());
+    let mut tools = chat_plugin("p1", "parrot", None);
+    let mut fetch = tool("p2", "fetch", &[], None, None);
+    fetch.tool.description = Some("Reads a page.".into());
+    fetch.tool.annotations =
+        Some(serde_json::from_value(json!({ "openWorldHint": true })).unwrap());
+    tools.push(fetch);
+    fake.set_tools(tools);
+    *fake.plugins.lock().unwrap() = vec![PluginStatus {
+        id: PluginId("p2".into()),
+        name: "P2".into(),
+        version: "1.2.3".into(),
+        enabled: true,
+        state: PluginState::Unhealthy,
+        sentence: Some("It stopped answering.".into()),
+        provides: vec![],
+    }];
+    let rig = rig(&fake, "toolslive");
+    assert_eq!(
+        rig.store.kv_get("_core", bridges::TOOLS_LIVE).unwrap(),
+        None
+    );
+    rig.b.sync().await;
+    let live = rig
+        .store
+        .kv_get("_core", bridges::TOOLS_LIVE)
+        .unwrap()
+        .expect("no tools.live");
+    assert!(live["at"].as_i64().is_some_and(|at| at > 0), "{live}");
+    assert_eq!(
+        live["tools"],
+        json!([
+            { "plugin": "p1", "tool": "poll", "description": "", "hidden": false, "openWorld": null },
+            { "plugin": "p1", "tool": "send", "description": "", "hidden": false, "openWorld": null },
+            { "plugin": "p2", "tool": "fetch", "description": "Reads a page.", "hidden": false,
+              "openWorld": true },
+        ])
+    );
+    assert_eq!(
+        live["plugins"],
+        json!([{ "id": "p2", "state": "unhealthy", "version": "1.2.3", "enabled": true,
+                 "sentence": "It stopped answering." }])
+    );
+
+    // The next listing replaces it.
+    fake.set_tools(chat_plugin("p1", "parrot", None));
+    rig.b.sync().await;
+    let live = rig
+        .store
+        .kv_get("_core", bridges::TOOLS_LIVE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(live["tools"].as_array().map(Vec::len), Some(2), "{live}");
 }

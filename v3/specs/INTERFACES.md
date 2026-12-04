@@ -2338,8 +2338,17 @@ alexia-hub run                     start everything; Ctrl+C or the tray's Quit s
                                    (P2D) One per PC: a second one exits 1 with "Another Alexia hub
                                    is already running on this computer."
 alexia-hub tools                   load plugins, print every enabled plugin's tools, exit (V3-0 done-when)
+                                   (P7-51) a running hub: read from kv `_core`/`tools.live`, start
+                                   no plugin; none listed yet: "The hub is running and has not
+                                   listed its tools yet. Try again in a minute." (exit 1). No hub:
+                                   a plugin whose manifest `provides` holds `chat.poll` is not
+                                   started; one stderr line names those
 alexia-hub import-v2 <v2-folder>   §6; prints the ImportReport
-alexia-hub plugins                 print PluginStatus for every plugin found
+alexia-hub plugins                 print PluginStatus for every plugin found; (P7-51) as `tools`
+                                   beside a running hub; with none, an enabled chat channel's state
+                                   is "not started (a chat channel; it runs only inside the hub)"
+alexia-hub silent allow <tool>     the tool's `openWorldHint` decides; (P7-51) as `tools` beside a
+                                   running hub, from `tools.live`'s `openWorld`
 alexia-hub secret set <key>        (V3-1) reads the value without echo; key ∈ channels::secret_keys()
                                    or "provider_<id>" for an id in free::ladder(). (V3-2, P2-10) an
                                    unknown key is refused without printing what was typed
@@ -2641,6 +2650,12 @@ impl Bridges {
   plugin's channel is removed when the Mac goes offline and added back when it returns.
 - `alexia-hub pair` (no hub running): reads `host.tools()` after `host.start` like `alexia-hub tools`
   does, builds `Bridges`, `sync()`, and prints `"<service>\t<code>"` lines after Telegram's.
+- (P7-51) kv `_core`/`tools.live` (`bridges::TOOLS_LIVE`), written only by a running hub: `{}`
+  before `host.start`, then by every `sync()` after it lists `host.tools()` (a failed write is a
+  warning): `{"at": <ms>, "tools": [{"plugin", "tool", "description", "hidden": bool,
+  "openWorld": bool|null}], "plugins": [{"id", "state", "version", "enabled": bool,
+  "sentence": string|null}]}`. No secret and no path is in it. `alexia-hub tools`, `plugins` and
+  `silent allow` read it beside a running hub and start no plugin.
 - Wiring in `run`: after the `ChannelSet` and before `gateway.run` (§2.6 step 10):
   `let bridges = Bridges::new(host.clone(), store.clone(), layout.cache(), channels.clone());`
   `tracker.spawn(bridges.clone().run(bus.clone(), root.child_token()));`

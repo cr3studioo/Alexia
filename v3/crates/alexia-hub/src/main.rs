@@ -46,7 +46,7 @@ use alexia_core::undo::UndoTool;
 use alexia_core::{free, hf, resume, trace, Brain, Budget, Job, Limits, Provider, Urgency};
 use alexia_core::{Bus, Event};
 use alexia_gateway::{channels, Asker, ChannelSet, Gateway, GatewayConfig};
-use alexia_mcp::{EventSink, HostConfig, McpHost, NoUpcalls, PluginId, PluginState, Timings};
+use alexia_mcp::{EventSink, HostConfig, McpHost, NoUpcalls, PluginId, Timings};
 use alexia_scheduler::Scheduler;
 use alexia_store::import::{import_v2, import_v2_files};
 use alexia_store::{data_dir, now_ms, secrets, Layout, Store};
@@ -311,11 +311,61 @@ fn open(layout: &Layout) -> Res<(Hub, Vec<PluginId>)> {
     ))
 }
 
-/// `open` → `start`, for the verbs that only look at plugins (`tools`, `plugins`).
-async fn boot(layout: &Layout) -> Res<Hub> {
+/// `open` → `start`, for the verbs that only look at plugins, with no hub running. A plugin whose
+/// manifest provides `chat.poll` is not started: a chat channel connects as soon as it starts,
+/// so it runs only inside the hub. Returns those plugins too.
+async fn boot(layout: &Layout) -> Res<(Hub, Vec<PluginId>)> {
     let (hub, enabled) = open(layout)?;
-    hub.host.start(&enabled).await?;
-    Ok(hub)
+    // The manifests as `start` will read them; the host knows none before it starts.
+    let found = McpHost::scan(&plugin_dirs(layout));
+    let (chat, start): (Vec<PluginId>, Vec<PluginId>) = enabled.into_iter().partition(|id| {
+        found
+            .get(id)
+            .is_some_and(|d| d.manifest.provides.iter().any(|c| c == bridges::POLL))
+    });
+    hub.host.start(&start).await?;
+    Ok((hub, chat))
+}
+
+/// What `tools`, `plugins` and `silent allow` say beside a hub that has not listed yet.
+const NOT_LISTED: &str =
+    "The hub is running and has not listed its tools yet. Try again in a minute.";
+/// `plugins`' state for an enabled chat channel `boot` did not start.
+const CHAT_NOT_STARTED: &str = "not started (a chat channel; it runs only inside the hub)";
+
+/// The tools and plugins in kv `_core`/`tools.live`'s shape: the running hub's own listing, or,
+/// with no hub running, one made now by `boot`. Also the chat channels `boot` did not start.
+async fn listing() -> Res<(serde_json::Value, Vec<PluginId>)> {
+    let layout = Layout::new(data_dir());
+    if hub_running(&layout.root)? {
+        return match Store::open(&layout.db())?.kv_get("_core", bridges::TOOLS_LIVE)? {
+            Some(live) if live["tools"].is_array() => Ok((live, vec![])),
+            _ => Err(NOT_LISTED.into()),
+        };
+    }
+    let (hub, chat) = boot(&layout).await?;
+    let mut live = bridges::tools_live(&hub.host.tools().await, &hub.host.plugins());
+    hub.host.shutdown().await;
+    for p in live["plugins"].as_array_mut().into_iter().flatten() {
+        if chat.iter().any(|c| p["id"] == c.0.as_str()) {
+            p["state"] = CHAT_NOT_STARTED.into();
+            p["enabled"] = true.into();
+        }
+    }
+    Ok((live, chat))
+}
+
+/// A string field of a `tools.live` entry, or "".
+fn text(v: &serde_json::Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+
+/// The entries of `tools.live`'s array `key`.
+fn entries<'a>(
+    live: &'a serde_json::Value,
+    key: &str,
+) -> impl Iterator<Item = &'a serde_json::Value> {
+    live[key].as_array().into_iter().flatten()
 }
 
 /// Runs `f` every `period`, first after one period, until `root` is cancelled.
@@ -557,6 +607,8 @@ async fn serve(
         .as_ref()
         .map_or_else(|| enabled.to_vec(), |m| m.enabled(enabled));
 
+    // No listing from an earlier run: `tools` waits for this hub's own (`Bridges::sync`).
+    let _ = store.kv_set("_core", bridges::TOOLS_LIVE, &serde_json::json!({}));
     // 7. Residents spawned from here on get the agent's offers.
     host.set_upcalls(agent.clone());
     host.start(&enabled).await?;
@@ -1684,24 +1736,22 @@ fn local_only_cli(on: bool) -> Res<()> {
     Ok(())
 }
 
-/// The tool's own annotations decide, so the plugins are started to list them.
+/// The tool's own annotations decide: the running hub's listing, else the plugins `boot` starts.
 async fn silent_allow(tool: &str) -> Res<()> {
-    let hub = boot(&Layout::new(data_dir())).await?;
-    let open_world = hub
-        .host
-        .tools()
-        .await
-        .iter()
-        .find(|t| !t.hidden && namespaced(&t.plugin, &t.tool.name) == tool)
-        .map(|t| t.tool.annotations.as_ref().and_then(|a| a.open_world_hint) == Some(true));
-    hub.host.shutdown().await;
+    let (live, _) = listing().await?;
+    let open_world = entries(&live, "tools")
+        .find(|t| {
+            t["hidden"] != true
+                && namespaced(&PluginId(text(&t["plugin"]).to_owned()), text(&t["tool"])) == tool
+        })
+        .map(|t| t["openWorld"] == true);
     if open_world.is_none() {
         return Err(format!(
             "No plugin has a tool called {tool}. A tool id is <plugin>__<tool>, as `alexia-hub tools` lists them; Alexia's own tools are allowed with /silent in your chat."
         )
         .into());
     }
-    say(commands::silent_allow(&hub.store, tool, open_world))
+    say(commands::silent_allow(&store()?, tool, open_world))
 }
 
 fn mute_remove(id: &str) -> Res<()> {
@@ -1851,36 +1901,54 @@ async fn devices_wake(id: &str) -> Res<()> {
 }
 
 async fn tools() -> Res<()> {
-    let hub = boot(&Layout::new(data_dir())).await?;
-    for t in hub.host.tools().await {
-        let desc = t.tool.description.as_deref().unwrap_or("");
-        let desc = desc.lines().next().unwrap_or("");
-        let hidden = if t.hidden { "\t(hidden)" } else { "" };
-        println!("{}\t{}\t{desc}{hidden}", t.plugin.0, t.tool.name);
+    let (live, chat) = listing().await?;
+    for t in entries(&live, "tools") {
+        let desc = text(&t["description"]).lines().next().unwrap_or("");
+        let hidden = if t["hidden"] == true {
+            "\t(hidden)"
+        } else {
+            ""
+        };
+        println!(
+            "{}\t{}\t{desc}{hidden}",
+            text(&t["plugin"]),
+            text(&t["tool"])
+        );
     }
-    for p in hub.host.plugins() {
-        if matches!(p.state, PluginState::Refused | PluginState::Unhealthy) {
-            eprintln!("! {}\t{}", p.id.0, p.sentence.unwrap_or_default());
+    for p in entries(&live, "plugins") {
+        if matches!(text(&p["state"]), "refused" | "unhealthy") {
+            eprintln!("! {}\t{}", text(&p["id"]), text(&p["sentence"]));
         }
     }
-    hub.host.shutdown().await;
+    if !chat.is_empty() {
+        let names: Vec<&str> = chat.iter().map(|c| c.0.as_str()).collect();
+        eprintln!(
+            "Not started, as a chat channel runs only inside the hub: {}.",
+            names.join(", ")
+        );
+    }
     Ok(())
 }
 
 async fn plugins() -> Res<()> {
-    let hub = boot(&Layout::new(data_dir())).await?;
-    for p in hub.host.plugins() {
-        let state = serde_json::to_value(&p.state)?;
-        let on = if p.enabled { "enabled" } else { "disabled" };
-        let sentence = p.sentence.map(|s| format!("\t{s}")).unwrap_or_default();
+    let (live, _) = listing().await?;
+    for p in entries(&live, "plugins") {
+        let on = if p["enabled"] == true {
+            "enabled"
+        } else {
+            "disabled"
+        };
+        let sentence = p["sentence"]
+            .as_str()
+            .map(|s| format!("\t{s}"))
+            .unwrap_or_default();
         println!(
             "{}\t{}\t{}\t{on}{sentence}",
-            p.id.0,
-            state.as_str().unwrap_or(""),
-            p.version
+            text(&p["id"]),
+            text(&p["state"]),
+            text(&p["version"])
         );
     }
-    hub.host.shutdown().await;
     Ok(())
 }
 
