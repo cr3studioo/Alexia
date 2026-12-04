@@ -903,6 +903,9 @@ impl McpHost {
     /// Stop, then: store.purge, secrets of password settings, own dir. Leaves no residue (§7).
     pub async fn purge(&self, id: &PluginId) -> Result<(), Error>;
     pub async fn shutdown(&self);
+    /// (P7-50) The host's store and layout: core reads the scope and a plugin's folders.
+    pub fn store(&self) -> &alexia_store::Store;
+    pub fn layout(&self) -> &alexia_store::Layout;
 }
 
 // (P4, P4-11, P4-12) Remote servers and the best device. `ServerEntry` and `Prefer` live in
@@ -1492,6 +1495,9 @@ pub mod tools {   // P2-18
     /// `<plugin id>__<tool>`, v2's namespacing; a builtin keeps its own name.
     pub fn namespaced(plugin: &PluginId, tool: &str) -> String;
     /// Reads `alexia/final`, `alexia/card` and `alexia/undo` (§3.5).
+    /// (P7-50) A hosted tool's `resource_link` becomes a produced file only inside its own or
+    /// cache folder, or the owner's scope minus `never_touch`; a remote tool's never; else
+    /// `[file: <name> — not sent: ...]`. `outcome_of` itself lets any local file through.
     pub fn outcome_of(result: &CallToolResult) -> ToolOutcome;
     /// v2 `toolWords`.
     pub fn tool_words(name: &str, description: Option<&str>) -> String;
