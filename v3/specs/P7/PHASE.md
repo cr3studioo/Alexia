@@ -312,6 +312,10 @@ Crate paths are under `v3/crates/`.
 | P7-47 | Window: link QR codes that scan, an automations page that keeps up | sonnet | P7-10, P7-39 | `packages/ui/{src/widgets.ts, app.css, src/automations.ts, test/widgets.test.ts, test/automations.test.ts}` |
 | P7-48 | Purchase buttons always ask; OpenCode says it has no sandbox | opus | P7-19, P7-42 | `plugins/browser-pilot/{submit.js, test/submit.test.js}`, `plugins/code-workers/{index.js, test/start.test.js}` |
 | P7-49 | study-desk maths with a time limit; life-log keeps late step counts | sonnet | P7-16, P7-28 | `plugins/study-desk/{maths.js, maths-worker.js (new), tools.js, test/maths.test.js}`, `plugins/life-log/{store.js, test/record.test.js}` |
+| P7-50 | A plugin's file link is sent only from its own folder or the owner's folders | opus | none | `alexia-core/{src/tools.rs, tests/tools.rs}`, `alexia-mcp/src/host.rs`, `v3/specs/INTERFACES.md` |
+| P7-51 | `alexia-hub tools`, `plugins` and `silent allow` never start a plugin beside the hub | opus | P7-41, P7-50 | `alexia-hub/{src/main.rs, src/bridges.rs, tests/cli_p7.rs, tests/bridges.rs}`, `v3/specs/INTERFACES.md` |
+| P7-52 | The desktop app brings a v2 user's data into the Rust hub on its first start | opus | P7-51 | `alexia-hub/{src/first_run.rs (new), src/main.rs, tests/first_run.rs (new)}`, `src-tauri/src/main.rs`, `v3/specs/INTERFACES.md` |
+| P7-53 | Alexia Dev gets its own hub folder, its own window.json and its own keychain entries | opus | P7-52 | `src-tauri/src/{main.rs, hub.rs, vault.rs}`, `alexia-store/{src/secrets.rs, tests/keychain_service.rs (new)}`, `v3/specs/INTERFACES.md` |
 
 40 tasks: 7 opus (the contracts, the router, the agent loop, the bridge and its wiring, the
 Claude Code permission bridge, scanning and MCP import's secrets, the scripts API and webhooks),
@@ -319,6 +323,11 @@ Claude Code permission bridge, scanning and MCP import's secrets, the scripts AP
 
 Follow-ups after the phase review (P7-41..P7-49): real bugs only, from the review's MUST and LATER
 lists and the LOG's LATER notes. `plugins/code-workers/index.js`: P7-42 → P7-48.
+
+Fixes for the final review's four MUST findings (P7-50..P7-53), which block the pull request
+into main. P7-50 supersedes the deferred P2-78. They run in a chain: each shares
+`v3/specs/INTERFACES.md` with the next, P7-51 and P7-52 share `alexia-hub/src/main.rs`, P7-52 and
+P7-53 share `src-tauri/src/main.rs`.
 
 ## Owner needs (real accounts and keys)
 
