@@ -150,6 +150,7 @@ dependencies = [
  "alexia-store",
  "async-trait",
  "base64 0.22.1",
+ "getrandom 0.2.17",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
