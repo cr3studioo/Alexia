@@ -337,6 +337,8 @@ type Wanted = (PluginId, BTreeMap<String, String>);
 struct Live {
     plugin: PluginId,
     tools: BTreeMap<String, String>,
+    // Read only by `pairing_codes`, which the binary no longer calls (P7-41).
+    #[allow(dead_code)]
     channel: Arc<PluginChannel>,
 }
 
@@ -581,7 +583,9 @@ impl Bridges {
         }
     }
 
-    /// (service, code) for each live plugin channel, for `alexia-hub pair`.
+    /// (service, code) for each live plugin channel. `alexia-hub pair` reads kv instead, so it
+    /// starts no plugin (P7-41); tests/bridges.rs still checks the codes through this.
+    #[allow(dead_code)]
     pub fn pairing_codes(&self) -> Vec<(String, String)> {
         let live = lock(&self.live);
         live.iter()
