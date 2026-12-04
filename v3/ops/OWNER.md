@@ -302,3 +302,10 @@ Also, `v3-plan.md` gives Phase 4 no "done when". The proposal is in `v3/specs/P4
 **How:** Settings > System > For developers > Developer Mode: On. Or reply "A-45 go" and I set it myself (needs an admin prompt you may have to click).
 **Until then:** Everything keeps going; those 13 tests are counted as known failures.
 **Answer:**
+
+## A-46 · 2026-12-04 09:45 · open
+**What I need:** About an hour with your PC, Mac and iPhone to try phase 7 for real (P7-40): a guide walks you through each step in an Orca terminal and writes down what worked.
+**Why:** Every P7 piece is built, reviewed and merged, and the real hub on the PC already runs it (updated 12-04 09:39). Only you can check it on your devices and accounts.
+**How:** Reply "A-46 go" (Telegram or chat) when you sit down; the CEO starts the guide. Accounts it will ask for are listed in A-37 (WhatsApp/Signal optional). Quick try now: in the Alexia window add the Automations page (Add page), or message her "/think on" then a hard question.
+**Until then:** P7 follow-up planning (the LATER list) goes ahead; nothing waits except P7-40.
+**Answer:**

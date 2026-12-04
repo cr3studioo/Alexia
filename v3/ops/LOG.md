@@ -1184,3 +1184,6 @@
 2026-12-04 P7 phase-end review (Opus): 1 MUST, 18 LATER (full list V:\Alexia-wt\phase-review-p7.md; copy kept as v3/ops/phase-review-7.md). M1: alexia-hub pair starts channel plugins beside the running hub (WhatsApp/Signal second session: lost messages, creds risk) -> new task P7-41 (opus).
 2026-12-04 CEO #38: allowed P7-41 to rewrite tests/bridges.rs pair_lists_bridge_codes (seed kv instead of plugin start).
 2026-12-04 P7-41 review changes: hub never writes bridge_code (spec error, CEO's); fix round 1 (opus): mint code in Bridges::sync, delete dead pairing_codes/Live::channel, add sync test.
+2026-12-04 P7-41 merged after fix round 1 (CEO checked the fix diff; fmt, clippy, invariants, alexia-store, alexia-hub all pass). LATER: pair still lists stored codes of plugins since disabled or removed.
+2026-12-04 09:39 CEO #38: real hub swapped to the release build of 3c366d02 (all P7). P7-40 blocked-owner (A-46). Telegram: P7 notice + A-45/A-46.
+2026-12-04 09:50 Handoff CEO #38 -> #39 (c1).
