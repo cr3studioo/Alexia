@@ -1441,7 +1441,7 @@ impl McpHost {
     ) -> Result<(Arc<Conn>, BusyGuard), String> {
         let name = dir.manifest.name.clone();
         let fail = |e: &dyn std::fmt::Display| format!("{name} didn't start: {e}");
-        let secrets = dir
+        let mut secrets: Vec<String> = dir
             .manifest
             .password_keys()
             .iter()
@@ -1451,8 +1451,11 @@ impl McpHost {
                     .flatten()
             })
             .collect();
+        // (P7-37) A hand-added server's own variables; their values are redacted like a password.
+        let env = self.server_env(id, &dir);
+        secrets.extend(env.iter().map(|(_, v)| v.clone()));
         let cfg = &self.inner.cfg;
-        let (proc, stdin, stdout, log) = match start_guest(&dir, cfg, secrets).await {
+        let (proc, stdin, stdout, log) = match start_guest(&dir, cfg, secrets, &env).await {
             Ok(g) => g,
             Err(NotStarted::Offline) => return Err(self.offline(id, &name)),
             Err(NotStarted::Failed(e, log)) => return Err(self.failed(id, fail(&e), log)),
@@ -1712,6 +1715,11 @@ pub struct ServerEntry {
     pub name: String,
     pub run: String,
     pub args: Vec<String>,
+    /// (P7-37) Environment variable names; values live in the keychain (owner: this id, key:
+    /// `env_<name>` lowercased) and are added to the child's env at spawn. Left out of kv when
+    /// empty, so a list written before P7-37 reads and writes the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<String>,
 }
 
 /// v2's summary for a synthesised manifest: it travels with the plugin to every screen.
@@ -1808,7 +1816,37 @@ impl McpHost {
         run: &str,
         args: &[String],
     ) -> Result<PluginId, Error> {
+        self.add_server_with_env(id, name, run, args, &[]).await
+    }
+
+    /// (P7-37) As `add_server`, then each (NAME, value) goes to the keychain (owner `id`, key
+    /// `env_<name>`) and only NAME to kv; the child gets it at spawn. NAME must match
+    /// `[A-Z_][A-Z0-9_]{0,63}` and not be one `spawn` always passes (§3.2). A value is never
+    /// logged and never in an error.
+    pub async fn add_server_with_env(
+        &self,
+        id: &str,
+        name: &str,
+        run: &str,
+        args: &[String],
+        env: &[(String, String)],
+    ) -> Result<PluginId, Error> {
         let refused = |s: String| Err(Error::Refused(s));
+        for (i, (key, _)) in env.iter().enumerate() {
+            if !env_name(key) {
+                return refused(format!(
+                    "“{key}” is not a usable variable name — capital letters, digits and underscores, not starting with a digit, at most 64."
+                ));
+            }
+            if process::always_passed(key) {
+                return refused(format!(
+                    "Alexia sets {key} for every server itself; a server can't be given its own."
+                ));
+            }
+            if env[..i].iter().any(|(k, _)| k == key) {
+                return refused(format!("{key} is named twice."));
+            }
+        }
         let id = id.trim();
         if id.is_empty() {
             return refused("Give it a name first — lowercase letters, digits and hyphens.".into());
@@ -1835,16 +1873,30 @@ impl McpHost {
                 .to_owned(),
             run: home(run.trim()),
             args: args.iter().map(|a| home(a)).collect(),
+            env: env.iter().map(|(k, _)| k.clone()).collect(),
         };
         let dir = self.server_folder(&entry).map_err(Error::Refused)?;
+        // The values first: a server listed with a variable whose value never arrived would
+        // start without it. Taken back if the entry is not written.
+        for (key, value) in env {
+            if let Err(e) = alexia_store::secrets::set(id, &process::env_secret_key(key), value) {
+                forget_env(id, &entry.env);
+                return Err(e.into());
+            }
+        }
         {
             let _g = lock(&self.inner.lists);
-            let mut list = self.read_servers()?;
-            if list.iter().any(|s| s.id == entry.id) {
-                return refused(taken());
+            let written = self.read_servers().and_then(|mut list| {
+                if list.iter().any(|s| s.id == entry.id) {
+                    return Err(Error::Refused(taken()));
+                }
+                list.push(entry.clone());
+                self.write_servers(&list)
+            });
+            if let Err(e) = written {
+                forget_env(id, &entry.env);
+                return Err(e);
             }
-            list.push(entry);
-            self.write_servers(&list)?;
         }
         // Nobody has reviewed it: every tool is asked about until the owner says otherwise.
         self.set_reviewed(&pid, false)?;
@@ -1885,15 +1937,23 @@ impl McpHost {
             }
         }
         self.emit(PluginEvent::Removed { plugin: id.clone() });
-        {
+        let gone_env = {
             let _g = lock(&self.inner.lists);
             let mut list = self.read_servers()?;
+            let gone: Vec<String> = list
+                .iter()
+                .filter(|s| s.id == id.0)
+                .flat_map(|s| s.env.clone())
+                .collect();
             let before = list.len();
             list.retain(|s| s.id != id.0);
             if list.len() != before {
                 self.write_servers(&list)?;
             }
-        }
+            gone
+        };
+        // (P7-37) A removed server's variables leave the keychain with it.
+        forget_env(&id.0, &gone_env);
         // Gone from the known list too: whatever comes back under this id, by install or by a
         // folder dropped into the plugin dir, is new to the host and so unreviewed.
         self.forget(id)?;
@@ -1953,6 +2013,19 @@ impl McpHost {
 
     fn servers_dir(&self) -> PathBuf {
         self.inner.cfg.layout.root.join("servers")
+    }
+
+    /// (P7-37) The variables `add_server_with_env` declared for `id`, with their keychain
+    /// values; empty for a plugin folder, which gets no extra env.
+    fn server_env(&self, id: &PluginId, dir: &PluginDir) -> Vec<(String, String)> {
+        if dir.path != self.servers_dir().join(&id.0) {
+            return vec![];
+        }
+        self.servers()
+            .into_iter()
+            .find(|s| s.id == id.0)
+            .map(|s| process::server_env(&s.id, &s.env))
+            .unwrap_or_default()
     }
 
     /// kv `_core`/`servers`; a malformed list is an error, never overwritten.
@@ -2164,6 +2237,23 @@ fn relative_to(base: &Path, target: &Path) -> Option<String> {
 /// v2's server id: lowercase words of letters and digits joined by single hyphens.
 fn server_id(id: &str) -> bool {
     alexia_store::is_plugin_id(id) && !id.ends_with('-') && !id.contains("--")
+}
+
+/// (P7-37) A server's variable name: `[A-Z_][A-Z0-9_]{0,63}`.
+fn env_name(name: &str) -> bool {
+    let mut b = name.bytes();
+    name.len() <= 64
+        && b.next()
+            .is_some_and(|c| c.is_ascii_uppercase() || c == b'_')
+        && b.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+}
+
+/// (P7-37) A server's variables out of the keychain; a failure is logged by name only.
+fn forget_env(id: &str, names: &[String]) {
+    let keys: Vec<String> = names.iter().map(|n| process::env_secret_key(n)).collect();
+    if let Err(e) = alexia_store::secrets::delete_all(id, &keys) {
+        tracing::warn!(server = %id, "a variable could not be taken out of the keychain: {e}");
+    }
 }
 
 /// A leading tilde as a shell reads it (v2 `home`): the home folder, alone or followed by a
@@ -2488,6 +2578,7 @@ async fn start_guest(
     dir: &PluginDir,
     cfg: &crate::HostConfig,
     secrets: Vec<String>,
+    env: &[(String, String)],
 ) -> Result<Started, NotStarted> {
     let entry = &dir.manifest.entry;
     if entry.run == MESH {
@@ -2525,8 +2616,8 @@ async fn start_guest(
         let (stdin, stdout) = wasm.take_stdio().expect("fresh instance has its pipes");
         return Ok((Guest::Wasm(wasm), stdin, stdout, StderrLog::new(secrets)));
     }
-    let mut proc =
-        process::spawn(dir, &cfg.layout, &cfg.node, secrets).map_err(|e| e.to_string())?;
+    let mut proc = process::spawn_with_env(dir, &cfg.layout, &cfg.node, secrets, env)
+        .map_err(|e| e.to_string())?;
     let log = proc.stderr.clone();
     match (proc.child.stdin.take(), proc.child.stdout.take()) {
         (Some(stdin), Some(stdout)) => Ok((Guest::Process(proc), stdin, stdout, log)),

@@ -45,6 +45,7 @@ mod orb;
 mod plugins;
 mod private;
 mod research;
+pub mod scan;
 mod state;
 
 mod automations;

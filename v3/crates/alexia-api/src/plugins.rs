@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 
 use crate::gate::Sent;
 use crate::json;
+use crate::scan;
 use crate::Api;
 
 /// kv `_core` keys this screen reads: the hub's enabled list, the list the gate reads for
@@ -74,6 +75,8 @@ async fn list(State(api): State<Arc<Api>>) -> Response {
             .problems()
             .into_iter()
             .map(|(dir, reason)| json!({ "dir": dir.to_string_lossy(), "reason": reason }))
+            // (P7-37) What each installed plugin's scan found when it arrived.
+            .chain(scan::problems(&api))
             .collect::<Vec<_>>(),
         "skills": skills,
         "unreviewed": unreviewed(&api),
@@ -507,7 +510,9 @@ async fn lifecycle(
 
 // ---- POST /api/install ----
 
-/// serve.ts 2629–2641: installed, not enabled.
+/// serve.ts 2629–2641: installed, not enabled. (P7-37) What landed is scanned: a block finding
+/// takes it out again unless the owner pressed "Install anyway" (`anyway: true`). It is
+/// unreviewed either way, as every installed folder is.
 async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<Sent>) -> Response {
     let typed = text(&sent, "path").trim();
     // A trailing slash is the same folder (v2).
@@ -518,6 +523,18 @@ async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<S
     match host(&api).install_folder(Path::new(typed)).await {
         Err(e) => json::ok(json!({ "ok": false, "said": e.to_string() })),
         Ok(id) => {
+            // The copy that landed is what is scanned: what was typed may have been `~/...`.
+            let found = host(&api)
+                .plugin_dir(&id)
+                .map(|d| scan::scan(&d.path))
+                .unwrap_or_default();
+            if scan::blocks(&found) > 0 && sent.get("anyway") != Some(&Value::Bool(true)) {
+                if let Err(e) = host(&api).remove(&id).await {
+                    tracing::warn!("a plugin the scan held could not be taken out again: {e}");
+                }
+                return json::ok(scan::held(&found));
+            }
+            scan::remember(&api, &id.0, &found);
             // Written now, so a hub with no list yet does not take the new one for enabled.
             if let Err(e) = persist_enabled(&api) {
                 tracing::warn!("the enabled list could not be written: {e}");
@@ -526,6 +543,7 @@ async fn install(State(api): State<Arc<Api>>, Extension(Sent(sent)): Extension<S
                 "ok": true,
                 "id": id.0,
                 "said": format!("{} is installed. Read what it asked for, then enable it.", id.0),
+                "findings": found,
                 "panes": panes(&api),
             }))
         }

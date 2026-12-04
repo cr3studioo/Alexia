@@ -85,6 +85,43 @@ impl StderrLog {
     }
 }
 
+/// The variable every child gets from `spawn` itself.
+const PLUGIN_DIR_ENV: &str = "ALEXIA_PLUGIN_DIR";
+
+/// (P7-37) Whether `name` is one `spawn` always passes (§3.2): a hand-added server's own
+/// variables may not replace it.
+pub(crate) fn always_passed(name: &str) -> bool {
+    name == PLUGIN_DIR_ENV || ENV.iter().any(|k| k.eq_ignore_ascii_case(name))
+}
+
+/// (P7-37) The keychain key (owner: the server's id) a server's variable `NAME` is kept
+/// under: `env_<name>`, lowercased, because a secret's key is lowercase letters, digits and
+/// underscores and must start with a letter.
+pub(crate) fn env_secret_key(name: &str) -> String {
+    format!("env_{}", name.to_ascii_lowercase())
+}
+
+/// (P7-37) A hand-added server's declared variables with their values from the keychain. A
+/// variable with no value is left out, with one warn line naming it; a value is never logged.
+pub(crate) fn server_env(id: &str, names: &[String]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .filter_map(
+            |name| match alexia_store::secrets::get(id, &env_secret_key(name)) {
+                Ok(Some(value)) => Some((name.clone(), value)),
+                Ok(None) => {
+                    tracing::warn!(server = %id, variable = %name, "the variable has no value in the keychain; it is not set");
+                    None
+                }
+                Err(e) => {
+                    tracing::warn!(server = %id, variable = %name, "the variable could not be read from the keychain ({e}); it is not set");
+                    None
+                }
+            },
+        )
+        .collect()
+}
+
 /// INTERFACES.md §3.2. `secrets` are values to redact from stderr (the plugin's password
 /// settings, read by the caller); never logged themselves.
 pub fn spawn(
@@ -92,6 +129,19 @@ pub fn spawn(
     layout: &Layout,
     node: &Path,
     secrets: Vec<String>,
+) -> Result<Proc, Error> {
+    spawn_with_env(dir, layout, node, secrets, &[])
+}
+
+/// `spawn`, and (P7-37) `env` set after the fixed list: a hand-added server's own variables.
+/// `ALEXIA_PLUGIN_DIR` is set last, so nothing in `env` replaces it. The caller puts the
+/// values in `secrets` too.
+pub(crate) fn spawn_with_env(
+    dir: &PluginDir,
+    layout: &Layout,
+    node: &Path,
+    secrets: Vec<String>,
+    env: &[(String, String)],
 ) -> Result<Proc, Error> {
     let entry = &dir.manifest.entry;
     // v2's `#inFolder`: an arg naming a file in the folder becomes absolute. Only relative
@@ -129,7 +179,10 @@ pub fn spawn(
             cmd.env(key, v);
         }
     }
-    cmd.env("ALEXIA_PLUGIN_DIR", &dir.path);
+    for (key, value) in env.iter().filter(|(k, _)| !always_passed(k)) {
+        cmd.env(key, value);
+    }
+    cmd.env(PLUGIN_DIR_ENV, &dir.path);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
 
