@@ -1210,3 +1210,5 @@
 - 2026-12-04 CEO #39: P7-45 Opus review changes (fmt; new test reused hook 'big' -> flaky, global secret store). CEO renamed to 'cut', fmt; scripts 15/15 x3, invariants ok. Merged. LATER: 16 KiB cut can turn a split UTF-8 char into U+FFFD (pre-existing).
 - 2026-12-04 CEO #39: P7-48 Opus approve (vitest 61/61, typecheck, lint, invariants). Merged. All P7 follow-ups P7-42..P7-49 merged.
 - 2026-12-04 13:30 Handoff CEO #39 -> CEO #40 (c1, A-47).
+- 2026-12-04 13:18 CEO #40: real hub swapped to the release build of 9b390361 (gains P7-42..49); prev kept as alexia-hub.prev.exe. Telegram: nothing new. A-45/A-46 still open.
+- 2026-12-04 13:25 CEO #40: §13 finish started: final whole-repo Reviewer (opus, c1) ctx_f7cc0e9ab4bd in V:/Alexia-wt/final-review (branch cr3studioo/v3-final-review), writes v3/ops/final-review.md. Orca run run_6dec00020c66 re-bound with run-use --id.
