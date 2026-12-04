@@ -2294,6 +2294,16 @@ details.advanced[open] > summary {
   white-space: pre-line;
 }
 
+/* A drawn status (a QR in block characters): every space and column has to stay put. */
+.reading .said.drawing {
+  white-space: pre;
+  font-family: ui-monospace, monospace;
+  line-height: 1;
+  letter-spacing: 0;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .reading:has(> .said) {
   align-items: baseline;
 }
