@@ -1203,3 +1203,4 @@
 - 2026-12-04 CEO #39: A-47 owner: c2 banned until further notice; c1 only.
 - 2026-12-04 CEO #39: P7-44 Opus review: changes (fmt only; behaviour ok, 17/17 listen tests). CEO ran fmt, merged; merged fmt + clippy -p alexia-hub ok. LATER: listen.rs:376 opens engine source before first row check; cli_p2 encrypt_refuses_while_running fails 'Incorrect function (os error 1)' with TEMP on exFAT D: -> build target + TEMP moved to V:\alexia-target (NTFS on the T7).
 - 2026-12-04 12:33 CEO #39: c1 reset. P7-45 review ctx_2da5c4a2c40e (builds on V:\alexia-target). P7-42 review ctx_6cb4da3a06dd still running.
+- 2026-12-04 CEO #39: P7-42 Opus review changes: drip added to shared vanish fixture mode breaks alexia-core vanished_is_an_outcome; 100ms/300ms timing tests; fmt. Fix round 1 (opus) ctx_66bfe43b6670. Reviewer env note: symlink/junction tests fail with TEMP on exFAT D: (now V:). LATER: av-tools beat past total at 100%.
