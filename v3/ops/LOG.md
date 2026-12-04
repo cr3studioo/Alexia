@@ -1216,3 +1216,4 @@
 - 2026-12-04 14:10 CEO #40: planned P7-50..53 (strict chain, all opus, shared INTERFACES.md). P2-78 dropped (superseded by P7-50). P7-50 dispatched (opus, c1, full mode: builder runs its crate tests) ctx_9a137737c7f6. template.sh paths moved C: -> V:.
 - 2026-12-04 15:40 CEO #40: P7-50 merged (review approve; 2 builder deviations accepted). LATER: tools.rs produced stores the given path not the canonical one (symlink swap window); metadata check before allow check leaks existence; no device=Some test.
 - 2026-12-04 15:42 CEO #40: P7-51 dispatched (opus, c1, full mode) ctx_aeb86baaa3a0.
+- 2026-12-04 17:00 CEO #40: P7-51 merged (review approve). P7-52 dispatched (opus, c1, full mode) ctx_8ef97fdff4fb.
