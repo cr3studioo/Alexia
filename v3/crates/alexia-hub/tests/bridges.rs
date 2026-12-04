@@ -801,27 +801,21 @@ fn pair_lists_bridge_codes() {
     node_plugin(&root, "bridge-one", &both, chat_tools("parrot"));
     // A built-in face's name is never a plugin channel.
     node_plugin(&root, "bridge-two", &both, chat_tools(RESERVED[0]));
+    // P7-41: `pair` starts no plugin; it prints the code the running hub stored.
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    let db = Store::open(&Layout::new(root.join("data")).db()).unwrap();
+    db.kv_set("_core", "bridge_code.parrot", &json!("482915"))
+        .unwrap();
+    drop(db);
 
     let o = pair(&root);
     let stdout = String::from_utf8_lossy(&o.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&o.stderr).into_owned();
     assert!(o.status.success(), "{stdout}{stderr}");
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 1, "{stdout}{stderr}");
-    let (service, code) = lines[0].split_once('\t').expect("service<TAB>code");
-    assert_eq!(service, "parrot");
-    assert!(
-        code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit()),
-        "{code}"
-    );
+    assert_eq!(lines, ["parrot\t482915"], "{stdout}{stderr}");
 
-    // The code is the channel's, kept: the next `pair` shows the same one.
-    let db = Store::open(&Layout::new(root.join("data")).db()).unwrap();
-    assert_eq!(
-        db.kv_get("_core", "bridge_code.parrot").unwrap(),
-        Some(json!(code))
-    );
-    drop(db);
+    // The code is kept: the next `pair` shows the same one.
     let again = pair(&root);
     assert!(again.status.success());
     assert_eq!(String::from_utf8_lossy(&again.stdout).trim(), lines[0]);

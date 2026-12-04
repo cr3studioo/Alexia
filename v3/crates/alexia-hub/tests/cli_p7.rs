@@ -144,3 +144,53 @@ fn api_hooks_add_list_remove() {
     assert!(err(&o).contains("no hook"), "{}", err(&o));
     fresh("hooks");
 }
+
+/// P7-41: `pair` reads the codes the running hub stored; it starts no plugin, so it never opens
+/// a second WhatsApp or Signal session beside the hub's.
+#[test]
+fn pair_starts_no_plugin() {
+    fresh("pair");
+    let root = std::env::temp_dir().join(format!("alexia-hub-p7-{}-pair", std::process::id()));
+    let _ = hub("pair"); // makes the folders
+    let plugin = root.join("plugins").join("demo");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = serde_json::json!({
+        "manifest_version": 1,
+        "id": "demo",
+        "name": "Demo",
+        "summary": "A chat plugin that leaves a marker when it starts.",
+        "version": "0.1.0",
+        "license": "AGPL-3.0-only",
+        "entry": { "run": "node", "args": ["server.cjs"] },
+        "alexia_protocol": 2,
+        "mcp_protocol": "2025-11-25",
+        "provides": ["chat.poll", "chat.send"],
+    });
+    std::fs::write(plugin.join("plugin.json"), manifest.to_string()).unwrap();
+    std::fs::write(
+        plugin.join("server.cjs"),
+        "require('fs').writeFileSync(require('path').join(__dirname, 'started'), '')\n",
+    )
+    .unwrap();
+    let marker = plugin.join("started");
+
+    // No code stored yet: the owner is told how to get one, and it is not an error.
+    let o = run(hub("pair"), &["pair"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(!out(&o).contains('\t'), "{}", out(&o));
+    assert!(err(&o).contains("run pair again"), "{}", err(&o));
+
+    let db = alexia_store::Store::open(&alexia_store::Layout::new(root.join("data")).db()).unwrap();
+    db.kv_set("_core", "enabled", &serde_json::json!(["demo"]))
+        .unwrap();
+    db.kv_set("_core", "bridge_code.demo", &serde_json::json!("123456"))
+        .unwrap();
+    drop(db);
+    let o = run(hub("pair"), &["pair"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(out(&o).lines().last(), Some("demo\t123456"), "{}", out(&o));
+    assert!(!err(&o).contains("run pair again"), "{}", err(&o));
+
+    assert!(!marker.exists(), "pair started the plugin");
+    fresh("pair");
+}

@@ -1097,26 +1097,30 @@ fn secret_import_v2(overwrite: bool) -> ExitCode {
     }
 }
 
-/// Telegram's code, then each plugin channel's (P7-06); the plugins are started as for `tools`.
+/// Telegram's code, then each plugin channel's (P7-06), as the running hub stored them.
 async fn pair() -> Res<()> {
-    let layout = Layout::new(data_dir());
-    let (hub, enabled) = open(&layout)?;
-    // Telegram's lines before the plugins start: one that fails to start can't hide them.
-    for (channel, code) in channels::pairing_codes(&hub.store)? {
+    let store = store()?;
+    for (channel, code) in channels::pairing_codes(&store)? {
         println!("{channel}\t{code}");
     }
-    hub.host.start(&enabled).await?;
-    let bridges = bridges::Bridges::new(
-        hub.host.clone(),
-        hub.store.clone(),
-        layout.cache(),
-        ChannelSet::new(),
-    );
-    bridges.sync().await;
-    for (service, code) in bridges.pairing_codes() {
-        println!("{service}\t{code}");
+    // P7-41: the codes the running hub made, read from kv. No plugin starts here: a second
+    // WhatsApp or Signal session beside the hub's takes its messages and can break the link.
+    const PREFIX: &str = "bridge_code.";
+    let mut any = false;
+    for key in store.kv_keys("_core", PREFIX)? {
+        let Some(code) = store.kv_get("_core", &key)? else {
+            continue;
+        };
+        let Some(code) = code.as_str() else { continue };
+        println!("{}\t{code}", &key[PREFIX.len()..]);
+        any = true;
     }
-    hub.host.shutdown().await;
+    if !any {
+        eprintln!(
+            "No plugin channel has a code yet. Start the hub once with the channel plugin \
+             enabled, then run pair again."
+        );
+    }
     Ok(())
 }
 
